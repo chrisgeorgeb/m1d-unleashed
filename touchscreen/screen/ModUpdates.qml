@@ -37,7 +37,7 @@ Item {
         }, function() { return page.fresh && page.why === "" })
     }
     Timer { id: asked; interval: 1500 }
-    Head { title: "M1D Unleashed Updates"; back: ui.back; noteColor: page.why !== "" ? T.hot : T.muted; note: page.why || "Install new versions of the added upgrades" }
+    Head { title: "M1D Unleashed Updates"; back: ui.back; noteColor: page.why !== "" ? T.hot : T.muted; note: page.why || "Install new versions of M1D Unleashed" }
     Btn { visible: !page.byHand; anchors.right: parent.right; icon: "refresh-cw"; label: page.looking ? "Checking" : "Check again"; enabled: !page.looking; onTapped: page.look() }
     Rectangle {
         y: 80; width: 738; height: page.byHand ? 152 : page.knows ? 168 : 92; radius: 14; color: T.panel

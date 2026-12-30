@@ -50,7 +50,7 @@ Item {
 
     // Printer data
     // What the printer told last. Each part has its own count, so that an answer works out again only the values that use a part
-    // that changed. A new object for each answer made all pages work out everything, and all pictures stood still for 0.1 to 0.3 s
+    // that changed. It keeps the object if nothing changed, so that the pages do not work out everything again
     property var s: ({})
     property int answers: 0             // how many answers came
     property var heard: ({ parts: {}, texts: {}, counts: {} })
@@ -408,7 +408,7 @@ Item {
     }
     Timer { interval: ui.scanStarted || ui.homingOn || ui.feeding || ui.pulls ? 500 : 1000; repeat: true; running: ui.visible; triggeredOnStart: true; onTriggered: ui.poll() }
 
-    // The limit for the part fans is gone from the Fans page (the slicer sets it). One from before would stay without a
+    // The slicer sets the limit for the part fans. One from before would stay without a
     // page that shows it, so it goes back to 100% one time, when the screen starts
     property bool limitsSeen: false
     function dropLimits() {
@@ -1299,7 +1299,7 @@ Item {
     // Pages for add-ons, shown only when the printer has them
     readonly property var swap: s.head_change_speed || ({})
     readonly property bool hasSwap: swap.level != null
-    // What the printer offers. The first version of this add-on had no list, and a middle speed with stops.
+    // What the printer offers. Without a list from the printer, the standard levels count.
     // From slow to fast. "tuned" holds the values that a person set, or that the Machine Capability Test found
     readonly property var swapLevels: [["stock", "Standard", 15.8], ["steady", "Extra Gentle", 10.5], ["middle", "Gentle", 6.3], ["fast", "Fast", 4.6], ["tuned", "Custom", 0]]
     readonly property var swapChoices: {
@@ -1307,7 +1307,7 @@ Item {
         return swapLevels.filter(function(l) { return have.indexOf(l[0]) >= 0 || l[0] === "stock" })
     }
     // The seconds for one toolhead change: one of T1 to T6 goes back and another one is fetched. T0 is fixed, so a change with it is shorter.
-    // Before version 6 of head_change_speed the printer's own figures had T0 in them: then the ones above count
+    // The printer's own figures count only T1 to T6 from version 6 of head_change_speed. Without it, the ones above count
     function swapSeconds(level) {
         var told = (swap.seconds_real || {})[level]
         if (told > 0) return Number(told)
@@ -1814,7 +1814,7 @@ Item {
         var o = null, other = 0, last = 0
         function be(id, name, art) { if (!o || o.id !== id) o = { id: id, name: name, art: art, line: "", at: 0, all: 0, part: 0, parts: [] } }
         function step(at, part, line) { be("motors", "X Carriage Alignment", "camera"); o.all = 9; o.parts = outerParts; o.at = at; o.part = part; o.line = line }
-        // Toolhead by toolhead, in the times of a run of 12 min on 30 December
+        // Toolhead by toolhead. The seconds at which each one starts, in a run of 12 min
         function tip(n) { be("tips", "Toolhead Offsets", "tips"); o.all = 731; o.parts = tipParts; o.part = n + 1; o.at = [0, 36, 185, 273, 362, 450, 538, 626][n + 1]; o.line = n < 0 ? "Homing" : "Measuring T" + n; o.nth = Math.max(0, n) }
         function look(t, command, time) {
             var m
@@ -1859,7 +1859,7 @@ Item {
             if (JSON.stringify(o) !== JSON.stringify(ui.outer)) ui.outer = o
         })
     }
-    // What a command does that is not a job of ours. Each picture stays for a moment: a value near its limit made two of them take turns
+    // What a command does that is not a job of ours. Each picture stays for a moment, so that a value near its limit does not change it each second
     readonly property bool looseOn: online && ready && !printing && !busy && !trial && !calibrating && doing === "" && !homesNow && stirring && stirs
     property var loose: null
     property real looseAt: 0            // when this one came
@@ -2093,7 +2093,7 @@ Item {
     // T0 is fixed on its carriage and never changes, but the add-on has these stages for it too. Before the heat they count as
     // the heat, and after it as the end
     readonly property bool t0Turns: jobHead === 0 && !/^Putting T[1-6]/.test(filamentSteps.text || "") && ["change", "dock", "return"].indexOf(filamentSteps.active ? String(filamentSteps.stage || "") : "") >= 0
-    readonly property string fillStage: { var id = filamentSteps.active ? String(filamentSteps.stage || "") : ""; if (id === "shape" && pastCool) return "pull"; return jobHead !== 0 || ["change", "dock", "return"].indexOf(id) < 0 || /^Putting T[1-6]/.test(filamentSteps.text || "") ? id : id === "change" && !pastHeat ? "heat" : "finish" }       // all from one status: a mix of old and new gave a wrong step
+    readonly property string fillStage: { var id = filamentSteps.active ? String(filamentSteps.stage || "") : ""; if (id === "shape" && pastCool) return "pull"; return jobHead !== 0 || ["change", "dock", "return"].indexOf(id) < 0 || /^Putting T[1-6]/.test(filamentSteps.text || "") ? id : id === "change" && !pastHeat ? "heat" : "finish" }       // all from one status, so that the step is right
     readonly property var jobHeat: jobHead < 0 ? ({ temperature: 0, target: 0 }) : heads[jobHead]
     readonly property bool jobAxes: busy && !homingNow && homed
     readonly property bool jobThere: jobAxes && jobHead >= 0 && (jobHead === 0 ? activeHead === 0 : onCarriage === jobHead)
@@ -3134,7 +3134,7 @@ Item {
         if (!skips.labelled) { skipGuide.open(); return }
         if (skipObjects < 2) { ask.show("Only one object", "This print has one object, so there is nothing to skip. Use Stop to end the print.", "OK"); return }
         partVersion("skip_object", function(v) {
-            // Before version 3, a pause in a skipped object, or a skip in a pause, left the print standing
+            // A skip together with a pause needs version 3
             if (v >= 0 && v < 3) ask.show("Skip needs an upgrade", "Install the newest printer upgrade first. With the old one, a pause and a skip can stop the print.", "OK")
             else ui.open("skip")
         })
@@ -3317,11 +3317,11 @@ Item {
         f = String(f).replace(/^\/?(server\/files\/logs\/)?/, "")
         return "http://127.0.0.1:7125/server/files/logs/" + f.split("/").map(encodeURIComponent).join("/")
     }
-    // Version 1 needed stored photos of each plate, so it has no pages and stays off. Someone can
+    // Version 1 has no pages here, so it stays off. Someone can
     // still have switched it on, before or with a command: it goes off as soon as nothing prints.
     readonly property bool bedLooks: online && ready && !hasBedCheck && phase !== "" && !printing && !!((s.save_variables || {}).variables || {}).ai_detection_enabled
     Timer { interval: 1500; running: ui.bedLooks; repeat: true; onTriggered: { interval = Math.min(interval * 2, 60000); ui.command("FOREIGN_OBJECT_DETECTION ENABLE=0", function() { ui.poll() }) } onRunningChanged: if (!running) interval = 1500 }
-    // A question from version 1 has no page, and the printer would wait for ever. Off means: go on
+    // A question from version 1 has no page here. Off means: go on
     Timer { interval: 800; running: ui.online && !ui.hasBedCheck && ui.bedCheck.state === "asking"; repeat: true; triggeredOnStart: true; onTriggered: ui.post("/printer/bed_check/answer", { answer: "continue", question: ui.bedCheck.question }, function() { ui.poll() }) }
     // Each page exists only while it is needed
     Loader { anchors.fill: parent; active: ui.bedIntro; source: active ? "BedIntro.qml" : "" }

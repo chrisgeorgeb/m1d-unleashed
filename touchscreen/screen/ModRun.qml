@@ -21,7 +21,7 @@ Item {
     function lost(l) {
         var out = []
         for (var i = 0; i < l.length; i++) {
-            var n = /^(tool |extruder|gcode_macro)/.test(l[i]) ? "Toolhead Offsets" : /shaper/.test(l[i]) ? "Input Shaping" : /eddy/.test(l[i]) ? "Bed Sensor" : /bed_mesh/.test(l[i]) ? "Bed Mesh" : /stepper/.test(l[i]) ? "Axis Homing" : l[i]
+            var n = /^(tool |extruder|gcode_macro)/.test(l[i]) ? "Toolhead Offsets" : /shaper/.test(l[i]) ? "Input Shaping" : /eddy/.test(l[i]) ? "Bed Sensor" : /bed_mesh/.test(l[i]) ? "Bed Mesh" : /stepper|dual_carriage/.test(l[i]) ? "Axis Homing" : l[i]
             if (out.indexOf(n) < 0) out.push(n)
         }
         return out.join(", ")
@@ -56,7 +56,8 @@ Item {
         })
     }
     function finish() { closed = r ? String(r.id) : ""; ui.post("/server/m1d_update/clear", {}, function() { work.look() }) }
-    Timer { interval: work.runs || work.soon > 0 ? 1000 : work.o.auto === true && work.o.fresh === true && ui.sub !== "modupdates" ? 15000 : ui.sub === "modupdates" ? 2000 : ui.mod === null && misses < 8 ? 15000 : 600000; repeat: true; running: true; triggeredOnStart: true; onTriggered: work.look() }
+    readonly property bool shown: ui.sub === "modupdates" || ui.sub === "updates" && ui.modBack       // a page that shows the answer
+    Timer { interval: work.runs || work.soon > 0 ? 1000 : work.o.auto === true && work.o.fresh === true && !work.shown ? 15000 : work.shown ? 2000 : ui.mod === null && misses < 8 ? 15000 : 600000; repeat: true; running: true; triggeredOnStart: true; onTriggered: work.look() }
     Rectangle {
         visible: work.at !== ""; anchors.fill: parent; color: T.bg
         MouseArea { anchors.fill: parent }

@@ -59,8 +59,8 @@ Item {
         else if (kept.state === "done" && kept.time > before) { waits = false; if (fresh && ui.whyNot === "") ui.installUpdate(); else failed() }
         else if (kept.state === "failed" && begun) noBackup()
     }
-    function noBackup() { waits = false; ask.sure("Update without a backup?", "The backup failed. " + (kept.text || ""), "Update", "Cancel", function() { ui.installUpdate() }, function() { return page.fresh && ui.whyNot === "" }) }
-    Timer { id: slow; interval: 60000; onTriggered: if (page.waits) page.noBackup() }
+    function noBackup() { waits = false; ask.sure("Update without a backup?", "The backup failed. " + String(kept.text || "").replace(/^Backup failed:\s*/i, ""), "Update", "Cancel", function() { ui.installUpdate() }, function() { return page.fresh && ui.whyNot === "" }) }
+    Timer { id: slow; interval: 100000; onTriggered: if (page.waits) page.noBackup() }
 
     function look() { if (ui.modBack) ui.post("/server/m1d_update/check", {}); looking = true; limit.restart(); qmlWebSocketClient.startOtaNewVersionCheck() }
     function start() { look() }

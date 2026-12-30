@@ -13,7 +13,7 @@ Item {
     Rectangle {
         y: 80; width: 738; height: 92; radius: 14; color: T.panel
         Txt { x: 18; y: 14; width: page.canCopy ? 340 : 530; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15; height: 34; size: 24; bold: 600; color: page.failed ? T.bad : T.text; text: page.failed ? "The backup failed" : page.some ? "Last backup: " + T.when(page.kept.time) : "No backup yet" }
-        Txt { x: 18; y: 50; width: page.canCopy ? 340 : 530; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15; height: 26; size: 19; color: T.muted; text: page.failed ? page.kept.text || "Try again" : !page.some ? "Takes a few seconds" : page.kept.usb === "copied" ? "On the printer and on the USB stick" : page.kept.usb === "failed" ? (page.canCopy ? "The copy to the USB stick failed" : "On the printer. The copy to the USB stick failed") : (page.canCopy ? "On the printer" : "On the printer. Insert a USB stick for a second copy") }
+        Txt { x: 18; y: 50; width: page.canCopy ? 340 : 530; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15; height: 26; size: 19; color: T.muted; text: page.failed ? String(page.kept.text || "").replace(/^Backup failed:\s*/i, "") || "Try again" : !page.some ? "Takes a few seconds" : page.kept.usb === "copied" ? "On the printer and on the USB stick" : page.kept.usb === "failed" ? (page.canCopy ? "The copy to the USB stick failed" : "On the printer. The copy to the USB stick failed") : (page.canCopy ? "On the printer" : "On the printer. Insert a USB stick for a second copy") }
         // The last backup goes to a USB stick. The printer copies it, and says if a stick is there (upgrade_backup: stick)
         Btn {
             id: copy

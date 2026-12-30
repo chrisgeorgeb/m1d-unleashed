@@ -1,7 +1,6 @@
 import QtQuick 2.12
 
 // Moves a picture. It gives the real time since the last picture and goes with the pictures of the display, so each step is equal.
-// A timer of 50 ms was not: a late step made the movement jump
 Item {
     id: clock
     property bool on: false
