@@ -1,0 +1,1069 @@
+Changes for the Sovol M1D to klipper-phase-correction 0.17.0 by tetsu97,
+https://github.com/tetsu97/klipper-phase-correction, licence GNU GPLv3.
+Changed in December 2026. The installer applies this to the original.
+--- original/__init__.py
++++ m1d/__init__.py
+@@ -16,6 +16,7 @@
+ # the firmware's own TMC phase tracking (tmc.get_phase_offset()).
+ #
+ # This file may be distributed under the terms of the GNU GPLv3 license.
++import gc
+ import importlib
+ import importlib.util
+ import json
+@@ -23,7 +24,7 @@
+ import os
+ import time
+ 
+-from . import (accel, core, diagnostics, groups, linkguard, models,
++from . import (accel, core, diagnostics, groups, idex, job, linkguard, models, switch,
+                panel_status, plots, profiles, prompt, settings, tables)
+ from .actuators import capabilities
+ from .plain import plain
+@@ -31,7 +32,6 @@
+ from .profiles import MAX_TOTAL_MAG, NSPD, TRIM_MAX, TRIM_MIN, ProfileError
+ from .stepper import (MAXH, STOCK_MAX_ERROR, TMC_DRIVERS, CorrectedStepper,
+                       merge_motor_notes)
+-from .links import trouble
+ 
+ VERSION = "0.17.0"
+ 
+@@ -100,17 +100,36 @@
+                 config.get("link_budget", "auto"))
+         except ValueError as e:
+             raise config.error("phase_correction: %s" % e)
++        # QUICK=1 (quick.py): start values (a profile file; without one the
++        # current tables) and the few speeds it measures
++        # (in results_dir unless the path is absolute)
++        self.start_values = os.path.expanduser(config.get("start_values", ""))
++        self.quick_speeds = {}
++        for n in [None] + self.names:
++            key = "quick_speeds" + ("_" + n.replace(" ", "_") if n else "")
++            self.quick_speeds[n] = sorted(config.getfloatlist(key, ()))
++            if any(not 0. < v <= 1000. for v in self.quick_speeds[n]):
++                raise config.error("phase_correction: %s: speeds above 0"
++                                   % key)
++        # COPY and MIRROR (IDEX) move one more corrected motor (linkguard.py)
++        self.copy_compression_error = config.getfloat(
++            "copy_compression_error", 0.000016, minval=0.,
++            maxval=self.max_compression_error)
++        self._dc_rails = None
+         self.link_guard_on = config.getboolean("link_guard", True)
+         self.guard = None
+         self.guard_failed = None
+         self._measuring = False       # inside _measure (link guard holds)
+-        self.auto_enable = config.getboolean("auto_enable", True)
++        self.auto_default = config.getboolean("auto_enable", True)
+         # default next to printer.cfg, so multiple instances stay separate
+         cfg_dir = os.path.dirname(os.path.abspath(os.path.expanduser(
+             self.printer.get_start_args().get(
+                 "config_file", "~/printer_data/config/printer.cfg"))))
+         self.results_dir = os.path.expanduser(config.get(
+             "results_dir", os.path.join(cfg_dir, "phase_correction")))
++        if self.start_values:
++            self.start_values = os.path.join(self.results_dir,
++                                             self.start_values)
+         self.profile_path = os.path.expanduser(config.get(
+             "profile", os.path.join(self.results_dir, "profile.json")))
+         # (root, relative dir) of results_dir for Moonraker's file API, for
+@@ -119,10 +138,23 @@
+                               os.path.realpath(cfg_dir))
+         self.results_root = (None, None) if rel.startswith("..") \
+             else ("config", rel)
++        # on or off as the person left it, also after a restart
++        self.switch = switch.Switch(self)
++        self.auto_enable = self.switch.at_start()
+         self.debug = config.getboolean("debug", False)
+         # pop-up with the result after a calibration / verification
+         # (action:prompt: Mainsail, Fluidd, KlipperScreen)
+         self.end_prompt = config.getboolean("end_prompt", True)
++        # the running test in plain words, and the result of the last one
++        self.job = None
++        self.last_job = job.load_last(self.results_dir)
++        self.part_names = {n: config.get("part_name_" + n, n)
++                           for n in self.names}
++        self.part_pictures = {n: config.get("part_picture_" + n, "")
++                              for n in self.names}
++        self.words = job.Words(self.part_names)
++        # False: the details of a measurement go to klippy.log only
++        self.console_details = config.getboolean("console_details", True)
+         self.prompt_lines = []        # short result lines for that pop-up
+ 
+         self.cfg_base = settings.measurement_config(config, self.names)
+@@ -198,6 +230,36 @@
+         # loaded ones", however equal their points are
+         self._profile_key = {}
+         self.has_numpy = importlib.util.find_spec("numpy") is not None
++        try:                          # M1D: logs what the start takes
++            from .start_times import StartTimes
++            StartTimes(config)
++        except Exception:
++            logging.exception("phase_correction: start times")
++        # M1D: which of the sensor's x, y, z is really left-right,
++        # front-back and up-down (only for the measurements in here)
++        axes = config.getlist("sensor_axes", ("x", "y", "z"), count=3)
++        if sorted(axes) != ["x", "y", "z"]:
++            raise config.error("phase_correction: sensor_axes: x, y and z "
++                               "in another order")
++        self.sensor_axes = ["xyz".index(a) for a in axes]
++        # M1D: load everything now, while the configuration is read and no
++        # board is connected yet.  Done later it holds Klipper up long enough
++        # to send commands late ("Timer too close"), above all the first time,
++        # when the C helper and the modules are still to be compiled.
++        try:
++            core.get_ffi()
++            for name in ("measure", "calibrate", "split_calibrate", "verify",
++                         "idex", "wobblescope", "shaketune"):
++                importlib.import_module("." + name, __name__)
++            # Klipper collects garbage at klippy:ready, over everything it has
++            # loaded.  What is collected and frozen now takes no time there.
++            gc.collect()
++            gc.freeze()
++            self.printer.register_event_handler("klippy:disconnect",
++                                                gc.unfreeze)
++        except Exception:
++            # _connect() reports what is really missing
++            logging.exception("phase_correction: loading early")
+         self.caps = {}                # stepper -> {capability: bool}
+         self.printer.register_event_handler("klippy:connect", self._connect)
+         self.printer.register_event_handler("klippy:ready", self._ready)
+@@ -221,14 +283,15 @@
+         cmds = ["STATUS", "CHECK", "ENABLE", "DISABLE", "CALIBRATE", "VERIFY", "LOAD",
+                 "SAVE", "CLEAR", "REFIT", "CALIBRATE_LUT", "LIVE", "RESTORE",
+                 "SHAKETUNE", "WOBBLESCOPE", "VIBRATION_TEST", "STOP", "PLOT",
+-                "PROMPT", "GUIDE", "TRIM"]
++                "PROMPT", "GUIDE", "TRIM", "DRIVERS"]
+         if self.debug:
+             # tests and research: change the live state without calibration
+             cmds += ["SET", "TABLE", "REF", "DIRECT_TEST"]
+         for cmd in cmds:
+             gcode.register_command("PHASE_CORRECTION_" + cmd,
+-                                   getattr(self, "cmd_" + cmd),
+-                                   desc=getattr(self, "cmd_%s_help" % cmd))
++                                   self._plain_command(cmd),
++                                   desc=self.words.topic(
++                                       getattr(self, "cmd_%s_help" % cmd)))
+         # the G-code queue is busy while a measurement runs: its stop
+         # request comes over the API (Moonraker: POST
+         # /printer/phase_correction/stop; live_stop is the 0.10 name)
+@@ -659,6 +722,18 @@
+         return groups.offset_of(ta, tb, rel)
+ 
+     def _ready(self):
++        # M1D: nothing here.  Other parts of Klipper have just sent commands
++        # that are due in 0.1 s, and every bit of work at klippy:ready makes
++        # them later.  3 s after it there is time.
++        def later(eventtime):
++            try:
++                self._after_ready()
++            except Exception:
++                logging.exception("phase_correction: after the start")
++            return self.reactor.NEVER
++        self.reactor.register_timer(later, self.reactor.monotonic() + 3.0)
++
++    def _after_ready(self):
+         try:
+             from .measure import NotAlone, motor_vector
+             st = self.toolhead.get_status(self.reactor.monotonic())
+@@ -694,10 +769,7 @@
+         if not self.store.has() and self.profile_error is None \
+                 and not self.broken:
+             try:
+-                self.printer.lookup_object("gcode").respond_info(
+-                    "phase_correction: not calibrated yet. "
+-                    "PHASE_CORRECTION_GUIDE explains the calibration step "
+-                    "by step, with a readiness check.")
++                self._respond(self.switch.fault_text())
+             except Exception:
+                 logging.exception("phase_correction: guide hint")
+         try:
+@@ -801,7 +873,26 @@
+             st.measure_fine()
+ 
+     def _respond(self, msg):
+-        self.printer.lookup_object("gcode").respond_info(msg)
++        self.printer.lookup_object("gcode").respond_info(
++            self.words.plain(msg))
++
++    def _plain_command(self, cmd):
++        """The command's handler; its answers and errors in plain words.
++        STATUS and CHECK keep the stepper names: they are for repairs."""
++        handler = getattr(self, "cmd_" + cmd)
++        change = self.words.topic if cmd in ("STATUS", "CHECK") \
++            else self.words.plain
++        failure = self.printer.command_error
++
++        def run(gcmd):
++            try:
++                handler(job.Console(gcmd, change))
++            except failure as e:
++                text = change(e)
++                if text == str(e):
++                    raise
++                raise gcmd.error(text)
++        return run
+ 
+     def _auto_enable(self, eventtime):
+         """Enable from the saved profile once, at a standstill, unless the
+@@ -820,13 +911,10 @@
+                 return eventtime + (WATCH_S if self._auto_print_t == "said"
+                                     else 0.5)
+             if self.profile_error:
+-                msg = ("phase_correction: WARNING: profile not loaded (%s) "
+-                       "- correction off, the printer works normally "
+-                       "without it. Fix or delete the file, or recalibrate. "
+-                       "%s" % (self.profile_error,
+-                               trouble("profile-not-loaded")))
+-                logging.warning(msg)
+-                self._respond(msg)
++                logging.warning("phase_correction: profile not loaded (%s), "
++                                "correction off", self.profile_error)
++                if self.auto_enable:
++                    self._respond(self.switch.fault_text())
+                 # a LOAD of a repaired profile is watched like any other
+                 self._auto_done = True
+                 self._start_watch()
+@@ -851,22 +939,14 @@
+                 logging.info("phase_correction: enabled from %s",
+                              self.profile_path)
+             if self.profile_problems:
+-                off = [n for n in self.names
+-                       if self.store.has(n) and not self.admitted(n)]
+-                msg = ("phase_correction: WARNING: correction off for %s - "
+-                       "profile does not match the current driver setup "
+-                       "(%s). The printer works normally without it. Set "
+-                       "the setting back, or recalibrate: "
+-                       "PHASE_CORRECTION_CALIBRATE. %s" % (
+-                           ", ".join(off), self.problem_text(), trouble(
+-                               "correction-is-off-a-driver-setting-"
+-                               "changed")))
+-                logging.warning(msg)
+-                self._respond(msg)
++                logging.warning("phase_correction: correction off, profile "
++                                "does not match: %s", self.problem_text())
++                if self.auto_enable:
++                    self._respond(self.switch.fault_text())
++            elif self.enabled:
++                self._respond("Motor noise cancelling is on.")
+             if self.profile_notes:
+-                msg = "phase_correction: %s" % self.note_text()
+-                logging.info(msg)
+-                self._respond(msg)
++                logging.info("phase_correction: %s", self.note_text())
+             drv = self.driver_note_text()
+             if drv:
+                 msg = "phase_correction: advice: %s" % drv
+@@ -927,11 +1007,8 @@
+                      self.profile_path,
+                      "after homing" if homed else "while busy")
+         if self.profile_notes:
+-            msg = "phase_correction: %s" % self.note_text()
+-            logging.info(msg)
+-            self._respond(msg)
+-        if self._auto_print_t == "said":
+-            self._respond("phase_correction: correction is on now")
++            logging.info("phase_correction: %s", self.note_text())
++        self._respond("Motor noise cancelling is on.")
+         return True
+ 
+     def _auto_say_waiting(self, eventtime):
+@@ -950,13 +1027,11 @@
+         why = self._auto_why
+         if self.profile_error:
+             why = "profile not loaded: %s" % self.profile_error
+-        msg = ("phase_correction: info: this print runs without the "
+-               "correction so far (%s). It switches on by itself once the "
+-               "checks pass. %s" % (
+-                   why or "no homing since the restart",
+-                   trouble("a-print-starts-without-the-correction")))
+-        logging.warning(msg)
+-        self._respond(msg)
++        logging.warning("phase_correction: this print runs without the "
++                        "correction so far (%s)",
++                        why or "no homing since the restart")
++        self._respond("Motor noise cancelling is off in this print until "
++                      "its checks pass. The print continues.")
+ 
+     def at_standstill(self, eventtime):
+         """Nothing queued or moving and no print running or paused: the
+@@ -985,6 +1060,10 @@
+         try:
+             if self.broken:
+                 return self.reactor.NEVER
++            if self.printer.is_shutdown():
++                # after an emergency stop the tracked positions are not
++                # those of the motors: no verdict before the restart
++                return self.reactor.NEVER
+             if not self.store.has() or not self.at_standstill(eventtime) \
+                     or self.gcode_busy():
+                 return eventtime + WATCH_S
+@@ -1017,7 +1096,6 @@
+             msg = "phase_correction: %s" % "; ".join(
+                 "%s: %s" % (n, ", ".join(d)) for n, d in new_notes.items())
+             logging.info(msg)
+-            self._respond(msg)
+         if self.profile_problems != before and self.enabled:
+             gone = sorted(set(self.profile_problems) - set(before))
+             back = sorted(set(before) - set(self.profile_problems))
+@@ -1031,15 +1109,10 @@
+                 parts.append("setup matches the profile again for %s"
+                              % ", ".join(back))
+             if parts:
+-                # a motor switched off: WARNING with the way back
+-                msg = ("phase_correction: %sdriver setup changed - %s%s" % (
+-                    "WARNING: " if gone else "", "; ".join(parts),
+-                    ". The printer works normally without it. Set the "
+-                    "setting back, or recalibrate. %s" % trouble(
+-                        "correction-is-off-a-driver-setting-changed")
+-                    if gone else ""))
+-                logging.warning(msg)
+-                self._respond(msg)
++                logging.warning("phase_correction: driver setup changed - %s",
++                                "; ".join(parts))
++                self._respond(self.switch.fault_text()
++                              or "Motor noise cancelling is on again.")
+ 
+     # reconcile -------------------------------------------------------------
+     def admitted(self, name):
+@@ -1064,8 +1137,8 @@
+         logging.error("phase_correction: %s", msg)
+         self.reactor.register_callback(
+             lambda e: self._respond(
+-                "phase_correction: WARNING: correction DISABLED until the "
+-                "next restart, the printer runs without it: %s" % msg))
++                "Motor noise cancelling is off until the next restart. The "
++                "printer operates normally without it. Fault: %s" % msg))
+ 
+     def _reconcile(self, flush_time, step_gen_time):
+         rescan = False
+@@ -1133,6 +1206,21 @@
+             except Exception:
+                 logging.exception("phase_correction: link guard reset")
+         del guard   # the broken guard goes; its state is not kept
++
++    def quick_speeds_of(self, name):
++        """QUICK=1: the speeds of a motor (group), None: calibration_speeds."""
++        for n in self.group_of(name):
++            if self.quick_speeds.get(n):
++                return list(self.quick_speeds[n])
++        return list(self.quick_speeds.get(None) or ()) or None
++
++    def copy_mode(self):
++        """Two carriages of a [dual_carriage] print together."""
++        if self._dc_rails is None:
++            dc = self.printer.lookup_object("dual_carriage", None)
++            rails = idex.dc_rails(dc) if dc is not None else None
++            self._dc_rails = list(rails.values()) if rails else []
++        return any(r.mode in (idex.COPY, idex.MIRROR) for r in self._dc_rails)
+ 
+     def link_error(self, st):
+         """Compression tolerance for a stepper that attaches now."""
+@@ -1794,7 +1882,11 @@
+             self.check_not_printing(gcmd)
+             self.idle()
+         saved = (self.profile or {}).get("saved", "-")
+-        lines = ["phase correction %s: %s%s, profile %s (saved %s)" % (
++        lines = ["Motor noise cancelling is %s." % (
++            "on" if self.enabled else "off")]
++        if self.last_job:
++            lines.append("Last test: %s" % self.last_job["text"])
++        lines += ["phase correction %s: %s%s, profile %s (saved %s)" % (
+             VERSION, "ENABLED" if self.enabled else "disabled",
+             " (FORCE)" if self.forced else "", self.profile_path, saved)]
+         why = self._print_block()
+@@ -1957,23 +2049,29 @@
+             raise gcmd.error("phase_correction disabled: %s" % self.broken)
+         self.check_not_printing(gcmd, allow=True)
+         if not self.store.has():
+-            raise gcmd.error("no calibration - run PHASE_CORRECTION_CALIBRATE")
++            raise gcmd.error(self.switch.fault_text())
+         force = bool(gcmd.get_int("FORCE", 0))
+         self.idle()
+         self.check_profile()
+         if self.profile_problems and not force:
+-            raise gcmd.error(
+-                "profile does not match the driver setup (%s); recalibrate "
+-                "or use FORCE=1" % self.problem_text())
++            logging.warning("phase_correction: %s", self.problem_text())
++            if not any(self.admitted(n) for n in self.names):
++                raise gcmd.error(self.switch.fault_text())
+         self.measure_fine_all()
+         self.forced = force
+         self.user_choice = True
+         self.set_enabled(True)
++        self.switch.save(True)
+         missing = [n for n in self.names if self.store.has(n)
+                    and self.steppers[n].reference() is None]
+-        msg = "phase correction enabled%s" % (" (FORCE)" if force else "")
+-        if missing:
+-            msg += " (waits for a valid motor angle: %s)" % ", ".join(missing)
++        msg = "Motor noise cancelling is on%s. %s" % (
++            " (FORCE)" if force else "", self.switch.problem
++            or "It stays on after a restart.")
++        fault = self.switch.fault_text()
++        if fault:
++            msg += " " + fault
++        elif missing:
++            msg += " Each motor starts with it after its first move."
+         gcmd.respond_info(msg)
+ 
+     cmd_DISABLE_help = ("Disable phase correction (calibration kept; "
+@@ -1985,12 +2083,32 @@
+         self.user_choice = False
+         self.set_enabled(False)
+         self.forced = False
+-        gcmd.respond_info("phase correction disabled")
++        self.switch.save(False)
++        gcmd.respond_info("Motor noise cancelling is off. %s" % (
++            self.switch.problem or "It stays off after a restart."))
++
++    cmd_DRIVERS_help = ("Find better motor driver settings by measurement "
++                        "(moves the printer); USE=1, COMPARE=1, KEEP=1, "
++                        "BACK=1")
++
++    def cmd_DRIVERS(self, gcmd):
++        steps = [s for s in ("USE", "KEEP", "BACK") if gcmd.get_int(s, 0)]
++        if not steps:
++            self._measure(gcmd, "drivers", "Drivers")
++            return
++        if len(steps) > 1 or gcmd.get_int("COMPARE", 0):
++            raise gcmd.error("Give only one of USE, COMPARE, KEEP and BACK")
++        self._not_in_background(gcmd)
++        self.check_not_printing(gcmd)
++        self.idle()
++        from . import drivers
++        getattr(drivers, steps[0].lower())(self, gcmd)
+ 
+     MODES = {"calibrate": "calibration", "verify": "verification",
+              "lut_calibrate": "lut", "live": "live", "direct_test": "direct",
+              "joint_calibrate": "calibration", "shaketune": "shaketune",
+-             "wobblescope": "wobblescope", "trim": "trim"}
++             "wobblescope": "wobblescope", "trim": "trim",
++             "drivers": "drivers"}
+ 
+     def _measure(self, gcmd, module, cls):
+         """Run a measurement; its module (numpy) is imported on demand.
+@@ -2023,6 +2141,9 @@
+             if cls == "Verification" and "previous" in measurement.arms:
+                 run["compare_previous"] = True
+             measurement.run()
++        except switch.NotUsable as e:
++            error = str(e)        # nothing moved: an answer, no window
++            gcmd.respond_info(error)
+         except Exception as e:
+             error = str(e)
+             raise
+@@ -2040,15 +2161,33 @@
+                        report=self.last_report
+                        if self.last_report != before else None,
+                        warnings=list(self.run_warnings))
++            result = self._job_end(run)
+             self.stop_request = False
+             self.last_run = run
+-            self._end_prompt(run)
+-
+-    def _end_prompt(self, run):
++            self._end_prompt(run, result)
++
++    def _job_end(self, run):
++        now, self.job = self.job, None
++        if now is None:
++            return None           # refused before anything moved
++        try:
++            self.last_job = now.result(run["ok"], run["stopped"], self.words,
++                                       run["error"])
++            job.save_last(self.results_dir, self.last_job)
++            lines = ["%s: %d%% less vibration" % (p["part"], p["less"])
++                     for p in self.last_job["parts"]]
++            self._respond("\n".join(
++                ["Motor noise cancelling: " + self.last_job["text"]] + lines))
++        except Exception:
++            logging.exception("phase_correction: result text")
++        return self.last_job
++
++    def _end_prompt(self, run, result):
+         if not self.end_prompt:
+             return
+         try:
+-            msgs = prompt.messages(run, self.prompt_lines, self.enabled)
++            msgs = prompt.messages(run, result, self.words,
++                                   self.enabled)
+             gcode = self.printer.lookup_object("gcode")
+             for m in msgs:
+                 gcode.respond_raw("// " + m)
+@@ -2213,6 +2352,9 @@
+         if gcmd.get_int("JOINT", 0):     # experimental joint calibration
+             self._measure(gcmd, "joint_calibrate", "JointCalibration")
+             return
++        if gcmd.get_int("QUICK", 0):
++            self._measure(gcmd, "quick", "QuickCalibration")
++            return
+         self._measure(gcmd, "calibrate", "Calibration")
+ 
+     cmd_CALIBRATE_LUT_help = ("Measure the static H4 offset for the "
+@@ -2373,15 +2515,11 @@
+ 
+     def cmd_STOP(self, gcmd):
+         if not self.progress:
+-            gcmd.respond_info("no phase correction measurement is running")
++            gcmd.respond_info("No motor noise cancelling test is running.")
+             return
+         self.stop_request = True
+-        mode = self.progress.get("mode", "")
+-        unit = "this stroke" if mode in ("calibration", "live") else "this point"
+-        if self.background is not None:
+-            unit = "the running test"
+-        gcmd.respond_info("phase correction %s: stopping after %s" % (
+-            mode, unit))
++        gcmd.respond_info("The test stops after this %s." % (
++            "comparison" if self.background is not None else "movement"))
+ 
+     cmd_LIVE_help = ("Live view of the motor harmonics, correction off/on "
+                      "in turns (moves the printer): [STEPPER=] [SPEED=40] "
+@@ -2730,16 +2868,7 @@
+ 
+     def set_progress(self, **kw):
+         self.progress = dict(kw) if kw else None
+-        msg = None
+-        if kw:
+-            eta = kw.get("eta")
+-            msg = "Phase correction %s: %s %d/%d" % (
+-                kw.get("mode", ""), kw.get("stepper", ""),
+-                kw.get("index", 0), kw.get("total", 0))
+-            if kw.get("speed"):
+-                msg += " %.0f mm/s" % kw["speed"]
+-            if eta is not None:
+-                msg += ", %d:%02d left" % (int(eta) // 60, int(eta) % 60)
++        msg = "Motor noise cancelling" if kw else None
+         self._display_message(msg)
+ 
+     def push_recent(self, item):
+--- original/calibrate.py
++++ m1d/calibrate.py
+@@ -25,6 +25,7 @@
+ # the group's, and every member gets the group's tables in its own frame.
+ #
+ # This file may be distributed under the terms of the GNU GPLv3 license.
++import logging
+ import json
+ import math
+ import os
+@@ -125,6 +126,8 @@
+ class Calibration(Runner):
+     joint_run = False   # JointCalibration: a JOINT=1 run
+     merges = {}     # MERGE=1 (load_merge); empty: a normal calibration
++    refine_max = REFINE_MAX
++    sec_per_speed = CAL_SEC_PER_SPEED
+     gaps = False    # GAPS=1: measure the flagged gaps in the same run
+     gap_points = {}     # leader -> speeds added that way
+     suggested = None    # SPEEDS=suggested: leader -> speeds
+@@ -476,7 +479,7 @@
+         # better, so the stored combination is always one that was measured
+         # (points near a frame resonance need more than one step)
+         best_c, best_z = c1, z1
+-        for _ in range(REFINE_MAX):
++        for _ in range(self.refine_max):
+             nxt, refine = dict(best_c), []
+             for h in fit:
+                 r = res[h]
+@@ -1108,7 +1111,7 @@
+                         "retried": bool(r.get("retried")),
+                         "refined": bool(r.get("refined")),
+                         "disp_um": before, "resid_um": after})
+-                    for k in ("axes3d", "axes", "warm", "warm_fallback",
++                    for k in ("axes3d", "axes", "quick", "warm", "warm_fallback",
+                               "weak_retry"):
+                         if k in r:
+                             report[-1][k] = r[k]
+@@ -1142,6 +1145,8 @@
+         if extra:
+             count[1] += 2 * len(extra)
+             self.p_total = getattr(self, "p_total", 0) + 2 * len(extra)
++            if self.pc.job is not None:
++                self.pc.job.more(2 * len(extra))
+             shown[:] = sorted(shown + [v for v, _ in extra])
+             for v, delta in extra:
+                 speed(v, delta, True)
+@@ -1191,7 +1196,7 @@
+             self.prior = self.load_prior()
+         if self.split:
+             self.check_split()
+-        est = sum(len(p) * CAL_SEC_PER_SPEED for p in plans.values())
++        est = sum(len(p) * self.sec_per_speed for p in plans.values())
+         self.info("phase correction calibration: %s, harmonics %s, model %s, "
+                   "centre %s Z%.1f, about %.0f min" % (
+                       ", ".join("%s %s mm/s" % (self.motors[n].label,
+@@ -1245,6 +1250,9 @@
+                                   "calibration - the previous calibration "
+                                   "is kept")
+ 
++    def job_kind(self, name):
++        return "full"
++
+     def measure_motors(self, plans):
+         """Calibrate motor after motor; a motor's new tables replace its
+         old ones as soon as it is done.  On an error, a stop or a shutdown
+@@ -1262,6 +1270,7 @@
+         results = {}
+         self.progress_start("calibration",
+                             sum(2 * len(p) for p in plans.values()))
++        self.job_start(plans, 2, self.job_kind)
+         kept = []
+         ok = False
+         try:
+@@ -1272,6 +1281,7 @@
+                 # the carriages): a stop in the previous motor's last
+                 # point, e.g. a gap point
+                 self.check_abort()
++                self.job_part(name)
+                 self.enter(m)
+                 pc.idle()
+                 pc.calibrating = name
+@@ -1302,6 +1312,8 @@
+                         "%s: the new tables were refused (%s) - the previous "
+                         "calibration is kept" % (m.label, e)))
+             self.check_abort()      # a stop in the last point: keep the old
++            if pc.job is not None:
++                pc.job.save()
+             ok = True
+         finally:
+             pc.calibrating = None
+@@ -1587,6 +1599,8 @@
+         DISABLE)."""
+         pc = self.pc
+         accepted = [n for n in results if n not in kept]
++        if pc.job is not None:
++            pc.job.kept = list(kept)
+         # Everything up to the last wait can fail or take a stop: until
+         # then the previous tables and flags come back (rollback).  After
+         # it nothing yields any more: the report is written, then the
+@@ -1631,6 +1645,8 @@
+             raise
+         self.rolled = True      # final: nothing to roll back any more
+         saved, path = self.save_result()
++        if saved and pc.enabled:
++            pc.switch.save(True)
+         no_report = None
+         if getattr(self, "no_report", None):
+             no_report = self._warn(
+@@ -1660,6 +1676,8 @@
+                                        % (label, why.split(" (")[0]))
+             elif ok_pts:
+                 k = metrics.calibration_summary(rows)
++                if pc.job is not None:
++                    pc.job.results[n] = k["change"]
+                 pc.prompt_lines.append(
+                     "%s: motor vibration %+.0f%% estimated during the run "
+                     "(%d/%d points)" % (label, 100.0 * k["change"], k["ok"],
+@@ -1703,8 +1721,9 @@
+                     for (h, d), t in sorted(r["notes"].items())
+                     if t.startswith("static")]
+         if pc.profile_problems:
+-            lines.append("correction stays off for %s (profile mismatch)"
+-                         % pc.problem_text())
++            logging.warning("phase_correction: off after the calibration: "
++                            "%s", pc.problem_text())
++            lines.append(pc.switch.fault_text() or pc.problem_text())
+         for note in (self.current_note(), self.mode_note(),
+                      self.driver_note(),
+                      self.axes_note()):
+--- original/diagnostics.py
++++ m1d/diagnostics.py
+@@ -1,5 +1,6 @@
+ # Read-only correction diagnostics. Do not query driver registers here.
+ # This file may be distributed under the terms of the GNU GPLv3 license.
++import logging
+ 
+ 
+ WAIT_MOTION = "waiting for motion on this motor"
+@@ -114,9 +115,10 @@
+         if now - self.since < 10.:
+             return
+         self.said = True
+-        return ("phase_correction: this print has no correction on %s. "
+-                "Check PHASE_CORRECTION_STATUS. The print continues."
+-                % ", ".join("%s (%s)" % item for item in off.items()))
++        logging.warning("phase_correction: print without correction: %s", off)
++        return pc.switch.fault_text() or (
++            "Motor noise cancelling does not operate in this print. The "
++            "print continues.")
+ 
+ 
+ def record_verification(pc, report):
+--- original/idex.py
++++ m1d/idex.py
+@@ -25,6 +25,7 @@
+ PRIMARY, MIRROR, COPY = "PRIMARY", "MIRROR", "COPY"
+ STATE = "phase_correction"
+ SAFE_EXTRA = 2.0       # mm more than safe_distance between the carriages
++PARK_IN = 4.0          # M1D: the waiting carriage stays off the hard stop (Sovol parks at -11 and 369)
+ EPS = 1e-6
+ 
+ 
+@@ -119,10 +120,10 @@
+         d = other
+         hi_c, lo_c = high_low(c, d)
+         if hi_c is d:        # the other carriage waits at the high end
+-            park = d.hi
++            park = d.hi - PARK_IN
+             lo, hi = c.lo, min(c.hi, park - d.safe - SAFE_EXTRA)
+         else:
+-            park = d.lo
++            park = d.lo + PARK_IN
+             lo, hi = max(c.lo, park + d.safe + SAFE_EXTRA), c.hi
+         if hi - lo < 2.0 * margin + EPS:
+             raise IdexError("carriage %s: no room next to the parked %s"
+@@ -237,7 +238,10 @@
+         out = []
+         for name, r in self.rails.items():
+             lo, hi = r.rail.get_range()
+-            out.append(Carriage(name, r.axis, lo, hi, r.safe_dist,
++            safe = getattr(r, 'safe_dist', None)
++            if safe is None:    # Sovol's Klipper keeps it per axis
++                safe = self.dc.safe_dist[r.axis]
++            out.append(Carriage(name, r.axis, lo, hi, safe,
+                                 r.get_axis_position(pos), r.mode))
+         return out
+ 
+--- original/linkguard.py
++++ m1d/linkguard.py
+@@ -405,6 +405,7 @@
+         self.of_mcu = {}                # MCU name -> Guard
+         self.warned = set()
+         self.held = False               # a measurement runs
++        self.two = False                # two carriages print (COPY, MIRROR)
+ 
+     def setup(self):
+         """At connect: group the corrected steppers by link."""
+@@ -465,6 +466,10 @@
+             out = {}
+             try:
+                 for mcu in mcus:
++                    # M1D: a board that isn't fitted has no statistics; that
++                    # must not switch off the guard for the others
++                    if not getattr(mcu, "is_available", lambda: True)():
++                        continue
+                     st = parse_stats(mcu.stats(reactor.monotonic())[1])
+                     for k in ("bytes_write", "ready_bytes", "upcoming_bytes"):
+                         if k in st:
+@@ -476,7 +481,7 @@
+                     failed.append(True)
+                     logging.exception("phase_correction: MCU statistics")
+                 return None
+-            return out
++            return out or None
+         return stats_fn
+ 
+     def batch_mode(self):
+@@ -554,7 +559,32 @@
+                     notes.append(note)
+         return notes
+ 
++    def two_carriages(self):
++        """COPY or MIRROR moves one more corrected motor over the same link:
++        start from a coarser tolerance there (copy_compression_error), not
++        only when the link is already over its budget."""
++        two = not self.held and self.pc.copy_mode()
++        if two == self.two:
++            return
++        self.two = two
++        base = self.pc.compression_error
++        pair = max(base, self.pc.copy_compression_error)
++        for g in self.guards.values():
++            if g.kind not in ("CAN", "UART") or g.failed is not None:
++                continue
++            g.base = pair if two else base
++            if two:
++                g.error = max(g.error, pair)
++                g.peak_error = max(g.peak_error, g.error)
++            elif g.error <= pair:
++                g.error = base
++        self.apply()
++        logging.info("phase_correction: %s carriage%s - step compression from "
++                     "%.1f us", "two" if two else "one", "s" if two else "",
++                     (pair if two else base) * 1e6)
++
+     def update(self, print_time):
++        self.two_carriages()
+         for name, g in self.guards.items():
+             if g.failed is not None:
+                 continue
+--- original/measure.py
++++ m1d/measure.py
+@@ -17,7 +17,7 @@
+ import numpy as np
+ 
+ from .settings import finite_param
+-from . import accel, delta, groups, idex, signal_analysis
++from . import accel, delta, groups, idex, job, signal_analysis
+ from .actuators import has_field
+ from .plots import plot
+ from .raw import RawStore
+@@ -414,7 +414,10 @@
+         self.idex = None      # Idex on a printer with [dual_carriage]
+ 
+     def info(self, msg):
+-        self.gcmd.respond_info(msg)   # also lands in klippy.log
++        if self.pc.console_details:
++            self.gcmd.respond_info(msg)   # also lands in klippy.log
++        else:
++            logging.info("phase_correction: %s", msg)
+ 
+     # live progress ---------------------------------------------------------
+     def progress_start(self, mode, total):
+@@ -422,6 +425,27 @@
+         self.p_t0 = time.time()
+         self.pc.clear_recent()
+         self.pc.set_live(None)        # a new run replaces the live view
++
++    def job_start(self, plans, runs, kind):
++        """plans: {leader: speeds}; runs: points per speed; kind(leader):
++        key of job.RUNS."""
++        pc = self.pc
++        pc.job = job.Job(self.p_mode, [
++            (n, pc.part_names[n], pc.part_pictures[n],
++             runs * len(plans[n]), kind(n)) for n in self.leaders], self.now)
++
++    def job_part(self, name):
++        """The next motor: say so in one plain line."""
++        now = self.pc.job
++        if now is None:
++            return
++        now.part(name, self.p_done)
++        i = now.parts.index(name) + 1
++        self.gcmd.respond_info("Motor noise cancelling: %s the %s (%d of %d)."
++                               " Time remaining: %s." % (
++            "checking" if now.mode == "verification" else "measuring",
++            now.names[name][:1].lower() + now.names[name][1:], i,
++            len(now.parts), job.minutes(now.seconds_left())))
+ 
+     def progress(self, stepper, speed, sgn, **extra):
+         """Announce the next point; a stop request (API
+@@ -448,6 +472,8 @@
+         point keeps the previous state, as the console promises."""
+         if not self.pc.stop_request or self.p_mode == "live":
+             return
++        if self.p_mode in job.STOPPED:
++            raise self.gcmd.error(job.STOPPED[self.p_mode])
+         raise self.gcmd.error(
+             "phase correction %s stopped on request after %d of %d "
+             "points%s" % (self.p_mode, self.p_done, self.p_total, {
+@@ -588,6 +614,10 @@
+             rows = np.array([(s[0], s[1], s[2], s[3]) for s in samples],
+                             dtype=float)
+             if rows.ndim == 2 and np.isfinite(rows).all():
++                # M1D: Sovol's axes_map gives the directions wrong names
++                order = getattr(self.pc, "sensor_axes", None)
++                if order:
++                    rows = rows[:, [0] + [1 + i for i in order]]
+                 return rows
+         except (IndexError, KeyError, TypeError, ValueError, OverflowError):
+             pass
+@@ -1075,6 +1105,8 @@
+         # Stop between strokes, before any travel or sensor acquisition.
+         if self.p_mode == "calibration":
+             self.check_stop()
++        if self.pc.job is not None:
++            self.pc.job.run(v, self.p_done)
+         s0, s1 = -sgn * delta / 2.0, sgn * delta / 2.0
+         th = self.toolhead
+         self.last_delta = delta
+--- original/merge.py
++++ m1d/merge.py
+@@ -594,7 +594,7 @@
+                              then, sorted(harmonics),
+                              ",".join("%d" % h for h in then)))
+     then = st.get("period_mm")
+-    if not _num(then) or abs(then - period) > 1e-6 * period:
++    if not _num(then) or abs(then - period) > profiles.STEP_DIST_TOL * period:
+         # speeds are mm/s of the motor: another period, another electrical
+         # frequency at the same speed
+         raise MergeError("the motor's electrical period changed (%s mm "
+--- original/panel_status.py
++++ m1d/panel_status.py
+@@ -34,6 +34,7 @@
+     inactive = diagnostics.inactive_reasons(pc)
+     return {"version": version,
+             "enabled": pc.enabled,
++            "switch": pc.switch.status(),
+             "active": {n: st.attached for n, st in pc.steppers.items()},
+             "inactive_reasons": inactive,
+             "waiting_motion": [n for n, reason in inactive.items()
+@@ -67,6 +68,8 @@
+             "broken": pc.broken,
+             "link": pc.guard.status() if pc.guard else {},
+             "progress": pc.progress,
++            "job": pc.job.status(pc.stop_request) if pc.job else None,
++            "last_job": pc.last_job,
+             "recent": pc.recent,
+             "live": pc.live,
+             "last_report": pc.last_report,
+--- original/profiles.py
++++ m1d/profiles.py
+@@ -589,6 +589,12 @@
+ # recorded by 0.14 development versions, no longer compared (dedge follows
+ # the MCU firmware build, not the driver setup)
+ NOT_COMPARED = ("dedge",)
++# The step length is a number that a step calibration may correct a little.
++# The electrical angle counts steps, and the shift is converted with the
++# present length, so only the speeds of the tables (mm/s) move by the same
++# share.  Another pulley or gear changes it by more (one tooth of 40 is
++# 2.5 %): the turning speed of the motor is then another one.
++STEP_DIST_TOL = 0.01
+ 
+ 
+ def fingerprint_diff(saved, now, both=False):
+@@ -616,6 +622,9 @@
+             # the current is stored rounded to the register's resolution
+             if abs(a - b) <= 0.02 * max(abs(a), 1e-6):
+                 continue
++        elif key == "step_dist" and _finite(a) and _finite(b):
++            if abs(a - b) <= STEP_DIST_TOL * abs(a):
++                continue
+         elif a == b:
+             continue
+         diffs.append("%s %s->%s" % (key, a, b))
+--- original/prompt.py
++++ m1d/prompt.py
+@@ -2,8 +2,8 @@
+ # Mainsail, Fluidd and KlipperScreen show as a pop-up with buttons
+ # (end_prompt: False in [phase_correction] turns it off).  No numpy here.
+ 
+-TITLES = {"calibration": "Phase correction calibration",
+-          "verification": "Phase correction verification"}
++TITLE = "Motor noise cancelling"
++MODES = ("calibration", "verification", "drivers")
+ COMMAND = "PHASE_CORRECTION_PROMPT"
+ 
+ 
+@@ -12,50 +12,32 @@
+     return " ".join(str(text).replace("|", "/").split())[:limit]
+ 
+ 
+-def messages(run, lines, enabled):
++def messages(run, result, words, enabled):
+     """The action:prompt lines (without the '// ' prefix) for a finished
+     measurement, or [] for modes without a dialog.
+ 
+-    run: the last_run dict (mode, ok, error, stopped, report, warnings);
+-    lines: short result lines from the measurement; enabled: whether the
+-    correction is on now."""
+-    title = TITLES.get(run.get("mode"))
+-    if title is None:
++    run: the last_run dict (mode, ok, error, stopped); result: last_job of
++    this run (job.Job.result), None when it was refused before it started;
++    words: job.Words; enabled: whether the correction is on now."""
++    if run.get("mode") not in MODES:
+         return []
+     done = run.get("ok") and not run.get("stopped")
+-    if run.get("stopped"):
+-        title += " stopped"
+-    elif not run.get("ok"):
+-        title += " failed"
++    if result is not None:
++        main = result["text"]
++        if result.get("reason"):
++            main += " " + result["reason"]
+     else:
+-        title += " finished"
+-    # KlipperScreen shows only the last prompt_text of a dialog (and no
+-    # title): the result - or the error - goes last, in one line
+-    text = []
+-    if run.get("report"):
+-        text.append("Report: %s" % run["report"])
+-    if run.get("warnings"):
+-        n = len(run["warnings"])
+-        text.append("%d warning%s - see the console." % (n, "" if n == 1
+-                                                         else "s"))
+-    lines = [_clean(x) for x in lines if _clean(x)]
+-    if not run.get("ok") and run.get("error"):
+-        text += lines
+-        main = str(run["error"]).strip().splitlines()[0]
+-    elif lines:
+-        main = "; ".join(lines)
+-    else:
+-        main = "Done - the details are in the console." if done else ""
+-    out = ["action:prompt_begin " + _clean(title)]
+-    out += ["action:prompt_text " + _clean(t) for t in text if t]
+-    if main:
+-        out.append("action:prompt_text " + _clean(main, 600))
++        # one text only: KlipperScreen shows only the last one
++        main = words.plain((str(run.get("error") or "").strip()
++                            or "Done").splitlines()[0])
++    out = ["action:prompt_begin " + TITLE,
++           "action:prompt_text " + _clean(main, 600)]
+     if done and enabled and not run.get("compare_previous"):
+         if run["mode"] == "calibration":
+-            out.append("action:prompt_button Verify: measure on vs off"
++            out.append("action:prompt_button Check the result"
+                        "|%s ACTION=verify|primary" % COMMAND)
+-        else:
+-            out.append("action:prompt_button Disable correction"
++        elif run["mode"] == "verification":
++            out.append("action:prompt_button Switch it off"
+                        "|%s ACTION=disable|warning" % COMMAND)
+     out.append("action:prompt_footer_button Close|%s|secondary" % COMMAND)
+     out.append("action:prompt_show")
+--- original/verify.py
++++ m1d/verify.py
+@@ -33,6 +33,7 @@
+     displacement_um,
+     parse_speeds)
+ from .speeds import VER_FE, VER_SEC_PER_RUN
++from .switch import NotUsable
+ from .linkguard import link_kind  # noqa: F401 (shared, tests)
+ 
+ HANN_ENBW = 1.5        # noise bandwidth of the Hann window in FFT bins
+@@ -483,12 +484,13 @@
+                 raise self.gcmd.error("%s has no calibration to verify "
+                                       "(use STEPPER=)" % n)
+             if not pc.admitted(n):
+-                raise self.gcmd.error(
+-                    "%s: profile does not match the driver setup (%s) - "
+-                    "recalibrate or PHASE_CORRECTION_ENABLE FORCE=1 first"
+-                    % (n, pc.group_problem_text(n)))
++                logging.warning("phase_correction: check refused: %s",
++                                pc.group_problem_text(n))
++                raise NotUsable(pc.switch.fault_text(
++                    [m for m in self.names if not pc.admitted(m)]))
+             if pc.steppers[n].reference() is None:
+-                raise self.gcmd.error("%s: no valid electrical angle" % n)
++                raise self.gcmd.error("The motor position is not certain. "
++                                      "Home the printer. (%s)" % n)
+         arm_tabs = {(a, n): self.arm_tables(a, n)
+                     for a in arms for n in self.names}
+         for (a, n), t in arm_tabs.items():
+@@ -534,11 +536,14 @@
+                                       n_runs * VER_SEC_PER_RUN / 60.0))
+         spec = {}    # (name, speed, arm) -> (sums, counts) per bin
+         self.progress_start("verification", n_runs)
++        self.job_start(plans, 2 * len(arms) * self.repeats,
++                       lambda name: "check")
+         ok = False
+         try:
+             self.begin()
+             for name in self.leaders:
+                 m = self.motors[name]
++                self.job_part(name)
+                 self.enter(m)
+                 # every configured harmonic is measured; the motor's own
+                 # (harmonics_<stepper>) are what "motor vibration" counts
+@@ -836,6 +841,9 @@
+                                 ", ".join("H%d" % h for h in left),
+                                 pct(ta["change"]), ta["off_um"],
+                                 ta["on_um"]))
++                    if pc.job is not None and ref == "off" \
++                            and arm in ("on", "current"):
++                        pc.job.results[name] = th["change"]
+                     if arms == ["off", "on"]:
+                         pc.prompt_lines.append(
+                             "%s: motor vibration %s, all vibration %s"
+@@ -981,6 +989,8 @@
+ 
+     def finish(self, plans, rows, spec):
+         """Summarize the same comparisons we save in the JSON report."""
++        if self.pc.job is not None:
++            self.pc.job.save()
+         report = self._report(plans, rows, spec)
+         lines = self._disturbance_lines(report)
+         lines.extend(self._comparison_lines(plans, report["by_arm"]))

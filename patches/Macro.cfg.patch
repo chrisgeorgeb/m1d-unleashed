@@ -1,0 +1,255 @@
+--- Macro.cfg from Sovol
++++ Macro.cfg with M1D Unleashed
+@@ -229,7 +229,7 @@ [gcode_macro _IDLE_TIMEOUT] line 2, then 2
+     {% if printer.print_stats.state == "paused" %}
+       RESPOND TYPE=echo MSG="No operations in 30min!"
+     {% else %}
+-     M84
+      TURN_OFF_HEATERS
++     UPDATE_DELAYED_GCODE ID=_IDLE_MOTORS_OFF DURATION=5400
+     {% endif %}
+ 
+@@ -238,4 +238,6 @@ [gcode_macro _ALL_FAN_OFF] line 2, then 2
+     SET_FAN_SPEED FAN=fan0 SPEED=0.0 MAP=0
+     SET_FAN_SPEED FAN=fan1 SPEED=0.0 MAP=0
+     M107
++    M106 P2 S0
++    M106 P3 S0
+ 
+@@ -340,9 +342,11 @@ [gcode_macro _TIMEOUT_CLEAN_NOZZLE] line 31, then 31
+         SET_DUAL_CARRIAGE CARRIAGE=1
+         M400
+     {% endif %}
++    _FLOW_CHECK_BEFORE N={N}
+     _TIMEOUT_CLEAN_NOZZLE_MOVE N={N} MIN_TEMP={min_temp} TARGET_TEMP={target_temp}
+     M400
+     NC_RESTORE_AXIS_LIMIT
++    _FLOW_CHECK_AFTER N={N}
+     {% if printer.configfile.settings['auxiliary_feed'] is defined %}
+         AUX_FEED_SET_JAM_DETECTION ENABLE=1
+     {% endif %}
+@@ -357,6 +361,11 @@ [gcode_macro _TIMEOUT_CLEAN_NOZZLE_MOVE] line 7, then 7
+     {% set x_park = printer['gcode_macro _change_nozzle_var'].nozzle_park_pos[N]['x']|float - machine_origin.x %}
+     {% set y_park = printer['gcode_macro _change_nozzle_var'].nozzle_park_pos[N]['y']|float - machine_origin.y %}
+     {% set y_safe = 300.0 - machine_origin.y %}
++    # Wipe speed comes from faster_swap.cfg. Without that file it is Sovol's 1800.
++    {% set wipe_speed = 1800 %}
++    {% if 'gcode_macro _FASTER_SWAP' in printer %}
++        {% set wipe_speed = [[printer['gcode_macro _FASTER_SWAP'].wipe_speed|default(1800)|float, 600]|max, 6000]|min %}
++    {% endif %}
+     SET_AXIS_LIMIT AXIS=Y MAX=375.0
+     {% if N == 0 %}
+         G90
+@@ -373,7 +382,7 @@ [gcode_macro _TIMEOUT_CLEAN_NOZZLE_MOVE] line 23, then 28
+         G90
+         M400
+         G1 X{12.5-machine_origin.x} F1200
+-        G1 Y{343.0-machine_origin.y} F1800
++        G1 Y{343.0-machine_origin.y} F{wipe_speed}
+         G1 Y{330.0-machine_origin.y}
+         G1 Y{343.0-machine_origin.y}
+         G1 Y{330.0-machine_origin.y}
+@@ -387,12 +396,13 @@ [gcode_macro _TIMEOUT_CLEAN_NOZZLE_MOVE] line 37, then 42
+         G1 X-{11.0-machine_origin.x}
+         M400
+     {% else %}  
+-        M400
+-        G90        			 
+-        {% if N == 6 %}	
+-            G1 X{x_park-10} F6000
+-        {% else %}				
+-            G1 X{x_park+10} F6000
++        # CHANGED 2026-12-27: three full stops removed here (about 0.55 s each) and
++        # a quicker drive to the brush. Same purge, same wipes, same heating.
++        G90
++        {% if N == 6 %}
++            G1 X{x_park-10} F12000
++        {% else %}
++            G1 X{x_park+10} F12000
+         {% endif %}
+         G1 Y{y_safe} F6000
+         G1 Y{336.0-machine_origin.y}
+@@ -405,10 +415,8 @@ [gcode_macro _TIMEOUT_CLEAN_NOZZLE_MOVE] line 55, then 61
+         G1 E30 F300
+         G1 E-0.5 F300
+         G90
+-        M400
+         G1 X{x_park} F1200
+-        M400
+-        G1 Y{y_park-10} F1800
++        G1 Y{y_park-10} F{wipe_speed}
+         G1 Y{y_park-30}
+         G1 Y{y_park-10}
+         G1 Y{y_park-25}
+@@ -478,5 +486,10 @@ [gcode_macro START_PRINT] line 0, then 0
+ [gcode_macro START_PRINT]
+ gcode:
++    {% set bed_temp = printer.heater_bed.target|float %}
++    {% set preheat_tool = params.PREHEAT_TOOL|default(0)|int %}
++    {% set preheat_temp = params.PREHEAT_TEMP|default(0)|float %}
++    SET_GCODE_VARIABLE MACRO=M190 VARIABLE=started VALUE=1
++    SET_GCODE_VARIABLE MACRO=M190 VARIABLE=owed VALUE=0
+     _T_SPEED_RESTORE
+     {% if printer.configfile.settings['auxiliary_feed'] is defined and not printer['manual_stepper tool_changer_stepper'].home_state %}
+         HOME_CHANNEL_SELECTOR
+@@ -486,14 +499,27 @@ [gcode_macro START_PRINT] line 8, then 13
+     {% endif %}
+     CLEAR_PAUSE
+     SET_VELOCITY_LIMIT ACCEL=10000 ACCEL_TO_DECEL=2500
++    # ADDED 2026-12-27: full bed power until just below the target (version 8).
++    _BED_FULL_POWER S={bed_temp}
+     _TIMEOUT_CLEAN_NOZZLE NOZZLE=0
++    M104 S130 T0 MAP=0
++    {% if bed_temp > 0 %}
++        _BED_FULL_POWER_END
++        M190 S{bed_temp}
++    {% endif %}
++    QUAD_GANTRY_LEVEL
+     M109 S130 T0 MAP=0
+-    QUAD_GANTRY_LEVEL
+     SET_GCODE_VARIABLE MACRO=_global_var VARIABLE=has_z_offset_calibrated VALUE=True
+     M400
+     Z_OFFSET_CALIBRATION METHOD=force_overlay EXTRUDER_TEMP=130 BED_TEMP={printer.heater_bed.target}
+     M104 S130 T0 MAP=0
+     BED_MESH_CALIBRATE
++    {% if preheat_tool >= 1 and preheat_tool <= 6 and preheat_temp > 0 %}
++        M104 S{preheat_temp} T{preheat_tool}
++    {% elif 'gcode_macro _FIRST_HEAD' in printer %}
++        # From warm_first_head.cfg, which reads the first head from the file.
++        _FIRST_HEAD_FULL
++    {% endif %}
+     SAVE_CONFIG_NO_RESTART
+     SET_GCODE_VARIABLE MACRO=_global_var VARIABLE=has_z_offset_calibrated VALUE=False
+     _RESET_NOZZLE_CLEANUP_STATUS
+@@ -532,6 +558,8 @@ [gcode_macro END_PRINT] line 4, then 4
+     {% set current_z = printer.gcode_move.position.z|float %}
+     {% set z_lift_max = printer['gcode_macro _global_var'].z_maximum_lifting_distance %}
+     {% set shutdown_z_lift = 0.0 %}
++    SET_GCODE_VARIABLE MACRO=M190 VARIABLE=started VALUE=0
++    SET_GCODE_VARIABLE MACRO=M190 VARIABLE=owed VALUE=0
+     TURN_OFF_HEATERS
+     _ALL_FAN_OFF
+     _SPAGHETTI_MONITOR_DISABLE
+@@ -575,7 +603,6 @@ [gcode_macro END_PRINT] line 47, then 49
+         NOZZLE_CLEAR_FAULT FORCE=1
+         _RESET_PRINT_MODE_AFTER_SHUTDOWN
+     {% endif %}
+-    M84
+     CLEAR_PAUSE
+     {action_respond_info("Finish Print!")}
+   
+@@ -583,11 +610,14 @@ [gcode_macro CANCEL_PRINT] line 1, then 1
+ description: Stop the current print, make the machine safe, and clear transient state
+ rename_existing: CANCEL_PRINT_BASE
+ gcode:
++    _FILAMENT_CHECK_CLEAR
+     _T_SPEED_RESTORE
+     CANCEL_PRINT_BASE
+     {% set z_lift_max = printer['gcode_macro _global_var'].z_maximum_lifting_distance %}
+     {% set current_z = printer.gcode_move.position.z|float %}
+     {% set shutdown_z_lift = 0.0 %}
++    SET_GCODE_VARIABLE MACRO=M190 VARIABLE=started VALUE=0
++    SET_GCODE_VARIABLE MACRO=M190 VARIABLE=owed VALUE=0
+     TURN_OFF_HEATERS
+     _ALL_FAN_OFF
+     _SPAGHETTI_MONITOR_DISABLE
+@@ -656,7 +686,10 @@ [gcode_macro PAUSE] line 17, then 17
+ gcode:
+     {% set sv = printer.save_variables.variables %}
+     {% set runout_nozzle = printer['gcode_macro PAUSE'].runout_nozzle|default(-1)|int %}
+-    {% if printer['gcode_macro PAUSE'].is_paused %}
++    # ADDED 2026-12-27: a print waiting for filament at its start is already paused.
++    {% if printer['gcode_macro _FILAMENT_CHECK'].waiting|int and printer.print_stats.state == 'paused' %}
++        {action_respond_info("The print is waiting for filament, so it is already paused")}
++    {% elif printer['gcode_macro PAUSE'].is_paused %}
+         { action_respond_prompt("Print already paused") }
+     {% else %}
+         SET_GCODE_VARIABLE MACRO=PAUSE VARIABLE=clog_washed VALUE=False
+@@ -874,6 +907,10 @@ [gcode_macro RESUME] line 1, then 1
+ description: Resume the paused print
+ rename_existing: RESUME_BASE
+ gcode:
++    # ADDED 2026-12-27: a print waiting for filament at its start has its own resume.
++    {% if printer['gcode_macro _FILAMENT_CHECK'].waiting|int and printer.print_stats.state == 'paused' %}
++        _FILAMENT_CHECK_RESUME
++    {% else %}
+     {% if printer.nozzle_changer.system_state == 'FAULT' %}
+         SAFE_XY_HOME
+         M400
+@@ -1043,4 +1080,5 @@ [gcode_macro RESUME] line 170, then 174
+             {% endif %}
+         {% endif %}
+     {% endif %}
++    {% endif %}
+ 
+@@ -1460,6 +1498,12 @@ [gcode_macro M109] line 0, then 0
+ [gcode_macro M109]
+ rename_existing: M99109
+ gcode:
++    # Only if M190 above put off its wait and START_PRINT never ran.
++    {% set bed_owed = printer['gcode_macro M190'].owed|float %}
++    {% if bed_owed > 0 %}
++        SET_GCODE_VARIABLE MACRO=M190 VARIABLE=owed VALUE=0
++        TEMPERATURE_WAIT SENSOR=heater_bed MINIMUM={bed_owed-2} MAXIMUM={bed_owed+2}
++    {% endif %}
+     {% set target_temp = params.S|default(0.0)|float %}
+     {% set map_on = (printer.save_variables.variables.map_nozzles_enabled|default(True)|string|lower) not in ['false', '0', 'none', ''] %}
+     {% set dc_map_mode = printer.dual_carriage.mode|default('PRIMARY')|string %}
+@@ -1507,3 +1551,9 @@ [gcode_macro M109] line 47, then 53
+         {% endif %}
+     {% endif %}
+ 
++# CHANGED 2026-12-27: SovolSlicer always starts a file with its own code, which
++# waits for the bed before homing. If a print has only just begun, this now sets
++# the bed temperature and moves on, so homing and cleaning happen while the bed
++# heats. START_PRINT still waits for the bed before levelling. In a file without
++# START_PRINT, the first M109 (heat a nozzle and wait) waits for the bed instead.
++# To go back to waiting at once, set variable_heat_while_homing to 0.
+@@ -1510,9 +1560,23 @@ [gcode_macro M190] line 0, then 0
+ [gcode_macro M190]
+ rename_existing: M99190
++variable_heat_while_homing: 1
++variable_started: 0
++variable_owed: 0
+ gcode:    
+     {% set s = params.S|float %}
++    {% set resuming = printer['gcode_macro _global_var'].continuation_shooting|default(False)|string|lower in ['true', '1'] %}
++    {% set just_begun = printer.print_stats.state == 'printing' and printer.print_stats.filament_used|float == 0 %}
+     M140 {% for p in params %}{'%s%s' % (p, params[p])}{% endfor %}   
+-    {% if s != 0 %}
++    {% if s > 0 and heat_while_homing and just_begun and not started and not resuming %}
++        SET_GCODE_VARIABLE MACRO=M190 VARIABLE=owed VALUE={s}
++        _BED_FULL_POWER_CLEAR
++        M104 S140 T0 MAP=0
++        {action_respond_info("Fast start: homing while the bed heats to %d C" % (s|int))}
++        {% if 'gcode_macro _FIRST_HEAD' in printer %}
++            _FIND_FIRST_HEAD
++        {% endif %}
++    {% elif s != 0 %}
++        SET_GCODE_VARIABLE MACRO=M190 VARIABLE=owed VALUE=0
+         TEMPERATURE_WAIT SENSOR=heater_bed MINIMUM={s-2} MAXIMUM={s+2}  
+     {% endif %}
+ 
+@@ -1532,7 +1596,10 @@ [gcode_macro SET_FAN_SPEED] line 13, then 13
+     {% set pm = printer['gcode_macro _global_var'].print_mode|default(0)|int %}
+     {% set is_copy_mirror = dc_mode in ['COPY','MIRROR'] or dc1_mode in ['COPY','MIRROR'] or dc2_mode in ['COPY','MIRROR'] or pm == 1 or pm == 2 %}
+     {% set model_fan = source_fan in ['fan0', 'fan1'] %}
+-    {% if use_map and model_fan and is_copy_mirror %}
++    {% set fitted = printer['gcode_macro _FANS_FITTED'] %}
++    {% if source_fan in ['fan2', 'fan3'] and not fitted[source_fan]|int and params.SPEED|default(1)|float > 0 %}
++        # Fan not fitted: ignore the request (see _FANS_FITTED).
++    {% elif use_map and model_fan and is_copy_mirror %}
+         # M106 owns both model fans in COPY/MIRROR.  Ignore the slicer's
+         # following one-on/one-off pair so it cannot undo that setting.
+     {% else %}
+@@ -1614,7 +1681,9 @@ [gcode_macro _MODEL_FAN_SET] line 32, then 32
+         {% set t = cp_tgt %}
+         {% set remapped = True %}
+     {% endif %}
+-    {% if p == 2 or p == 3 %}
++    {% if (p == 2 or p == 3) and speed > 0 and not printer['gcode_macro _FANS_FITTED']['fan' ~ p]|int %}
++        # Fan not fitted: ignore the request (see _FANS_FITTED).
++    {% elif p == 2 or p == 3 %}
+         _SET_FAN_SPEED_BASE FAN={'fan' + p|string} SPEED={speed}
+     {% elif is_copy_mirror and p <= 1 %}
+         _SET_FAN_SPEED_BASE FAN=fan0 SPEED={speed}

@@ -1,0 +1,101 @@
+# Actions, Release, Run workflow: makes a DRAFT release of the version in manifest.json.
+# A person reads the draft and publishes it. Publishing makes the tag, and after that GitHub locks
+# the files. So all files must be in the draft first. A new run replaces a draft of the same version.
+name: Release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+  release:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Pack
+        id: pack
+        run: |
+          v="$(python3 -c "import json; print(json.load(open('manifest.json'))['version'])")"
+          python3 tests/check_package.py "v$v"
+          name="m1d-unleashed-$v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          git archive --format=tar.gz --prefix="$name/" -o "$name.tar.gz" HEAD
+          # The touchscreen reads here which Sovol firmware this version was tested with
+          python3 -c "import json, os, re; print(json.dumps({'sovol': [int(re.sub(r'\D', '', n)) for n in sorted(os.listdir('sovol-versions'))]}))" > firmware.json
+          sha256sum "$name.tar.gz" > SHA256SUMS
+      - name: No firmware may be dropped
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Printers only look at the newest release, so it must fit all that the last one did
+          if gh release download --pattern firmware.json --dir /tmp/last; then
+            python3 -c "
+          import json, sys
+          old, new = [set(json.load(open(f))['sovol']) for f in ('/tmp/last/firmware.json', 'firmware.json')]
+          sys.exit('This version no longer fits firmware %s' % sorted(old - new) if old - new else 0)"
+          else
+            test -z "$(gh release list --exclude-drafts --json tagName --jq '.[].tagName')"
+          fi
+      - name: Test the packed files
+        run: |
+          v="$(python3 -c "import json; print(json.load(open('manifest.json'))['version'])")"
+          name="m1d-unleashed-$v"
+          mkdir /tmp/unpacked && tar xzf "$name.tar.gz" -C /tmp/unpacked
+          (cd "/tmp/unpacked/$name" && python3 tests/check_package.py && python3 tests/test_installer.py)
+      - name: Make a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          v: ${{ steps.pack.outputs.version }}
+        run: |
+          case "$(gh release view "v$v" --json isDraft --jq .isDraft 2>/dev/null)" in
+            false) echo "Version $v is published. Set a new version in manifest.json"; exit 1;;
+            true) gh release delete "v$v" --yes;;
+          esac
+          # The touchscreen shows the list lines of these notes as "New in version ..."
+          awk -v t="## $v" '/^## /{on = index($0, t) == 1; next} on' CHANGELOG.md > notes.md
+          test -s notes.md
+          gh release create "v$v" "m1d-unleashed-$v.tar.gz" firmware.json SHA256SUMS \
+            --draft --target "$GITHUB_SHA" --title "M1D Unleashed $v" --notes-file notes.md
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+  setup:
+    name: Add the setup programs
+    needs: release
+    runs-on: macos-15-intel     # only a Mac can make the Mac program. These are free sooner than Apple Macs
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      v: ${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          cache: false
+      - run: python3 setup/build.py
+      - name: Does it start
+        run: python3 setup/test/start.py "setup/out/M1D Unleashed Setup.app"
+      - name: Add them to the draft, and their checksums
+        run: |
+          cd setup/out
+          gh release download "v$v" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir ..
+          python3 ../add_sums.py ../SHA256SUMS "m1d-unleashed-$v.tar.gz" M1D-Unleashed-Setup-*
+          gh release upload "v$v" --repo "$GITHUB_REPOSITORY" M1D-Unleashed-Setup-*
+          gh release upload "v$v" --repo "$GITHUB_REPOSITORY" --clobber ../SHA256SUMS
+          gh release view "v$v" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort | tee /dev/stderr | wc -l | grep -qx ' *6'
+      - name: Say it when the draft is not complete
+        if: ${{ !success() }}
+        run: echo "**Do not publish this draft.** The setup programs for Windows, Mac and Linux are not in it." >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,74 @@
+# Tests M1D Unleashed Setup, the installer with a window, and starts it on Windows and a Mac. See setup/
+name: Setup program
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['setup/**', '.github/workflows/setup.yml']
+  pull_request:
+    paths: ['setup/**', '.github/workflows/setup.yml']
+permissions:
+  contents: read
+concurrency:
+  group: setup-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  window:
+    name: The window, on a pretend printer
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          cache-dependency-path: setup/go.sum
+      - run: python3 setup/build.py linux
+      - name: The code
+        working-directory: setup
+        run: test -z "$(gofmt -l .)" && go vet ./...
+      - name: The window
+        working-directory: setup
+        run: |
+          npm install --no-save --no-audit --no-fund --ignore-scripts puppeteer-core@26
+          node test/window.mjs
+  windows:
+    name: Build and start it on Windows
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          cache-dependency-path: setup/go.sum
+      - run: python setup/build.py windows
+      - name: Start
+        shell: bash
+        run: python setup/test/start.py setup/out/*.exe
+  mac:
+    name: Build and start it on a Mac
+    runs-on: macos-15-intel     # free sooner than macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          cache-dependency-path: setup/go.sum
+      - run: python3 setup/build.py mac
+      - name: Start
+        run: python3 setup/test/start.py "setup/out/M1D Unleashed Setup.app"
+      - name: What a Mac says of a downloaded copy (it refuses, there is no paid signature)
+        run: |
+          cd "$(mktemp -d)" && ditto -x -k "$GITHUB_WORKSPACE"/setup/out/*.zip . && sw_vers
+          xattr -w com.apple.quarantine "0081;00000000;Safari;" *.app
+          codesign --verify --strict --verbose=2 *.app
+          lipo -archs *.app/Contents/MacOS/setup
+          spctl --assess --verbose=2 *.app || true

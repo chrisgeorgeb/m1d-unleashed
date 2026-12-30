@@ -1,0 +1,461 @@
+# Runs several tests of the Sovol M1D one after another. Version 2
+#
+#   TEST_RUN                             all tests that this printer has
+#   TEST_RUN TESTS=fans,camera,selector,heads,shake,noise     only these
+#   TEST_RUN_STOP                        ends the run, or a test that was started alone
+#
+# The tests are the ones that are already there: this file only starts them, waits for
+# each result and keeps one list. The run goes on without the screen. If a test fails,
+# the next one starts. A failed head change test ends the run, because a head can be out
+# of its dock. If the camera sees something on the bed, nothing moves above it.
+#
+# TEST_RUN_STOP waits in the queue of commands while a test runs that keeps the queue
+# (camera, selector, shake, noise). The web call test_run/stop (Moonraker: POST
+# /printer/test_run/stop) doesn't wait there.
+#
+# Version 2: motor noise cancelling (noise) can run too, the fan test waits for cool heads,
+# and the status keeps the last result of each test (last), not only of the last run.
+#
+# This file is an addition. It changes none of Sovol's files. It is only loaded if the
+# configuration has a [test_run] section (see test_run.cfg).
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+import json, logging, os, time
+
+# id, title, help, the command, the object it needs, moves, seconds
+TESTS = [
+    ('fans', "Nozzle fans", "How slow each fan can run. Needs cold heads.",
+     'NOZZLE_FAN_TEST', 'nozzle_fans', False, 120),
+    ('camera', "Bed camera", "Looks if the bed is empty.",
+     'BED_CHECK_TEST', 'bed_check', False, 60),
+    ('selector', "Filament selector", "Looks for lost steps of the selector.",
+     'SELECTOR_TEST', 'quick_change', False, 120),
+    ('heads', "Head changes", "42 changes, each one checked.",
+     'HEAD_TORTURE_TEST COUNT=42', 'head_torture_test', True, 300),
+    ('shake', "Vibration", "Measures T0 and one other head. Loud.",
+     'VIBRATION_TEST', 'vibration_test', True, 540),
+    ('noise', "Motor noise cancelling", "Measures the motors and uses the result. Loud.",
+     'PHASE_CORRECTION_CALIBRATE QUICK=1', 'phase_correction', True, 270),
+]
+CHANGES, HOMING_TIME = 42, 45.
+CAMERA_HEIGHT = 60.          # mm. From here the camera sees the whole bed
+FANS_TIMEOUT = 1800.
+COOL, COOL_TIMEOUT = 55., 1800.   # the fan test refuses heads above 60
+ENDED = ('passed', 'check', 'failed', 'stopped', 'left')
+BY_HAND = "you stopped it"
+
+def first_line(text):
+    lines = [l.strip() for l in str(text).split('\n') if l.strip()]
+    return lines[0][:1].upper() + lines[0][1:] if lines else ""
+
+class End(Exception):
+    # Ends the whole run. how is the state of the present test
+    def __init__(self, how, text, why):
+        Exception.__init__(self, text)
+        self.how, self.why = how, why
+
+class TestRun:
+    def __init__(self, config):
+        self.printer = config.get_printer()
+        self.reactor = self.printer.get_reactor()
+        self.gcode = self.printer.lookup_object('gcode')
+        folder = os.path.dirname(os.path.abspath(
+            self.printer.get_start_args()['config_file']))
+        self.save_file = os.path.join(folder, 'test_run.saved')
+        self.running = self.stopping = False
+        self.run, self.why, self.finished = [], '', None
+        self.last = {}                      # id: time, state and text of its last result
+        self.at = self.since = None         # the test that runs now
+        self.heard = None                   # what the console says meanwhile
+        self._read_saved()
+        self.gcode.register_command('TEST_RUN', self.cmd_TEST_RUN,
+                                    desc=self.cmd_TEST_RUN_help)
+        self.gcode.register_command('TEST_RUN_STOP', self.cmd_TEST_RUN_STOP,
+                                    desc=self.cmd_TEST_RUN_STOP_help)
+        self.gcode.register_output_handler(self._listen)
+        self.printer.lookup_object('webhooks').register_endpoint(
+            'test_run/stop', self._handle_stop)
+    def _listen(self, msg):
+        if self.heard is not None:
+            self.heard.append(msg)
+    # What the printer says
+    def _object(self, name):
+        return self.printer.lookup_object(name, None)
+    def _status(self, name):
+        obj = self._object(name)
+        return {} if obj is None else obj.get_status(self.reactor.monotonic())
+    def _tests(self):
+        return [t for t in TESTS if self._object(t[4]) is not None]
+    def _seconds(self, test):
+        if test[0] == 'heads':
+            each = self._status('head_torture_test').get('seconds_per_change')
+            if each:
+                return int(CHANGES * each + 2 * HOMING_TIME)
+        return test[6]
+    def _why_not(self):
+        # None if nothing else is going on
+        state = self._status('print_stats').get('state')
+        if state in ('printing', 'paused'):
+            return "a print is %s" % (state,)
+        feeder = self._status('auxiliary_feed')
+        if feeder.get('loading') or feeder.get('unloading'):
+            return "filament is being loaded or unloaded"
+        for name in ('head_torture_test', 'head_limit_test', 'speed_limit_test'):
+            if self._status(name).get('running'):
+                return "another test is running"
+        if (self._status('nozzle_fans').get('testing')
+            or self._status('vibration_test').get('state') == 'measuring'
+            or (self._status('flow_test').get('now') or {}).get('state')
+                == 'making'):
+            return "another test is running"
+        if self._status('phase_correction').get('job'):
+            return "another test is running"
+        if self._status('bed_check').get('state', 'idle') != 'idle':
+            return "the bed check is at work"
+        return None
+    # Commands
+    cmd_TEST_RUN_help = ("Run several tests one after another. The bed must be"
+                         " empty. TESTS=fans,camera,selector,heads,shake,noise chooses")
+    def cmd_TEST_RUN(self, gcmd):
+        if self.running:
+            raise gcmd.error("The tests are already running")
+        tests = self._tests()
+        ids = [t[0] for t in tests]
+        wanted = [w.strip().lower() for w in
+                  gcmd.get('TESTS', ','.join(ids)).split(',') if w.strip()]
+        wrong = [w for w in wanted if w not in ids]
+        if wrong or not wanted:
+            raise gcmd.error("TEST_RUN needs TESTS= with one or more of: %s"
+                             % (', '.join(ids),))
+        reason = self._why_not()
+        if reason is not None:
+            raise gcmd.error("The tests can't start: %s" % (reason,))
+        tests = [t for t in tests if t[0] in wanted]
+        self.run = [{'id': t[0], 'state': 'waiting', 'text': ''} for t in tests]
+        self.running, self.stopping = True, False
+        self.why, self.finished = '', None
+        minutes = max(1, round(sum([self._seconds(t) for t in tests]) / 60.))
+        gcmd.respond_info("Test run: %s, about %d minute%s. TEST_RUN_STOP ends it" % (
+            ', '.join([t[1] for t in tests]), minutes, "" if minutes == 1 else "s"))
+        self.reactor.register_callback(lambda e: self._run(tests))
+    cmd_TEST_RUN_STOP_help = "End the run of several tests, or the test that runs now"
+    def cmd_TEST_RUN_STOP(self, gcmd):
+        if not self._stop():
+            gcmd.respond_info("No test is running")
+    def _handle_stop(self, web_request):
+        web_request.send({'stopping': self._stop()})
+    def _stop(self):
+        # Also ends a test that was started alone. True if there was something to end
+        found = self.running
+        self.stopping = self.running
+        for stop in (self._stop_heads, self._stop_fans, self._stop_shake,
+                     self._stop_noise):
+            try:
+                found = stop() or found
+            except Exception:
+                # That test then comes to its own end
+                logging.exception("test_run: stop")
+        return found
+    def _stop_heads(self):
+        found = False
+        for name in ('head_torture_test', 'head_limit_test', 'speed_limit_test'):
+            test = self._object(name)
+            if test is not None and test.is_running():
+                test.stop_reason = BY_HAND
+                found = True
+        return found
+    def _stop_fans(self):
+        test = self._object('nozzle_fans')
+        if test is None or test.test is None:
+            return False
+        test._test_end(False, "The fan test was stopped. The earlier result stays")
+        return True
+    def _stop_shake(self):
+        test = self._object('vibration_test')
+        if (not hasattr(test, 'ask_stop')
+            or self._status('vibration_test').get('state') != 'measuring'):
+            return False
+        test.ask_stop()
+        return True
+    def _stop_noise(self):
+        # It ends after the present movement. The old values stay in use
+        test = self._object('phase_correction')
+        if test is None or not getattr(test, 'progress', None):
+            return False
+        test.stop_request = True
+        return True
+    # The run. It goes on beside the queue of commands, as the head change test does
+    def _run(self, tests):
+        on_bed = False
+        try:
+            if [t for t in tests if t[0] in ('fans', 'heads')]:
+                # Both need cold heads
+                self._script("TURN_OFF_HEATERS")
+            for test, entry in zip(tests, self.run):
+                self._check_free()
+                if on_bed and test[5]:
+                    self._set(entry, 'left', "The camera saw something on the bed")
+                    continue
+                self.at, self.since = test[0], self.reactor.monotonic()
+                self._set(entry, 'running', '')
+                try:
+                    state, text = getattr(self, '_test_' + test[0])(test[3])
+                except self.printer.command_error as e:
+                    state, text = 'failed', first_line(e)
+                    if self.stopping:
+                        state, text = 'stopped', "You stopped it"
+                    elif self.printer.is_shutdown():
+                        raise End('stopped', "The printer stopped during this test",
+                                  "the printer stopped")
+                self.at = None
+                self._set(entry, state, text)
+                on_bed = on_bed or (test[0] == 'camera' and state == 'failed')
+                if test[0] == 'heads' and state == 'failed':
+                    raise End(None, '', "the head change test failed")
+        except End as e:
+            self._end(e.how, str(e), e.why)
+        except Exception as e:
+            logging.exception("test_run")
+            self._end('failed', "The test run itself went wrong: %s"
+                      % (first_line(e),), "of a fault in the test run")
+        else:
+            self._end(why=BY_HAND if self.stopping else '')
+    def _set(self, entry, state, text):
+        # New lists each time: Klipper only reports a value that is another object
+        i = [n for n, e in enumerate(self.run) if e['id'] == entry['id']][0]
+        self.run = self.run[:i] + [dict(entry, state=state, text=text)] \
+            + self.run[i + 1:]
+        if state in ENDED and state != 'left':
+            self.last = dict(self.last, **{entry['id']: {
+                'time': int(time.time()), 'state': state, 'text': text}})
+        self._save()
+    def _check_free(self):
+        if self.printer.is_shutdown():
+            raise End('stopped', "The printer stopped", "the printer stopped")
+        if self.stopping:
+            raise End('stopped', "You stopped it", BY_HAND)
+        state = self._status('print_stats').get('state')
+        if state in ('printing', 'paused'):
+            raise End('stopped', "A print was started", "a print was started")
+    def _script(self, script):
+        with self.gcode.get_mutex():
+            self._check_free()
+            self.heard = []
+            try:
+                self.gcode.run_script_from_command(script)
+                return '\n'.join(self.heard)
+            finally:
+                self.heard = None
+    def _wait(self, busy, longest=None):
+        begun = self.reactor.monotonic()
+        while busy():
+            now = self.reactor.monotonic()
+            if self.printer.is_shutdown():
+                raise End('stopped', "The printer stopped during this test",
+                          "the printer stopped")
+            if longest is not None and now > begun + longest:
+                return False
+            self.reactor.pause(now + .5)
+        return True
+    def _end(self, how=None, text='', why=''):
+        run = []
+        for e in self.run:
+            if e['state'] == 'running':
+                e = dict(e, state=how or 'stopped', text=text)
+                self.last = dict(self.last, **{e['id']: {
+                    'time': int(time.time()), 'state': e['state'], 'text': text}})
+            elif e['state'] == 'waiting':
+                e = dict(e, state='left')
+            run.append(e)
+        self.run, self.why = run, why
+        self.at = self.since = None
+        self.finished = int(time.time())
+        self.running = self.stopping = False
+        self._save()
+        titles = {t[0]: t[1] for t in TESTS}
+        words = {'passed': "passed", 'check': "look at this", 'failed': "FAILED",
+                 'stopped': "stopped", 'left': "not done"}
+        lines = ["Test run finished: %d of %d passed" % (
+            len([e for e in run if e['state'] == 'passed']), len(run))]
+        if why:
+            lines[0] = "Test run ended early, because %s" % (why,)
+        for e in run:
+            lines.append("%s: %s%s" % (titles[e['id']], words[e['state']],
+                                       ". " + e['text'] if e['text'] else ""))
+        self.gcode.respond_info('\n'.join(lines))
+    # The tests. Each returns its state and one line
+    def _too_warm(self):
+        return [n for n, h in self._object('heaters').heaters.items()
+                if n != 'heater_bed' and (n.startswith('extruder')
+                                          or 'nozzle' in n.lower())
+                and h.get_status(self.reactor.monotonic())['temperature'] > COOL]
+    def _test_fans(self, command):
+        if not self._wait(lambda: self._too_warm() and not self.stopping,
+                          COOL_TIMEOUT):
+            return 'failed', "The heads did not become cool"
+        self._check_free()
+        self._script(command)
+        if not self._wait(lambda: self._status('nozzle_fans').get('testing'),
+                          FANS_TIMEOUT):
+            raise End('failed', "The fan test doesn't come to an end",
+                      "the fan test hangs")
+        if self.stopping:
+            return 'stopped', "You stopped it"
+        result = self._status('nozzle_fans').get('result') or {}
+        text = first_line(result.get('text') or "")
+        if result.get('ok'):
+            return 'passed', "Every fan turns well"
+        if "failed" in text or "measured nothing" in text:
+            return 'failed', text
+        return 'check', text or "The fan test gave no result"
+    def _test_camera(self, command):
+        head = self._status('toolhead')
+        if (all([a in head.get('homed_axes', '') for a in 'xyz'])
+            and head['position'][2] < CAMERA_HEIGHT - 2.):
+            # Only ever up: nobody knows yet what is on the bed
+            self._script("G90\nG1 Z%.0f F600\nM400" % (CAMERA_HEIGHT,))
+        status = self._status('bed_check')
+        before = status.get('last_test') or {}
+        if 'last_test' in status and 'z' in head.get('homed_axes', ''):
+            # From higher up it looks, goes to 60 mm in steps and comes back
+            command += " MOVE=1"
+        heard = self._script(command)
+        result = self._status('bed_check').get('last_test')
+        if result and result.get('number') != before.get('number'):
+            ok, text = result.get('ok'), first_line(result.get('text') or "")
+            if ok is None:
+                return 'check', first_line(result.get('reason') or text
+                                           or "The camera gave no result")
+            return ('passed', "The bed is empty") if ok else ('failed', text)
+        # An older bed check only says it in the console
+        said = heard.split("Bed check test: ")
+        said = first_line(said[1]).split(". ")[0] if len(said) > 1 else ""
+        if said.lower().startswith("clear"):
+            return 'passed', "The bed is empty"
+        if "THINGS" in said:
+            n = said.split()[0]
+            return 'failed', "%s thing%s on the bed" % (n, "" if n == '1' else "s")
+        return 'check', said or "The camera gave no result"
+    def _test_selector(self, command):
+        heard = self._script(command)
+        for line in heard.split('\n'):
+            if "Selector test PASSED" in line:
+                return 'passed', "No lost steps, %s" % (
+                    line.split("PASSED, ")[-1].strip(),)
+            if "Selector test FAILED" in line:
+                return 'failed', first_line(
+                    line.split("FAILED: ")[-1]).split(". Set ")[0]
+        return 'check', "The selector test gave no result"
+    def _test_heads(self, command):
+        test = self._object('head_torture_test')
+        self._script(command)
+        self._wait(test.is_running)
+        if self.printer.is_shutdown():
+            raise End('stopped', "The printer stopped during this test",
+                      "the printer stopped")
+        f = test.last or {}
+        if f.get('state') == 'passed':
+            return 'passed', "%d changes, %.1f s each, %.2f mm off" % (
+                f['done'], f['average'] or 0., f['position_error'] or 0.)
+        if f.get('state') == 'check':
+            return 'check', "%d changes, with %d extra tries and %d late commands" % (
+                f['done'], f['retries'], f['late_commands'])
+        if f.get('state') == 'stopped':
+            if self.stopping:
+                return 'stopped', "You stopped it after %d changes" % (f['done'],)
+            raise End('stopped', first_line(f['problem']),
+                      f['problem'] or "the head change test was stopped")
+        return 'failed', first_line(f.get('problem') or "It gave no result")
+    def _test_shake(self, command):
+        self._script(command)
+        status = self._status('vibration_test')
+        found = [r.get('verdict') for r in status.get('results') or []]
+        if status.get('state') != 'done' or not found:
+            return 'failed', first_line(status.get('problem') or "It gave no result")
+        if 'better' in found:
+            return 'check', "There are better settings. You can use them"
+        return 'passed', "Your settings are good"
+    def _test_noise(self, command):
+        before = (self._status('phase_correction').get('last_job') or {}).get('time')
+        self._script("G28")
+        self._check_free()
+        self._script(command)
+        result = self._status('phase_correction').get('last_job') or {}
+        text = first_line(result.get('text') or "")
+        if result.get('stopped') and self.stopping:
+            return 'stopped', "You stopped it"
+        if result.get('time') is None or result['time'] == before:
+            return 'failed', "It gave no result"
+        if not result.get('ok'):
+            return 'failed', text or "It gave no result"
+        return 'passed', text or "The motors are quieter"
+    # The last run stays after a restart
+    def _save(self):
+        try:
+            with open(self.save_file + '.new', 'w') as f:
+                json.dump({'run': self.run, 'why': self.why,
+                           'finished': self.finished, 'last': self.last}, f)
+            os.replace(self.save_file + '.new', self.save_file)
+        except Exception:
+            logging.exception("test_run: can't save the result")
+    def _read_saved(self):
+        try:
+            with open(self.save_file) as f:
+                saved = json.load(f)
+            ids = [t[0] for t in TESTS]
+            run = [{'id': str(e['id']), 'state': str(e['state']),
+                    'text': str(e['text'])} for e in saved['run']
+                   if e['id'] in ids]
+            why, finished = str(saved['why']), saved['finished']
+            for e in run:
+                if e['state'] == 'running':
+                    e.update(state='stopped',
+                             text="The printer stopped during this test")
+                    why = "the printer stopped"
+                elif e['state'] not in ENDED:
+                    e['state'] = 'left'
+            if finished is None and run:
+                finished = int(os.path.getmtime(self.save_file))
+                why = "the printer stopped"
+            self.run, self.why, self.finished = run, why, finished
+            # A file of version 1 has no list of last results
+            last = saved.get('last') or {}
+            self.last = {i: {'time': int(last[i]['time']),
+                             'state': str(last[i]['state']),
+                             'text': str(last[i]['text'])}
+                         for i in ids if i in last}
+            for e in run:
+                if (e['state'] in ENDED and e['state'] != 'left' and finished
+                    and (e['id'] not in self.last or "during this test" in e['text'])):
+                    self.last[e['id']] = {'time': int(finished),
+                                          'state': e['state'], 'text': e['text']}
+        except FileNotFoundError:
+            pass
+        except Exception:
+            logging.exception("test_run: can't read the last result")
+    def get_status(self, eventtime):
+        tests = self._tests()
+        left = None
+        if self.running:
+            left = 0.
+            states = {e['id']: e['state'] for e in self.run}
+            for t in tests:
+                need = self._seconds(t)
+                if t[0] == self.at:
+                    own = (self._status('head_torture_test').get('seconds_left')
+                           if t[0] == 'heads' else None)
+                    left += max(5., need - (eventtime - self.since)
+                                if own is None else own + HOMING_TIME / 2.)
+                elif states.get(t[0]) == 'waiting' and not self.stopping:
+                    left += need
+            left = int(left)
+        return {'running': self.running, 'stopping': self.stopping,
+                'stops_any': True,
+                'seconds_left': left, 'finished': self.finished, 'why': self.why,
+                'tests': [{'id': t[0], 'title': t[1], 'help': t[2],
+                           'seconds': self._seconds(t), 'moves': t[5]}
+                          for t in tests],
+                'run': self.run, 'last': self.last}
+
+def load_config(config):
+    return TestRun(config)

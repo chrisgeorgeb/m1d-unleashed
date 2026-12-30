@@ -1,0 +1,56 @@
+# Looks once a day if Sovol published new firmware. If so, it compares it with what this package knows,
+# runs the installer tests on Sovol's new files, and opens an issue with the result.
+name: Sovol firmware
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+    inputs:
+      anyway:
+        description: Compare it even if we know it (a test of this workflow)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: look
+        run: python3 tools/sovol_firmware.py look
+      - name: Compare
+        id: compare
+        if: ${{ steps.look.outputs.new == 'true' || inputs.anyway }}
+        run: |
+          python3 tools/sovol_firmware.py get /tmp/sovol.deb
+          python3 tools/sovol_firmware.py compare /tmp/sovol.deb /tmp/sovol
+          cat /tmp/sovol/report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Our installer on Sovol's files
+        id: tests
+        if: ${{ steps.compare.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          export SOVOL_FILES=/tmp/sovol/files
+          python3 tests/test_installer.py > /tmp/installer.log 2>&1 || bad=1
+          grep -v '^OK' /tmp/installer.log | tail -60; grep -c '^OK' /tmp/installer.log
+          grep -o '^def t_firmware[a-z_]*' tests/test_update.py | cut -c5- | xargs -P4 -I{} python3 tests/test_update.py {} || bad=1
+          exit ${bad:-0}
+      - name: Open an issue
+        if: ${{ steps.look.outputs.new == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.look.outputs.number }}
+          TESTS: ${{ steps.tests.outcome }}
+        run: |
+          title="Sovol firmware $NUMBER"
+          test -z "$(gh issue list --state all --search "in:title \"$title\"" --json title --jq ".[] | select(.title == \"$title\") | .title")" || exit 0
+          { cat /tmp/sovol/report.md 2>/dev/null || echo "The comparison did not work. See the run."; echo; echo "Installer tests on Sovol's files: $TESTS"
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"; } > body.md
+          gh issue create --title "$title" --body-file body.md

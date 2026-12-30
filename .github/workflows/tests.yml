@@ -1,0 +1,53 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['.github/ISSUE_TEMPLATE/**']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}     # a push must not stop the tests of a release
+  cancel-in-progress: true
+jobs:
+  tests:
+    name: Python ${{ matrix.python }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 3.9 is on the printer. Newer systems at GitHub don't have it
+          - {python: '3.9', system: ubuntu-24.04}
+          - {python: '3.13', system: ubuntu-latest}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Check the package
+        run: python3 tests/check_package.py
+      - name: Check the rules for pull requests
+        run: python3 tests/test_pull_requests.py
+      - name: Test the installer
+        run: python3 tests/test_installer.py
+      - name: Test the script that downloads and installs
+        run: python3 tests/test_get.py
+      - name: Test the touchscreen installer
+        run: python3 tests/test_touchscreen.py
+      - name: Update from the touchscreen, on a pretend printer
+        run: python3 tests/test_update.py
+      - name: Error reports and usage counts
+        run: python3 tests/test_reports.py
+      - name: What the update refuses
+        run: python3 tests/test_update_download.py
+      - name: The units for a return after Sovol's update
+        if: ${{ matrix.system == 'ubuntu-latest' }}
+        run: sh tests/test_units.sh
+      - name: Download the original of the motor noise cancelling and change it
+        run: python3 tests/test_noise_cancelling.py

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>M1D Unleashed Setup</title>
+<style>
+:root{--bg:#e9edf0;--panel:#fff;--btn:#d5dde4;--line:#c3cdd6;--text:#14181c;--muted:#55616c;--main:#14181c;--onmain:#fff;--hot:#b34700;--good:#0b7a45}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--panel:#262c33;--btn:#46515c;--line:#46515c;--text:#fff;--muted:#b9c2ca;--main:#fff;--onmain:#14181c;--hot:#ff9b4a;--good:#4fd18b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:680px;margin:0 auto;padding:32px 20px 60px}h1{font-size:28px;line-height:1.2;margin:0 0 4px}h2{font-size:21px;margin:0 0 8px}p{margin:0 0 14px}
+.muted{color:var(--muted)}.panel{background:var(--panel);border-radius:14px;padding:22px;margin-top:18px}
+ol.steps{display:flex;gap:6px;list-style:none;margin:20px 0 0;padding:0}ol.steps li{flex:1;border-top:4px solid var(--line);padding-top:6px;font-size:14px;color:var(--muted)}ol.steps li.on{border-color:var(--text);color:var(--text);font-weight:600}ol.steps li.was{border-color:var(--good)}
+button{font:600 17px system-ui,sans-serif;min-height:48px;padding:0 22px;border:0;border-radius:12px;background:var(--btn);color:var(--text);cursor:pointer}button.main{background:var(--main);color:var(--onmain)}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #3f8cff;outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.pick{display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left;margin-top:8px;gap:12px;padding:12px 18px;flex-wrap:wrap}.pick small{font-weight:400;color:var(--muted)}
+label{display:block;font-weight:600;margin-top:14px}input[type=text],input[type=password]{width:100%;font:17px system-ui,sans-serif;padding:11px 13px;margin-top:5px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text)}
+label.tick{display:flex;gap:12px;align-items:flex-start;font-weight:400}label.small{margin-top:8px;font-size:16px}label.tick input{width:22px;height:22px;margin:2px 0 0;flex:none}
+.error{color:var(--hot);font-weight:600;margin:14px 0 0}.good{color:var(--good)}a{color:inherit}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,Consolas,monospace;background:var(--bg);border-radius:10px;padding:14px;max-height:300px;overflow:auto;margin:10px 0 0}
+summary{cursor:pointer;color:var(--muted);margin-top:16px}.bar{height:8px;border-radius:4px;background:var(--btn);overflow:hidden;margin:16px 0}.bar i{display:block;height:100%;width:30%;border-radius:4px;background:var(--text);animation:go 1.6s ease-in-out infinite alternate}@keyframes go{to{margin-left:70%}}@media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%;opacity:.5}}
+</style></head><body><main>
+<h1>M1D Unleashed Setup</h1><p class="muted">Puts the upgrades on your Sovol M1D, or takes them off again.</p>
+<ol class="steps" id="steps"></ol><div id="view" aria-live="polite"></div>
+<p class="muted" style="margin-top:18px;font-size:14px"><a href="/licences" target="_blank">Licences</a></p></main>
+<script>
+"use strict"
+const key = location.hash.slice(1), $ = id => document.getElementById(id), view = $("view")
+const names = ["Find", "Sign in", "Check", "Install", "Done"]
+let at = null, state = null, timer = 0, gone = false
+// Text from the printer is only ever set as text, never as HTML
+function el(tag, more, ...inside) { const e = document.createElement(tag); for (const k in more || {}) k === "on" ? e.addEventListener("click", more[k]) : k in e ? e[k] = more[k] : e.setAttribute(k, more[k]); e.append(...inside.filter(x => x != null)); return e }
+async function call(path, body) {
+  let r
+  try { r = await fetch(path, { method: "POST", headers: { "X-Key": key }, body: JSON.stringify(body || {}) }) }
+  catch (e) { throw new Error("This program was closed. Start it again.") }
+  if (r.status === 403) throw new Error("Open this page from the program. A bookmark or an old tab doesn't work.")
+  const v = await r.json(); if (!r.ok) throw new Error(v.error); return v
+}
+function show(step, ...inside) { clearTimeout(timer); $("steps").replaceChildren(...names.map((n, i) => el("li", { className: i === step ? "on" : i < step ? "was" : "" }, n))); view.replaceChildren(el("div", { className: "panel" }, ...inside)) }
+const button = (label, on, main) => el("button", { type: "button", className: main ? "main" : "", on }, label)
+const row = (...b) => el("div", { className: "row" }, ...b)
+const error = t => el("p", { className: "error", role: "alert" }, t)
+const wait = (step, title, text) => show(step, el("h2", {}, title), el("p", { className: "muted" }, text || ""), el("div", { className: "bar" }, el("i")))
+const details = (label, text) => el("details", {}, el("summary", {}, label), el("pre", {}, text))
+
+async function find() {
+  wait(0, "Looking for your printer", "This takes a few seconds. The printer must be on.")
+  let list = [], bad = ""
+  try { list = await call("/find") } catch (e) { bad = e.message }
+  const box = el("input", { type: "text", id: "address", placeholder: "192.168.", autocomplete: "off", spellcheck: false })
+  const go = () => box.value.trim() && signin({ address: box.value.trim(), name: "" })
+  box.addEventListener("keydown", e => e.key === "Enter" && go())
+  show(0, el("h2", {}, list.length ? "Choose your printer" : "No printer found"),
+    bad ? error(bad) : list.length ? null : el("p", {}, "Is the printer on, and in the same network as this computer? If your Mac asks, allow this program to find devices on your local network."),
+    ...list.map(p => el("button", { type: "button", className: "pick", on: () => signin(p) }, el("span", {}, p.m1d ? "Sovol M1D" : "Another printer"), el("small", {}, (p.name ? p.name + ", " : "") + p.address))),
+    el("label", { htmlFor: "address" }, "Or type its address"), el("p", { className: "muted" }, "It has four numbers with dots between them. The printer shows it on its touchscreen, with the Wi-Fi settings."), box, row(button("Continue", go), button("Look again", find)))
+}
+function signin(p, bad, sure) {
+  at = p
+  const pass = el("input", { type: "password", id: "pass", autocomplete: "off" })
+  const go = async () => {
+    const password = pass.value; wait(1, "Signing in")
+    try { const r = await call("/signin", { address: p.address, password, sure: !!sure }); if (r.unsure) return signin(p, "This doesn't look like a Sovol M1D. If you are sure that it is one, sign in again.", true); if (r.name) p.name = r.name; check() }
+    catch (e) { signin(p, e.message, sure) }
+  }
+  pass.addEventListener("keydown", e => e.key === "Enter" && go())
+  show(1, el("h2", {}, "Sign in to " + (p.name || p.address)), el("p", {}, "Type the password of the printer's user sovol. This is not your Wi-Fi password or your Sovol account. If you never changed it, it is the one that Sovol set."),
+    el("label", { htmlFor: "pass" }, "Password"), pass, el("p", { className: "muted", style: "margin-top:10px" }, "It goes only to your printer and is not saved."), bad ? error(bad) : null, row(button("Sign in", go, true), button("Back", find)))
+  pass.focus()
+}
+async function check() {
+  wait(2, "Checking the printer", "Nothing is changed yet.")
+  try { state = await call("/check") } catch (e) { return show(2, el("h2", {}, "The check stopped"), error(e.message), row(button("Try again", check, true), button("Back", find))) }
+  const s = state, why = reason(s.text), more = s.installed ? [button("Back up settings", () => run({ job: "backup" })), button("Remove the upgrades", remove)] : []
+  if (!s.ok) return show(2, el("h2", {}, "The upgrades don't fit this printer"), el("p", {}, "Nothing was changed."), error(why || "The check failed."), details("Show all details", s.text), row(button("Check again", check, true), ...more, button("Close", quit)))
+  if (s.newer) return show(2, el("h2", {}, "The printer has a newer version"), el("p", {}, "Version " + s.installed + " is on the printer, and this program has version " + s.package + ". Download the newest program to install or repair."), details("Show all details", s.text), row(...more, button("Close", quit, true)))
+  const agree = el("input", { type: "checkbox", id: "agree" })
+  const errors = el("input", { type: "checkbox", id: "errors", checked: s.errors }), usage = el("input", { type: "checkbox", id: "usage", checked: s.usage })
+  const go = button(!s.installed ? "Install" : s.installed === s.package ? "Install again" : "Update", () => run({ job: "install", errors: errors.checked, usage: usage.checked }), true)
+  go.disabled = true; agree.addEventListener("change", () => go.disabled = !agree.checked)
+  show(2, el("h2", {}, s.installed ? "Version " + s.installed + " is on the printer" : "The printer is ready for version " + s.package), el("p", { className: "good" }, "The upgrades and the new touchscreen fit this printer and its firmware."),
+    s.installed && s.installed !== s.package ? el("p", {}, "This program has version " + s.package + ".") : null,
+    el("p", {}, "Your calibration stays. The printer keeps a backup of Sovol's settings files, and you can take the upgrades off again."),
+    s.installed ? null : el("p", {}, "The screen goes dark for a moment at the end. Later versions then install by themselves when the printer is idle. You can switch that off on the screen, under Settings, System, M1D Unleashed Updates."),
+    el("label", { className: "tick" }, errors, el("span", {}, "Error reports", el("br"), el("span", { className: "muted" }, "What failed, in which part of the software, and the versions. This helps to correct faults."))),
+    el("label", { className: "tick" }, usage, el("span", {}, "Usage counts", el("br"), el("span", { className: "muted" }, "Each install, and once a week which parts are on and how many prints."))),
+    el("p", { className: "muted", style: "margin:10px 0 0 34px" }, "No file names, pictures, names, network addresses or log text. This version sends nothing: the reports stay on the printer and are deleted after 14 days. Take a tick out if you don't want them. ", el("a", { href: "https://github.com/chrisgeorgeb/m1d-unleashed/blob/main/enhancements/error-and-usage-reports.md", target: "_blank", rel: "noreferrer" }, "What is in them")),
+    el("label", { className: "tick" }, agree, el("span", {}, "I use this at my own risk. Sovol does not support it, it can affect the Sovol warranty, and the author is not responsible for any damage.")),
+    details("Show all details", s.text), row(go, ...more, button("Close", quit)))
+}
+function remove() {
+  show(2, el("h2", {}, "Remove the upgrades?"), el("p", {}, "The printer goes back to Sovol's own software and screen. Your calibration stays."), row(button("Remove", () => run({ job: "remove" }), true), button("Back", check)))
+}
+const big = w => w[0].toUpperCase() + w.slice(1)
+const reason = t => { const w = (t.match(/STOPPED[^:]*: ([\s\S]*)/) || [])[1]; return w && big(w.trim()) }
+const doing = { install: "Installing", remove: "Removing the upgrades", backup: "Backing up your settings" }
+async function run(order) {
+  wait(3, doing[order.job])
+  try { await call("/start", order) } catch (e) { return show(3, el("h2", {}, "It did not start"), error(e.message), row(button("Back", check))) }
+  follow(order.job)
+}
+function follow(job) {
+  const line = el("p", { className: "muted" }), log = el("pre", {}), more = el("details", {}, el("summary", {}, "Show all details"), log)
+  show(3, el("h2", {}, doing[job]), el("p", {}, "This can take a few minutes. Don't switch the printer off."), el("div", { className: "bar" }, el("i")), line, more)
+  const look = async () => {
+    let p; try { p = await call("/progress") } catch (e) { line.textContent = e.message + " The printer goes on by itself."; return }
+    log.textContent = p.lines.join("\n")
+    line.textContent = p.lost ? "No contact with the printer. It goes on by itself, and this program keeps trying." : (p.lines.filter(x => /restarting|^Version|^OUT|^OK/.test(x)).pop() || "")
+    if (p.ended) return done(job, p)
+    timer = setTimeout(look, 700)
+  }
+  look()
+}
+const failed = { install: "The installation stopped", remove: "The upgrades could not be removed", backup: "The backup stopped" }
+const worked = { install: "The upgrades are on", remove: "The upgrades are off", backup: "Your settings are backed up" }
+const next = { install: ["Now do the ", el("a", { href: "https://github.com/chrisgeorgeb/m1d-unleashed/blob/main/docs/install.md#first-tests", target: "_blank", rel: "noreferrer" }, "first tests"), " with an empty bed. Stay beside the printer for the first print."], remove: ["The printer has Sovol's own software and screen again."], backup: ["The backup is on the printer. To keep a copy, open the printer's web page, go to Machine, and download m1d-settings-backup.tar.gz."] }
+function done(job, p) {
+  const text = p.lines.join("\n"), notes = p.lines.filter(x => x.startsWith("NOTE: "))
+  if (!p.ok) return show(3, el("h2", {}, failed[job]), error(reason(text) || "Something went wrong."), details("Show all details", text), row(button("Check the printer", check, true), button("Close", quit)))
+  show(4, el("h2", {}, worked[job]), text.includes("Klipper started without errors") ? el("p", { className: "good" }, "The printer software started without errors.") : null, el("p", {}, ...next[job]), ...notes.map(n => el("p", { className: "muted" }, big(n.slice(6)))),
+    details("Show all details", text), row(button("Close", quit, true), button("Check the printer", check)))
+}
+async function quit() { try { await call("/quit") } catch (e) { return show(4, error(e.message)) } gone = true; show(4, el("h2", {}, "Finished"), el("p", {}, "You can close this page.")) }
+addEventListener("pagehide", () => navigator.sendBeacon("/bye", key))
+addEventListener("pageshow", e => e.persisted && location.reload())
+setInterval(() => gone || call("/progress").catch(() => 0), 60000)     // the program ends if nobody asks for 5 minutes
+;(async () => {
+  if (!key) return show(0, error("Open this page from the program. A bookmark or an old tab doesn't work."))
+  let p = null; try { p = await call("/progress") } catch (e) { return show(0, error(e.message)) }
+  p && !p.ended ? follow(p.name) : find()
+})()
+</script></body></html>
