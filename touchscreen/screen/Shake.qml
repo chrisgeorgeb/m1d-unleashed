@@ -25,6 +25,7 @@ Item {
     function poor(r) { return r.now_left === undefined || (r.verdict ? r.verdict !== "keep" && used.indexOf(r.id) < 0 : r.now_left > r.best_left + 5) }
     function rowName(r) { return (r.who || "T" + r.head) + (r.axis === "X" ? " left to right" : " front to back") }
     function verdict(r) {
+        if (again) return "Not compared"
         if (used.indexOf(r.id) >= 0) return "New setting"
         if (r.now_left === undefined) return "No setting"
         if (r.verdict === "keep") return r.now_left > r.best_left + 5 ? "Keep yours" : "Good"
@@ -87,8 +88,8 @@ Item {
             x: 18; y: 40; width: 702; height: 252; clip: true; boundsBehavior: Flickable.StopAtBounds
             model: page.results
             delegate: Item {
-                readonly property bool weak: page.poor(modelData)
-                readonly property real stays: page.used.indexOf(modelData.id) >= 0 ? modelData.best_left : modelData.now_left === undefined ? -1 : modelData.now_left
+                readonly property bool weak: !page.again && page.poor(modelData)
+                readonly property real stays: page.again ? -1 : page.used.indexOf(modelData.id) >= 0 ? modelData.best_left : modelData.now_left === undefined ? -1 : modelData.now_left
                 readonly property bool none: stays < 0
                 readonly property bool free: page.open.indexOf(modelData.id) >= 0 && modelData.id !== undefined
                 width: 702; height: 63
@@ -100,7 +101,7 @@ Item {
                     Rectangle { x: Math.min(1, modelData.best_left / 15) * 246; y: -5; width: 4; height: 28; color: T.text }
                 }
                 Txt { x: 490; height: 60; width: 70; bold: 600; text: parent.none ? "" : Math.round(parent.stays) + "%" }
-                Txt { height: 60; width: 150; horizontalAlignment: Text.AlignRight; bold: 600; color: parent.weak ? T.hot : T.ok; anchors.right: parent.right; anchors.rightMargin: parent.free ? 26 : 0; text: page.verdict(modelData) }
+                Txt { height: 60; width: 150; horizontalAlignment: Text.AlignRight; bold: 600; color: page.again ? T.muted : parent.weak ? T.hot : T.ok; anchors.right: parent.right; anchors.rightMargin: parent.free ? 26 : 0; text: page.verdict(modelData) }
                 Image { visible: parent.free; anchors.right: parent.right; y: 20; width: 22; height: 22; source: visible ? T.icon("chevron-right", "") : ""; smooth: true; mipmap: true }
                 MouseArea { anchors.fill: parent; enabled: parent.free && ui.whyNot === ""; onClicked: page.useRow(modelData) }
             }
@@ -111,7 +112,7 @@ Item {
         Txt {
             x: 18; width: (row.children.length && row.width > 0 ? row.x - 14 : 720) - 18; height: 70; size: 19; wrapMode: Text.WordWrap; maximumLineCount: 2; color: page.failed ? T.bad : T.text
             text: page.failed ? "The last test stopped: " + page.t.problem
-                : page.again ? "A setting changed after this measurement."
+                : page.again ? "The shaper values changed after this measurement. Compare calculates the result again. The printer does not move."
                 : page.better.length ? "The test found a better setting. The line in each bar shows it."
                 : page.used.length ? "You use the setting that the test found."
                 : !page.bad.length ? "Your setting is good. The line in each bar is the best setting that the test found."
@@ -122,7 +123,7 @@ Item {
         Row {
             id: row; anchors.right: parent.right; spacing: 8
             Btn { visible: page.can && page.t.can_go_back === true; label: "Go back"; enabled: ui.whyNot === "" && !ui.pending("shake"); onTapped: page.goBack() }
-            Btn { visible: page.can && page.again; kind: "main"; label: "Compare again"; enabled: ui.whyNot === "" && !ui.pending("shake"); onTapped: { ui.shakeHeads = []; ui.want("shake", "the vibration result", true, "VIBRATION_TEST AGAIN=1") } }
+            Btn { visible: page.can && page.again; kind: "main"; label: "Compare"; enabled: ui.whyNot === "" && !ui.pending("shake"); onTapped: { ui.shakeHeads = []; ui.want("shake", "the vibration result", true, "VIBRATION_TEST AGAIN=1") } }
             Btn { visible: page.can && !page.again && page.better.length > 0; kind: "main"; label: page.doing || "Use it"; enabled: ui.whyNot === "" && !ui.pending("shake")
                   onTapped: page.use(page.better, "This changes " + (page.better.length === 1 ? "one row" : page.better.length + " rows") + " to the better setting.") }
         }

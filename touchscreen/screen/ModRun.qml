@@ -56,7 +56,7 @@ Item {
         })
     }
     function finish() { closed = r ? String(r.id) : ""; ui.post("/server/m1d_update/clear", {}, function() { work.look() }) }
-    readonly property bool shown: ui.sub === "modupdates" || ui.sub === "updates" && ui.modBack       // a page that shows the answer
+    readonly property bool shown: ui.sub === "updates"       // a page that shows the answer
     Timer { interval: work.runs || work.soon > 0 ? 1000 : work.o.auto === true && work.o.fresh === true && !work.shown ? 15000 : work.shown ? 2000 : ui.mod === null && misses < 8 ? 15000 : 600000; repeat: true; running: true; triggeredOnStart: true; onTriggered: work.look() }
     Rectangle {
         visible: work.at !== ""; anchors.fill: parent; color: T.bg

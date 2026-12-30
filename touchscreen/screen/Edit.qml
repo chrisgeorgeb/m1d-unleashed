@@ -44,7 +44,7 @@ Item {
         choosing = is.type === "" ? "type" : ""         // its types differ, so it has to be chosen again
     }
     function other() {
-        ui.keys.show("Name of the make", function(t) { var name = ui.cleanMaker(t); if (name !== "") edit.setMaker(name) }, { hint: "Type the name", go: "Use this", least: 2, most: 20, caps: true })
+        ui.keys.show("Name of the make", function(t) { var name = ui.cleanMaker(t); if (name !== "") edit.setMaker(ui.makeNamed(name, edit.sovols)) }, { hint: "Type the name", go: "Use this", least: 2, most: 20, caps: true })
     }
 
     // Save: Sovol's program gets the values, and stores them when it shows that it has them
@@ -119,7 +119,7 @@ Item {
     readonly property var browns: ["#d2b48c", "#b08a5e", "#7a5230"]       // tan, light brown and brown: Sovol has none without red
     readonly property var choices: {
         if (choosing === "maker") {
-            return !ui.moreMakers ? sovols : sovols.concat(ui.makers.concat(ui.ownMakers).filter(function(m) { return sovols.indexOf(m) < 0 }), ["Other"])
+            return ui.moreMakers ? ui.makeList(sovols).concat(["Other"]) : sovols
         }
         if (choosing === "colour") return (known.filament_color || []).map(function(x) { return x.filamentColor || x }).concat(browns)
         if (choosing === "type") return typesOf(is.maker).filter(function(x) { return x !== "N/A" })

@@ -50,7 +50,7 @@ Item {
         Row {
             id: tops
             anchors.right: parent.right; spacing: 10
-            Btn { visible: ui.hasAhead && ui.fromSetup <= 0 && !page.many; width: 146; label: "Set Filament\nAmounts"; size: 20; onTapped: { ui.leftHead = page.many && page.picked.length ? page.picked[0] : ui.selected; ui.open("left") } }       // the grams on each spool. In a print set-up, Edit has it
+            Btn { visible: ui.hasAhead && ui.fromSetup <= 0 && !page.many; width: 188; icon: "spool-scale"; label: "Set Filament\nAmounts"; size: 20; onTapped: { ui.leftHead = page.many && page.picked.length ? page.picked[0] : ui.selected; ui.open("left") } }       // the grams on each spool. In a print set-up, Edit has it
             Btn { visible: !page.many; icon: "info"; width: 70; onTapped: ui.showGuide() }
             Btn { visible: page.many; width: 170; icon: page.all ? "copy-x" : "copy-check"; label: page.all ? "Select none" : "Select all"; size: 20; onTapped: { page.blocked = -1; page.picked = page.all ? [] : page.free } }
             Btn {

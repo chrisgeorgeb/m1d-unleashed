@@ -15,7 +15,8 @@ Item {
     // sovol: its number in Sovol's list, step: in Sovol's flow. join: it can be a part of a run. page: it has a page of its own
     // help: what it does and when a person needs it. last: its last result, "" if the printer has no date
     // due: a real reason to do it now, or "": a setting changed after it, another calibration made it wrong, or the printer
-    // has no value and needs one. Never done is no reason: the printer then uses a good standard value
+    // has no value and needs one. Never done is no reason: the printer then uses a good standard value. New shaper values are no
+    // reason for Input Shaping: the vibration of the printer is the same
     readonly property var calibrations: {
         var c = ui.calibrated, noise = (ui.s.phase_correction || {}).last_job || {}, fan = ui.fanResult, fast = (ui.s.head_limit_test || {}).last || {}, sh = ui.shake
         var fanBad = !!fan && (fan.fault !== "" || fan.heads.some(function(h) { return h && !h.ok }))
@@ -30,8 +31,7 @@ Item {
               why: "Measures the travel of both carriages. Copies then have the same size.", again: "After you change an X belt or an X motor.", note: ui.s.phase_correction ? "\"Motor Noise Cancellation\" is due after it." : "" },
             { id: "tips", name: "Toolhead Offsets", help: "Measures the position of each nozzle, so that colours line up. Do this after you change a nozzle", icon: "ruler", seconds: 730, sovol: 4, step: 5, last: own(5),
               why: "Measures the position of each nozzle. The colours then meet exactly.", again: "After you change a nozzle or a toolhead.", note: "First you clean the nozzles. The screen shows you how." },
-            ui.hasShake ? { id: "shake", name: "Input Shaping", help: "Reduces ripples near the corners of a print. Do this after you change a belt or a toolhead", icon: "activity", seconds: (suited("shake") || {}).seconds || 540, page: "shake", last: shTime > 0 ? T.when(shTime) : "", due: sh.state === "failed" ? "" : shTime > 0 && sh.needs_again === true ? "A setting changed after it" : "",
-                bad: sh.state === "failed" ? "Failed" : "" }
+            ui.hasShake ? { id: "shake", name: "Input Shaping", help: "Reduces ripples near the corners of a print. Do this after you change a belt or a toolhead", icon: "activity", seconds: (suited("shake") || {}).seconds || 540, page: "shake", last: shTime > 0 ? T.when(shTime) : "", bad: sh.state === "failed" ? "Failed" : "" }
               : { id: "shake", name: "Input Shaping", help: "Reduces ripples near the corners of a print. Do this after you change a belt or a toolhead", icon: "activity", seconds: 180, sovol: 2, step: 3, last: own(3), why: "Measures how the toolheads shake. Prints then have fewer ripples.", again: "After you change a belt, a fan or a toolhead." },
             !ui.s.phase_correction ? null : { id: "noise", name: "Motor Noise Cancellation", help: "Makes the X and Y motors quieter. Do this after X Carriage Alignment", icon: "refresh-cw", seconds: Math.max(240, noise.check !== true && noise.seconds || 0), last: noise.time > 0 ? T.when(noise.time) : "", bad: noise.time > 0 && noise.ok === false ? "Failed" : "",
               due: ui.noiseTest ? "A motor setting changed" : noise.time > 0 && c.step4 > noise.time && (ui.noise || {}).text === undefined ? "\"X Carriage Alignment\" ran after it" : "",

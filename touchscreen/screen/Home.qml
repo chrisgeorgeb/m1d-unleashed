@@ -34,6 +34,7 @@ Item {
             Btn { visible: !parent.test; icon: ui.wifi ? "wifi" : "wifi-m"; width: 70; height: 72; onTapped: ui.openWifi() }
             Btn {
                 visible: !parent.test; icon: "bell"; width: 70; height: 72; onTapped: ui.open("messages")
+                Rectangle { visible: ui.bell === 0 && ui.newMod !== ""; x: 42; y: 12; width: 16; height: 16; radius: 8; color: T.updateTint }       // a new version, and no errors
                 Rectangle {
                     visible: ui.bell > 0; x: 38; y: 8; width: Math.max(24, number.implicitWidth + 12); height: 24; radius: 12; color: T.bad
                     Txt { id: number; height: 24; anchors.horizontalCenter: parent.horizontalCenter; size: 18; bold: 600; color: T.lit ? T.white : T.dark; text: ui.bell > 99 ? "99+" : ui.bell }

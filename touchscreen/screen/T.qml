@@ -3,7 +3,7 @@ import QtQuick 2.12
 
 // Every colour, and small helpers shared by every page
 QtObject {
-    readonly property string version: "55"
+    readonly property string version: "57"
 
     // Light mode, or one of the dark sets. Another one shows at once.
     property string set: "black"
@@ -50,6 +50,8 @@ QtObject {
     readonly property color hollow: pick("hollow")
     readonly property color frame: pick("frame")
     readonly property color faded: pick("faded")
+    readonly property color updateTint: lit ? "#1f62c9" : "#3d86f0"           // an update that is available, and nothing else
+    readonly property color updateTintText: lit ? "#1f62c9" : "#6fadff"
     readonly property color timeTint: pick("timeTint")     // how long something takes, in every list
     readonly property color dark: "#121518"         // on bright colours
     readonly property color white: "#ffffff"

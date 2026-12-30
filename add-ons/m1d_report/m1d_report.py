@@ -146,12 +146,14 @@ def base():
     return {'day': today(), 'version': state.get('version') or 'by hand',
             'firmware': m.group(1) if m else 'unknown'}
 
+def our_files():
+    out = set()
+    for a in load(STATE + 'package/manifest.json', {}).get('add_ons', {}).values():
+        out.update(a.get('files', []))
+    return out
 def known_files():
     """The Python files of Klipper and of ours that a report may name"""
-    out = set()
-    folder = STATE + 'package/'
-    for a in load(folder + 'manifest.json', {}).get('add_ons', {}).values():
-        out.update(a.get('files', []))
+    out, folder = our_files(), STATE + 'package/'
     try:
         for f in os.listdir(folder + 'sovol-versions'):
             out.update(os.path.basename(n) for n in load(folder + 'sovol-versions/' + f, {})
@@ -172,8 +174,11 @@ def cause_of(message):
 
 TRACE = re.compile(r'Traceback \(most recent call last\):\n((?:[ \t].*\n|\n)+)(\S.*)\n')
 FRAME = re.compile(r'^  File "([^"\n]*)", line (\d+), in (\S+)', re.M)
+BEGINS = re.compile(r'^(?:Start printer at|Starting Klippy) ?', re.M)
+STATS = re.compile(r'^Stats \d', re.M)      # Klipper writes these from the moment it is ready
 def faults(log, known):
-    """[(kind, [file:function:line, ...]), ...] of the Python faults in a piece of the log"""
+    """[(place in the log, kind, [file:function:line, ...]), ...] of the Python faults in a
+    piece of the log"""
     out = []
     for m in TRACE.finditer(log):
         where = []
@@ -183,7 +188,7 @@ def faults(log, known):
             function = re.sub(r'\W', '', function)
             where.append('%s:%s:%s' % (f, function, line) if ours else 'other:' + line)
         kind = re.match(r'([A-Za-z_][\w.]*)', m.group(2))
-        out.append((kind.group(1).split('.')[-1] if kind else None, where[-8:]))
+        out.append((m.start(), kind.group(1).split('.')[-1] if kind else None, where[-8:]))
     return out
 
 class Reader:
@@ -348,7 +353,7 @@ class M1dReport:
             how = job.get('state')
             self._end(how if how in ('complete', 'cancelled') else 'failed', job)
         if yes['errors']:
-            await self._read_log()
+            await self._read_log(state)
             self._read_update()
         else:
             self.reader = None
@@ -362,13 +367,30 @@ class M1dReport:
             save('queue.json', queue)
         if ENDPOINT and queue and not self.printing:
             await self._send(queue)
-    async def _read_log(self):
+    async def _read_log(self, state):
         if self.reader is None:
             self.reader = Reader()      # nothing from before the yes
+            self.was_ready, self.held = state in ('ready', 'shutdown'), []
             return
         log = await self.loop.run_in_thread(self.reader.new)
-        for kind, where in faults(log, known_files()) if 'Traceback' in log else []:
-            self._error('fault', error=kind, where=where)
+        # Before Klipper is ready, a button or a slow board gives faults that mean nothing. They
+        # wait until this start is ready, and only count if it fails, or if a file of ours is in them
+        ours = our_files()
+        for at, what, where in sorted(
+                [(m.start(), 'begins', None) for m in BEGINS.finditer(log)]
+                + [(m.start(), 'ready', None) for m in STATS.finditer(log)]
+                + ([(at, 'fault', (kind, w)) for at, kind, w in faults(log, known_files())]
+                   if 'Traceback' in log else []), key=lambda x: x[0]):
+            if what != 'fault':
+                self.was_ready, self.held = what == 'ready', []
+            elif self.was_ready or any(w.split(':')[0] in ours for w in where[1]):
+                self._error('fault', error=where[0], where=where[1])
+            else:
+                self.held = (self.held + [where])[-8:]
+        if state in ('error', 'shutdown'):
+            for kind, w in self.held:
+                self._error('fault', error=kind, where=w)
+            self.held = []
         late = len(re.findall(r'^.*Timer too close', log, re.M))
         if late:
             self._error('timer_too_close', times=late)

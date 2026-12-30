@@ -8,7 +8,11 @@ Item {
     property var totals: ({})
     property var boards: []             // the names of the boards that Klipper knows
     property var first: ({})            // lost bytes for each board when the page opened
-    property real grams: 0              // of all prints, 0 if the weight of one is not known
+    property real grams: 0              // of all prints
+    property bool allWeighed: true      // false: the weight of a print is not known, so the total is higher
+    property string hostSensor: ""      // the names in Klipper, "" if it has none
+    property string boardSensor: ""
+    property var heat: ({})
     property real since: 0              // the first print in the printer's list
     property int asked: 0
     readonly property var s: ui.s
@@ -16,26 +20,35 @@ Item {
         ui.poll(); look()
         ui.get("/server/files/directory?path=gcodes", function(r) { if (r && r.disk_usage) page.disk = r.disk_usage })
         ui.get("/server/history/totals", function(r) { if (r && r.job_totals) page.totals = r.job_totals })
-        ui.get("/printer/objects/list", function(r) { page.boards = ((r || {}).objects || []).filter(function(o) { return /^mcu( |$)/.test(o) }); ui.boards = page.boards })
+        ui.get("/printer/objects/list", function(r) { page.boards = ((r || {}).objects || []).filter(function(o) { return /^mcu( |$)/.test(o) }); ui.boards = page.boards
+            function named(re) { var l = ((r || {}).objects || []).filter(function(o) { return /^(temperature_sensor|temperature_fan) /.test(o) && re.test(o) }); return l[0] || "" }
+            page.boardSensor = named(/ .*(main ?_?board|mother ?board|\bmcu|mcu\b|board_temp)/i); page.hostSensor = named(/ .*(host|\bcpu|\bsoc|\bpi\b)/i); page.look() })
         asked++; weigh(asked, 0, 0)
     }
     // The weight of the filament: each print's own, for the part of it that was printed
     function weigh(id, from, sum) {
         ui.get("/server/history/list?order=asc&limit=100&start=" + from, function(r) {
             if (id !== page.asked || !r || !r.jobs) return
-            var known = sum >= 0, g = Math.max(0, sum)
+            var g = sum
+            if (from === 0) page.allWeighed = true
             r.jobs.forEach(function(j) {
-                var m = j.metadata || {}, used = Number(j.filament_used) || 0
-                if (used <= 0) return
-                if (m.filament_total > 0 && m.filament_weight_total > 0) g += used * m.filament_weight_total / m.filament_total
-                else known = false
+                var w = ui.jobGrams(j)
+                if (w >= 0) g += w; else page.allWeighed = false
             })
             if (from === 0 && r.jobs.length) page.since = Number(r.jobs[0].start_time) || 0
-            if (known && r.jobs.length === 100 && from < 2000) page.weigh(id, from + 100, g)
-            else page.grams = known && r.jobs.length < 100 ? g : 0
+            if (r.jobs.length === 100 && from < 2000) page.weigh(id, from + 100, g)
+            else { page.grams = g; if (r.jobs.length === 100) page.allWeighed = false }
         })
     }
-    function look() { ui.get("/machine/proc_stats", function(r) { if (r) page.proc = r }) }
+    function look() {
+        ui.get("/machine/proc_stats", function(r) { if (r) page.proc = r })
+        var l = [hostSensor, boardSensor].filter(function(n) { return n !== "" })
+        if (l.length) ui.get("/printer/objects/query?" + l.map(encodeURIComponent).join("&"), function(r) { if (r && r.status) page.heat = r.status })
+    }
+    // The computer: from Klipper, or from the computer itself. The board: only if Klipper has a sensor for it
+    function degrees(v) { return v > 0 && v < 200 ? Number(v) : 0 }
+    readonly property real hostHeat: degrees((heat[hostSensor] || {}).temperature) || degrees(proc.cpu_temp)
+    readonly property real boardHeat: degrees((heat[boardSensor] || {}).temperature)
     Timer { interval: 4000; repeat: true; running: page.visible; onTriggered: page.look() }
     readonly property int cpu: Math.round((proc.system_cpu_usage || {}).cpu || 0)
     readonly property var mem: proc.system_memory || ({})
@@ -94,14 +107,21 @@ Item {
     Row {
         y: ui.hasChangeStats ? 352 : 194; spacing: 10
         StatTile { width: 177; name: "Print Time"; value: page.totals.total_print_time != null ? Math.round(page.totals.total_print_time / 3600) + " h" : "-"; note: page.totals.total_jobs ? page.totals.total_jobs + (page.totals.total_jobs === 1 ? " print" : " prints") + (page.since > 0 ? " since " + page.day(page.since) : "") : "" }
-        StatTile { width: 177; name: "Filament"; value: page.totals.total_filament_used > 0 ? ui.thousands(page.totals.total_filament_used / 1000) + " m" : "-"; note: page.grams > 0 ? (page.grams / 1000).toFixed(page.grams < 9950 ? 2 : 1) + " kg" : "" }
+        StatTile { width: 177; name: "Filament"; value: page.totals.total_filament_used > 0 ? ui.thousands(page.totals.total_filament_used / 1000) + " m" : "-"; note: page.grams >= 0.5 ? (page.allWeighed ? "" : "At least ") + ui.thousands(page.grams) + " g" : "" }
         StatTile { width: 177; name: "Longest Print"; value: page.totals.longest_print > 0 ? T.time(page.totals.longest_print) : "-"; note: "Of all prints" }
+        StatTile { visible: !(page.hostHeat > 0 && page.boardHeat > 0); width: 177; name: "Temperature"; readonly property real t: page.boardHeat || page.hostHeat; value: t > 0 ? Math.round(t) + "°" : "-"; warns: t > 80; note: t > 0 ? page.boardHeat > 0 ? "Mainboard" : "Mainboard computer" : "" }
         Rectangle {
-            width: 177; height: 104; radius: 14; color: about.pressed ? T.pressed : T.panel
-            Image { x: 14; y: 14; width: 28; height: 28; source: T.icon("info", ""); smooth: true; mipmap: true }
-            Image { anchors.right: parent.right; anchors.rightMargin: 12; y: 16; width: 24; height: 24; source: T.icon("chevron-right-m"); smooth: true; mipmap: true }
-            Txt { x: 14; y: 46; width: 152; height: 52; size: 19; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "About This Printer" }
-            MouseArea { id: about; anchors.fill: parent; onClicked: ui.open("about") }
+            visible: page.hostHeat > 0 && page.boardHeat > 0; width: 177; height: 104; radius: 14; color: T.panel; border.width: page.hostHeat > 80 || page.boardHeat > 80 ? 2 : 0; border.color: T.hot
+            Txt { x: 14; y: 8; width: 153; size: 19; color: T.muted; text: "Temperature" }
+            Repeater {
+                model: 2
+                Item {
+                    readonly property real t: index ? page.hostHeat : page.boardHeat
+                    x: 14; y: 36 + index * 30; width: 149; height: 30
+                    Txt { width: 100; height: 30; size: 19; text: index ? "Computer" : "Mainboard" }
+                    Txt { anchors.right: parent.right; height: 30; size: 22; bold: 600; color: parent.t > 80 ? T.hot : T.text; text: Math.round(parent.t) + "°" }
+                }
+            }
         }
     }
 }

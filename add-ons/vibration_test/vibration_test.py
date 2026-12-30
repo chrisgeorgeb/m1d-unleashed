@@ -1,5 +1,8 @@
-# Enhanced vibration test for the Sovol M1D. Version 4
+# Enhanced vibration test for the Sovol M1D. Version 5
 # Version 3: another add-on (test_run) can stop it between two measurements
+#
+# Version 5: a setting is type, frequency and damping ratio together. The slower
+# axis limits sharp corners, so a higher limit of the other one is no gain
 #
 # Sovol's own vibration test only shakes the head from 35 to 45 Hz, so it can't see
 # a vibration anywhere else, and it always saves what it finds. This one shakes from
@@ -13,8 +16,8 @@
 #   VIBRATION_USE ROWS=T0X,T1Y  only these (T1 stands for T1 to T6)
 #   VIBRATION_BACK              puts the old settings back
 #
-# The settings are the eight that Sovol's own test writes: type and frequency for X
-# and Y, once for T0 and once for T1 to T6 together. They are stored in the same
+# The settings are type, frequency and damping ratio for X and Y, once for T0 and
+# once for T1 to T6 together. Sovol's own test writes the first two. They are stored in the same
 # place, printer.cfg, so the last one of the two tests counts. Sovol's head changes
 # read them from what was loaded at the start. This also updates that, so no restart
 # is needed and the printer keeps its position.
@@ -27,12 +30,13 @@
 import json, logging, os, time
 
 SAVE_NAME = 'vibration_test.saved'
-VERSION = 2
+VERSION = 3
 SECTION = 'input_shaper'
 SUFFIX = {0: '', 1: '_flexible_extruder'}     # T0, and T1 to T6 together
 WHO = {0: "T0", 1: "T1 to T6"}
 # What Sovol's head changes use if nothing is stored
 NO_TYPE, NO_FREQ, NO_DAMPING = 'mzv', '40', 0.001
+DAMPING = .1           # for a new setting: Klipper's default, and a usual frame
 # A new setting is worth it from these on
 LESS_LEFT = 3.         # percentage points less vibration left
 TRADE_LEFT = 5.        # the same, if sharp corners must be slower for it
@@ -72,7 +76,8 @@ class VibrationTest:
             version, results = saved.get('version', 1), list(saved['results'])
             need = ['head', 'axis', 'best', 'best_freq']
             if version == VERSION:
-                need += ['id', 'who', 'now', 'now_freq', 'verdict']
+                need += ['id', 'who', 'now', 'now_freq', 'now_damping',
+                         'best_damping', 'verdict']
             for r in results:
                 [r[key] for key in need]
             self.when, self.results = str(saved['when']), results
@@ -243,6 +248,8 @@ class VibrationTest:
                     'shaper_type_' + axis + suffix, NO_TYPE)).lower()
                 res['shaper_freq_' + axis + suffix] = str(section.get(
                     'shaper_freq_' + axis + suffix, NO_FREQ))
+                res['damping_ratio_' + axis + suffix] = str(section.get(
+                    'damping_ratio_' + axis + suffix, NO_DAMPING))
         return res
     def _damping(self, carriage, axis):
         return float(self._loaded().get(SECTION, {}).get(
@@ -261,7 +268,7 @@ class VibrationTest:
                 if not sets:
                     continue
                 damping = self._damping(carriage, axis)
-                def rate(kind, freq):
+                def rate(kind, freq, damping):
                     # The worst head counts, with the same rule for old and new
                     if not freq:
                         return 100., 0
@@ -275,35 +282,45 @@ class VibrationTest:
                 data = sets[0][2]
                 data.data_sets = [m[2] for m in sets[1:]]
                 best, every = helper.find_best_shaper(
-                    data, scv=corner, damping_ratio=damping,
+                    data, scv=corner, damping_ratio=DAMPING,
                     max_smoothing=tester.max_smoothing)
                 best_freq = round(float(best.freq), 1)
-                left, accel = rate(best.name, best_freq)
+                left, accel = rate(best.name, best_freq, DAMPING)
                 kind = stored['shaper_type_' + axis + SUFFIX[carriage]]
                 freq = float(stored['shaper_freq_' + axis + SUFFIX[carriage]])
-                now_left, now_accel = rate(kind, freq)
+                now_left, now_accel = rate(kind, freq, damping)
                 strongest = max(sets, key=lambda m: float(m[2].psd_sum.max()))[2]
                 results.append({
                     'id': 'T%d%s' % (carriage, axis.upper()),
                     'who': WHO[carriage], 'axis': axis.upper(),
-                    'head': sets[0][0], 'heads': [m[0] for m in sets],
+                    'head': sets[0][0], 'heads': sorted({m[0] for m in sets}),
                     'peak': round(float(strongest.freq_bins[
                         strongest.psd_sum.argmax()]), 1),
-                    'now': kind, 'now_freq': freq, 'now_left': now_left,
+                    'now': kind, 'now_freq': freq, 'now_damping': damping,
+                    'now_left': now_left,
                     'now_accel': now_accel, 'best': best.name,
-                    'best_freq': best_freq, 'best_left': left,
-                    'best_accel': accel,
-                    'verdict': self._verdict(now_left, now_accel, left, accel),
+                    'best_freq': best_freq, 'best_damping': DAMPING,
+                    'best_left': left, 'best_accel': accel,
                     'file': sets[0][3], 'files': [[m[0], m[3]] for m in sets]})
+        # A corner needs both axes: the limit of one counts up to that of the other
+        limits = {r['id']: max(r['now_accel'], r['best_accel']) for r in results}
+        for r in results:
+            other = r['id'][:-1] + ('Y' if r['axis'] == 'X' else 'X')
+            r['verdict'] = self._verdict(r['now_left'], r['now_accel'],
+                                         r['best_left'], r['best_accel'],
+                                         limits.get(other))
         return results
-    def _verdict(self, now_left, now_accel, left, accel):
+    def _verdict(self, now_left, now_accel, left, accel, other):
         less = now_left - left
+        if other is not None:
+            now_accel, accel = min(now_accel, other), min(accel, other)
         if less >= LESS_LEFT and accel >= LOSES_ACCEL * now_accel:
             return 'better'
         if less >= TRADE_LEFT and accel < LOSES_ACCEL * now_accel:
             # Costs sharp corners at high acceleration: only if you choose it
             return 'trade'
-        if accel >= MORE_ACCEL * now_accel and less >= -1.:
+        if (other is not None and accel >= MORE_ACCEL * now_accel
+                and less >= -1.):
             return 'better'
         return 'keep'
     def _report(self, gcmd):
@@ -336,22 +353,25 @@ class VibrationTest:
     # Using the new settings, and going back
     def _keys(self, row):
         end = '_' + row['axis'].lower() + SUFFIX[int(row['head'] > 0)]
-        return 'shaper_type' + end, 'shaper_freq' + end
+        return 'shaper_type' + end, 'shaper_freq' + end, 'damping_ratio' + end
     def _same(self, values, stored):
         # Whether these settings are the ones in use
         for key, value in values.items():
-            if 'freq' in key:
-                if abs(float(value) - float(stored[key])) > .05:
+            if 'freq' in key or 'damping' in key:
+                near = .05 if 'freq' in key else .0005
+                if abs(float(value) - float(stored[key])) > near:
                     return False
             elif value != stored[key]:
                 return False
         return True
     def _new(self, row):
-        kind, freq = self._keys(row)
-        return {kind: row['best'], freq: '%.1f' % (row['best_freq'],)}
+        kind, freq, damping = self._keys(row)
+        return {kind: row['best'], freq: '%.1f' % (row['best_freq'],),
+                damping: str(row['best_damping'])}
     def _old(self, row):
-        kind, freq = self._keys(row)
-        return {kind: row['now'], freq: '%.1f' % (row['now_freq'],)}
+        kind, freq, damping = self._keys(row)
+        return {kind: row['now'], freq: '%.1f' % (row['now_freq'],),
+                damping: str(row['now_damping'])}
     def _check_free(self, gcmd):
         if self.state == 'measuring':
             raise gcmd.error("The vibration test is still running")

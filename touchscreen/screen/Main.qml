@@ -708,7 +708,17 @@ Item {
     // belongs to: if those change somewhere else, the name goes too.
     readonly property var kept: (s.save_variables || {}).variables || ({})
     readonly property bool moreMakers: !!s.save_variables && (s.backup_match === undefined || s.backup_match === null || s.backup_match.makers === true)
-    readonly property var makers: ["Anycubic", "Bambu Lab", "Creality", "DEEPLEE", "ELEGOO", "eSUN", "Eryone", "JAYO", "Overture", "Polymaker", "Prusament", "SUNLU"]
+    // Roughly by how much each one is used. A name that is stored with a toolhead must stay as it is here
+    readonly property var makers: ["Bambu Lab", "SUNLU", "ELEGOO", "eSUN", "Polymaker", "Overture", "Creality", "Anycubic", "JAYO", "Hatchbox", "Prusament", "Eryone", "Inland", "Geeetech", "ZIRO", "Amolen", "Kingroon", "DEEPLEE", "TINMORRY", "QIDI Tech", "FLASHFORGE", "Duramic 3D", "Spectrum", "Devil Design", "3DJAKE", "colorFabb", "Fillamentum", "Fiberlogy", "Protopasta", "3DXTech"]
+    property var firstMakes: []         // what the owner of this printer wants at the top: makes_first in the printer's database
+    // The first ones, those of Sovol's program, all others, then the names that were typed here
+    function makeList(sovols) {
+        var out = [], seen = {}
+        firstMakes.concat(sovols, moreMakers ? makers.concat(ownMakers) : []).forEach(function(m) { var k = String(m).toLowerCase(); if (!seen[k]) { seen[k] = true; out.push(m) } })
+        return out
+    }
+    // A name that was typed, as the list writes it
+    function makeNamed(name, sovols) { return makeList(sovols).filter(function(m) { return m.toLowerCase() === name.toLowerCase() })[0] || name }
     readonly property var ownMakers: String(kept.head_makers_own || "").split("/").filter(function(m) { return m !== "" })
     function plainColour(c) { return String(c || "").toLowerCase().replace("#", "").slice(-6) }
     function makerOf(n, info) {
@@ -763,13 +773,20 @@ Item {
     function readSpools() {
         if (spoolsRead) return
         get("/server/database/item?namespace=m1d_screen", function(r) {
-            var all = (r || {}).value, v = (all || {}).my_filaments
+            // A new printer has nothing of this screen yet: then the answer is an error, and only the list of all names tells it from a lost answer
+            if (r === null) get("/server/database/list", function(l) { if (l && Array.isArray(l.namespaces) && l.namespaces.indexOf("m1d_screen") < 0) ui.takeKept({}) })
+            else ui.takeKept(r.value)
+        })
+    }
+    function takeKept(all) {
+            var v = (all || {}).my_filaments
             if (!all || typeof all !== "object" || ui.spoolsRead) return
             if (Array.isArray(v)) ui.ownSpools = v.filter(function(o) { return o && o.id && o.type && /^#/.test(String(o.colour)) }).map(function(o) { return { id: String(o.id), maker: String(o.maker || ""), type: String(o.type), colour: String(o.colour), grams: typeof o.grams === "number" ? o.grams : null, head: o.head >= 0 && o.head < 7 ? o.head : -1 } })
             if (all.quiet_hours && all.quiet_hours.from >= 0) ui.night = Object.assign({}, ui.night, all.quiet_hours)
+            if (Array.isArray(all.makes_first)) ui.firstMakes = all.makes_first.map(ui.cleanMaker).filter(String).map(function(m) { return ["Sovol", "Generic"].concat(ui.makers).filter(function(x) { return x.toLowerCase() === m.toLowerCase() })[0] || m })
+            if (/^\d+\.\d+\.\d+$/.test(String(all.update_seen)) && newer(all.update_seen, ui.modSeen)) ui.modSeen = String(all.update_seen)
             ui.spoolsRead = true
             nightCheck.restart()
-        })
     }
     Timer { interval: 8000; repeat: true; running: ui.visible && ui.online && !ui.spoolsRead; onTriggered: ui.readSpools() }
     function spoolKey(o) { return [o.maker, o.type, plainColour(o.colour)].join("|") }
@@ -1846,7 +1863,26 @@ Item {
     }
     readonly property bool outerAsks: visible && elsewhere && !paused
     onOuterAsksChanged: if (outerAsks) { outerGone.stop(); if (!outer) outerFrom = Date.now() / 1000 - 5; readOuter() } else outerGone.restart()
-    Timer { id: outerGone; interval: 2500; onTriggered: if (!ui.outerAsks) ui.outer = null }
+    Timer { id: outerGone; interval: 2500; onTriggered: if (!ui.outerAsks) { ui.noteOuter(ui.outer, ui.outerFrom); ui.outer = null } }
+    // A calibration from a computer that ended without an error has its date too. Its number in "calibrated", and the seconds that it needs at least
+    readonly property var outerSteps: ({ sensor: [0, 30], axes: [2, 20], shaper: [3, 60], motors: [4, 240], tips: [5, 400] })
+    // Some save their result and restart the printer software: the date waits for it, 5 minutes at most
+    property var outerDone: null        // { step, from, to }
+    function noteOuter(o, from) {
+        var k = o ? outerSteps[o.id] : null, now = Date.now() / 1000
+        if (!k || now - from < k[1] || printing) return
+        outerDone = { step: k[0], from: from, to: now }; dateOuter()
+    }
+    function dateOuter() {
+        var d = outerDone
+        if (!d || !online || !ready) return
+        get("/server/gcode_store?count=200", function(r) {
+            if (!r || !r.gcode_store || ui.outerDone !== d) return
+            ui.outerDone = null
+            if (!r.gcode_store.some(function(l) { return l.time > d.from && l.time < d.to && l.type !== "command" && T.news(l.message) })) ui.noteCalibrated([d.step])
+        })
+    }
+    Timer { interval: 2000; repeat: true; running: ui.outerDone !== null; onTriggered: if (Date.now() / 1000 - ui.outerDone.to > 300) ui.outerDone = null; else ui.dateOuter() }
     Timer { interval: 2000; repeat: true; running: ui.outerAsks && !ui.dark; onTriggered: ui.readOuter() }
     function readOuter() {
         if (outerReads) return
@@ -2692,6 +2728,27 @@ Item {
     readonly property real shakeTime: { var m = /^(\d+)-(\d+)-(\d+) (\d+):(\d+)/.exec(String(shake.when || "")); return m && (shake.results || []).length ? new Date(m[1], m[2] - 1, m[3], m[4], m[5]).getTime() / 1000 : 0 }
     function shakeName(x) { return String(x || "").replace(/ X$/, " left to right").replace(/ Y$/, " front to back") }
     property var shakeHeads: []     // the heads chosen on this screen
+    // Grams in one mm of 1.75 mm filament, by its type. 0: the type is not known, or the types of the list are different
+    readonly property var densities: ({ PLA: 1.24, PETG: 1.27, PCTG: 1.23, PET: 1.27, ABS: 1.04, ASA: 1.07, TPU: 1.21, PC: 1.2, PA: 1.14, NYLON: 1.14, PVA: 1.23, HIPS: 1.04 })
+    function gramsPerMm(types) {
+        var d = 0, l = String(types || "").replace(/[\[\]"]/g, "").split(/[;,]/)
+        for (var i = 0; i < l.length; i++) {
+            var t = l[i].trim().toUpperCase().replace(/(\+|[ -](PLUS|BASIC|MATTE|SILK|HS|HIGH SPEED|RAPID))$/, ""), v = densities[t] || 0
+            if (t === "") continue
+            if (!v || d && d !== v) return 0
+            d = v
+        }
+        return d * 0.00240528
+    }
+    // The weight of a print of the printer's own list, for the part that was printed: from the slicer, or from the length and the type. -1: not known
+    function jobGrams(j) {
+        var m = j.metadata || {}, used = Number(j.filament_used) || 0, all = Number(m.filament_total) || 0, w = Number(m.filament_weight_total) || 0
+        if (used <= 0) return 0
+        if (all > 0 && w > 0) return used * w / all
+        var g = gramsPerMm(m.filament_type)
+        return g > 0 ? used * g : -1
+    }
+    function metres(mm) { var v = mm / 1000; return v >= 99.95 ? thousands(v) + " m" : v.toFixed(1) + " m" }
     function thousands(n) { return String(Math.round(n)).replace(/(\d)(?=(\d{3})+$)/g, "$1,") }
     function figure(v, unit) { return v ? v.toFixed(1) + unit : "-" }
     // Several tests in one run. While it goes on, Home shows the run, with the words of the test that runs now
@@ -3195,6 +3252,7 @@ Item {
                         source: "icons/" + modelData[0] + ((parent.on && !nav.pressed) !== T.lit ? "-d" : "") + ".png"
                         anchors.centerIn: parent; width: 42; height: 42; smooth: true; mipmap: true      // the title of the page gives the name
                     }
+                    Rectangle { visible: parent.bar === 4 && ui.newMod !== ""; x: 56; y: 16; width: 16; height: 16; radius: 8; color: T.updateTint; border.width: 2; border.color: parent.on ? T.menuOn : T.menu }      // a new version
                     MouseArea {
                         id: nav; anchors.fill: parent
                         onClicked: (ui.sub === "left" ? leftPage : extra.item && extra.item.leaving ? extra.item : editPage).leaving(open)
@@ -3272,7 +3330,7 @@ Item {
             Loader {
                 id: extra
                 readonly property var files: ({ storage: "Storage", quiethours: "QuietHours", coldpull: "ColdPull", about: "About", account: "Account", policy: "Policy", updates: "Updates", blocked: "Blocked", places: "Places", docks: "Docks",
-                                                printing: "Prepare", messages: "Console", stats: "Stats", shape: "Shape", working: "Working", trouble: "Trouble", fastest: "Fastest", swaplimits: "SwapLimits", printstats: "PrintStats", modupdates: "ModUpdates", backup: "Backup", filelook: "FileLook", bedlook: "BedLook" })
+                                                printing: "Prepare", messages: "Console", stats: "Stats", shape: "Shape", working: "Working", trouble: "Trouble", fastest: "Fastest", swaplimits: "SwapLimits", printstats: "PrintStats", backup: "Backup", filelook: "FileLook", bedlook: "BedLook" })
                 // the bed check asks above everything, see below
                 anchors.fill: parent; active: files[ui.sub] !== undefined; source: active ? files[ui.sub] + ".qml" : ""
                 onLoaded: if (item.start) item.start()
@@ -3350,6 +3408,41 @@ Item {
     readonly property string modFirm: { var o = qmlWebSocketParseProfiles.parseOtaInfoProfile() || {}; return o.have_latest ? firmCode(o.latest_version) : "" }
     readonly property string modFits: modBack && modFirm !== "" ? String((mod.firmware.fits || {})[modFirm] || "") : ""
     readonly property bool modComes: modBack && (mod.auto === true || mod.firmware.plan === true)
+    // A new version: a dot on Settings and a line under the bell until it is installed, and one window when the printer has nothing to do.
+    // No answer from the printer or from GitHub changes nothing here: the last good answer stays
+    readonly property string newMod: !!mod && mod.fresh === true && mod.byHand !== true && !(mod.run && mod.run.state === "working") ? String(mod.newest || "") : ""
+    property string modSeen: ""         // the newest version whose window was closed, or whose page was open
+    property bool modKeeps: false       // it is not in the printer yet
+    function newer(a, b) {
+        var x = String(a).split("."), y = String(b).split(".")
+        for (var i = 0; i < 3; i++) if (Number(x[i] || 0) !== Number(y[i] || 0)) return Number(x[i] || 0) > Number(y[i] || 0)
+        return false
+    }
+    function seeMod(v) { if (v !== "" && newer(v, modSeen)) { modSeen = v; keepSeen() } }
+    function keepSeen() { modKeeps = true; var v = modSeen; post("/server/database/item", { namespace: "m1d_screen", key: "update_seen", value: v }, function(r) { if (r !== null && v === ui.modSeen) ui.modKeeps = false }) }
+    Timer { interval: 30000; repeat: true; running: ui.modKeeps; onTriggered: ui.keepSeen() }
+    // On Home, and the printer is idle. A version whose installation failed gets no window: the update page has the reason
+    readonly property bool modTime: newMod !== "" && spoolsRead && newer(newMod, modSeen) && !(mod.run && mod.run.state) && !(mod.soon > 0) && !mod.autoNote && String(mod.why || "") === ""
+        && visible && ours && online && ready && !printing && free && !busy && !moving && sub === "" && (page === 1 || page === 16) && trouble === "" && fullEnd === null
+        && (bedState === "" || bedState === "idle") && !bedIntro && dockCheck.state !== "asking" && !powerCut.visible && !wait.visible && !pad.visible && !percents.visible && !board.visible && !nudge.visible && !mix.visible
+    property int modWaits: 0            // how many times 10 s it is idle now
+    readonly property int modEnough: ended !== null ? 60 : 6        // the result of a print stays free for 10 minutes
+    onModTimeChanged: modWaits = 0
+    Timer {
+        interval: 10000; repeat: true; running: ui.modTime && !ask.visible
+        onTriggered: {
+            ui.modWaits = Date.now() / 1000 - ui.touchedAt < 60 ? 0 : ui.modWaits + 1
+            if (ui.modWaits === ui.modEnough) ui.lookMod()         // is it still there, and may it be installed now
+            else if (ui.modWaits > ui.modEnough) ui.showMod()
+        }
+    }
+    function showMod() {
+        var v = newMod
+        ask.show("M1D Unleashed " + v + " is available", "On the printer: " + (mod.installed || "not known") + ".\n" + (mod.auto === true ? "The printer installs it automatically when it is idle. You can also install it now." : "You can install it now, or later in Settings, System, Firmware Updates."),
+            "View Update", "Later", function() { ui.seeMod(v); ui.open("updates") })
+        ask.other = function() { ui.seeMod(v) }
+        ask.still = function() { return ui.modTime && ui.newMod === v }
+    }
     function lookMod() { if (modRun.item) modRun.item.look() }
     Loader { id: modRun; anchors.fill: parent; source: "ModRun.qml" }        // by itself: a fault in it can't hide the pages
     Tip { id: tip }

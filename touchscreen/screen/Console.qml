@@ -106,9 +106,18 @@ Item {
         Txt { x: 18; width: ui.noiseTest ? 540 : 702; height: 86; size: 19; wrapMode: Text.WordWrap; maximumLineCount: 3; fontSizeMode: Text.Fit; minimumPixelSize: 16; text: (/noise/i.test(ui.noiseWhy) ? "" : "Motor Noise Cancellation: ") + ui.noiseWhy }
         Btn { visible: ui.noiseTest; x: 576; y: 8; width: 154; height: 70; label: "Calibrate"; onTapped: ui.open("calibrate") }
     }
+    // A new version of the upgrades. The line stays until it is installed
+    readonly property bool offers: ui.newMod !== ""
+    onOffersChanged: if (low) Qt.callLater(list.positionViewAtEnd)
+    Rectangle {
+        visible: page.offers; y: page.tells ? 174 : 80; width: 738; height: 70; radius: 14; color: T.panel
+        Rectangle { x: 18; y: 27; width: 16; height: 16; radius: 8; color: T.updateTint }
+        Txt { x: 46; width: 500; height: 70; bold: 600; text: "M1D Unleashed " + ui.newMod + " is available" }
+        Btn { x: 576; y: 8; width: 154; height: 54; label: "View"; onTapped: ui.open("updates") }
+    }
     Rectangle {
         id: frame
-        y: page.tells ? 174 : 80; width: 738; height: 378 - y; radius: 14; color: T.panel; clip: true
+        y: 80 + (page.tells ? 94 : 0) + (page.offers ? 78 : 0); width: 738; height: 378 - y; radius: 14; color: T.panel; clip: true
         ListView {
             id: list
             x: 12; y: 10; width: 714; height: frame.height - 20; clip: true; boundsBehavior: Flickable.StopAtBounds

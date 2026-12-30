@@ -66,11 +66,16 @@ ROOT = os.environ.get('M1D_ROOT', '')
 SCREEN = [ROOT + '/etc/systemd/system/sovol_ui.service.d/m1d-screen.conf',
           ROOT + '/opt/sovol_ui_m1d', ROOT + '/opt/m1d-screen']
 SCREEN_TOOL = HERE + '/touchscreen/install.py'
+# The page for the Device tab of the slicer. Its own installer adds a marked block to the web
+# server's file, which is not in Sovol's config folder
+PAGE_TOOL = HERE + '/device-page/install.py'
+PAGE_SITE = ROOT + '/etc/nginx/sites-available/mainsail'
+PAGE_MARK = '# m1d-device begin'
 SCREEN_DATA = 'm1d_screen'             # its name in Moonraker's database
 SCREEN_VARIABLES = ['head_maker_t%d' % n for n in range(7)]
 # What we put back of those choices. The others are results or a job that was under way
 SCREEN_CHOICES = ['colours', 'dark', 'own_colours', 'region', 'quiet', 'flow_by_filament',
-                  'home_times', 'job_times', 'my_filaments', 'quiet_hours']
+                  'home_times', 'job_times', 'my_filaments', 'quiet_hours', 'makes_first']
 # Our values in Sovol's saved_variables.cfg that are settings. The others say what the
 # printer was doing
 KEEP_VARIABLES = SCREEN_VARIABLES
@@ -1693,6 +1698,8 @@ def cmd_install(pkg, args):
               " Then run this install again")
     if saved:
         put_back_choices(saved[0])
+    if 'device_page' in pkg.add_ons:
+        device_page('device_page' in chosen)
     if not args.no_screen:
         install_screen(args)
 
@@ -1748,6 +1755,29 @@ def install_screen(args):
     if args.restart:
         run_as_root([SYSTEMCTL, 'restart', 'sovol_ui'])
 
+def page_is_on():
+    return os.path.isfile(PAGE_SITE) and PAGE_MARK in read(PAGE_SITE)
+
+def device_page(wanted):
+    """Puts the Device page on, or takes it away. Nothing else depends on it, so a problem
+    here never undoes an install. Answers if it worked"""
+    if not wanted and not page_is_on():
+        return True
+    if wanted and not os.path.isfile(PAGE_SITE):
+        print("NOTE: left out device_page, because the web server's file isn't there: " + PAGE_SITE)
+        return False
+    if not os.path.exists(PAGE_TOOL):
+        print("NOTE: the folder device-page/ is missing here. Unpack the whole package again")
+        return False
+    print("\nDevice page:", flush=True)
+    if run_as_root([sys.executable, '-B', PAGE_TOOL, 'install' if wanted else 'undo']) != 0:
+        print("NOTE: the Device page is not %s, see above. The other upgrades are not affected"
+              % ('in place' if wanted else 'out',))
+        return False
+    if not wanted:
+        shutil.rmtree(HOME + '/m1d-device-undo', ignore_errors=True)
+    return True
+
 def cmd_uninstall(pkg, args):
     check_idle()
     printer = Printer(pkg)
@@ -1774,7 +1804,7 @@ def cmd_uninstall(pkg, args):
     services = Services(printer.state)
     services.plan([])
     variables = clean_variables(pkg, base, screen)
-    if screen or services.on:
+    if screen or services.on or page_is_on():
         need_root()
     save_yours(pkg, printer)
     writes, removes = collections.OrderedDict(), []
@@ -1826,7 +1856,10 @@ def cmd_uninstall(pkg, args):
         if args.restart:
             run_as_root([SYSTEMCTL, 'restart', 'sovol_ui'])
         forget_screen()
+    device_page(False)
     wrong = verify(pkg, printer, base, services)
+    if page_is_on():
+        wrong.append("the Device page is still there")
     if wrong:
         raise Stop("the uninstall is not complete:\n" + '\n'.join('  ' + w for w in wrong))
     print("The uninstall is complete.")

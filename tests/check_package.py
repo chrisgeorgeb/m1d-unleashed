@@ -5,7 +5,7 @@
     python3 tests/check_package.py --update   writes new checksums after a change"""
 import hashlib, json, os, re, sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'
-PICTURES = ('.png', '.jpg', '.ttf', '.ico', '.onnx', '.npz')
+PICTURES = ('.png', '.jpg', '.ttf', '.ico', '.onnx', '.npz', '.woff2')
 wrong = []
 
 def read(path):
@@ -47,8 +47,13 @@ def checksums(update):
     for f in pages:
         pages[f] = compare('touchscreen', pages[f], os.path.normpath('touchscreen/screen/' + f), update)
         n += 1
+    device = json.loads(read('device-page/files.json'))
+    for f in device:
+        device[f] = compare('device-page', device[f], 'device-page/page/' + f, update)
+        n += 1
     if update:
-        for path, data in (('manifest.json', manifest), ('touchscreen/files.json', pages)):
+        for path, data in (('manifest.json', manifest), ('touchscreen/files.json', pages),
+                           ('device-page/files.json', device)):
             with open(REPO + path, 'w') as f:
                 f.write(json.dumps(data, indent=1) + '\n')
     return n + 1, manifest['version']
@@ -109,6 +114,19 @@ def python():
                 wrong.append("%s: %s" % (path, e))
     return n
 
+def changes(version=None):
+    """One text for GitHub and the touchscreen. The touchscreen shows the bold start of the list lines"""
+    version = version or json.loads(read('manifest.json').decode())['version']
+    title = '## ' + version + (' Beta' if version.startswith('0.') else '')
+    parts = re.split(r'(?m)^(?=## )', read('CHANGELOG.md').decode())
+    mine = [p for p in parts if p.split('\n')[0] == title]
+    if len(mine) != 1:
+        return wrong.append("CHANGELOG.md needs one title %r" % (title,))
+    short = re.findall(r'(?m)^\s*[-*+]\s+\*\*(.+?)\*\*', mine[0])
+    if not 1 <= len(short) <= 5:
+        wrong.append("CHANGELOG.md: %d lines for the touchscreen in %s, not 1 to 5" % (len(short), version))
+    wrong.extend("CHANGELOG.md: too long for the touchscreen: " + x for x in short if len(x) > 60)
+
 def main():
     args = sys.argv[1:]
     sums, version = checksums('--update' in args)
@@ -117,8 +135,7 @@ def main():
     for tag in args:
         if not tag.startswith('-') and tag != 'v' + version:
             wrong.append("the tag %s isn't the version, v%s" % (tag, version))
-    if ('## %s' % version) not in read('CHANGELOG.md').decode():
-        wrong.append("CHANGELOG.md has no title for %s" % (version,))
+    changes()
     if wrong:
         sys.exit("WRONG:\n  " + "\n  ".join(wrong))
     print("OK, version " + version)

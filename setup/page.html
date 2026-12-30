@@ -12,7 +12,8 @@ button{font:600 17px system-ui,sans-serif;min-height:48px;padding:0 22px;border:
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #3f8cff;outline-offset:2px}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.pick{display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left;margin-top:8px;gap:12px;padding:12px 18px;flex-wrap:wrap}.pick small{font-weight:400;color:var(--muted)}
 label{display:block;font-weight:600;margin-top:14px}input[type=text],input[type=password]{width:100%;font:17px system-ui,sans-serif;padding:11px 13px;margin-top:5px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text)}
-label.tick{display:flex;gap:12px;align-items:flex-start;font-weight:400}label.small{margin-top:8px;font-size:16px}label.tick input{width:22px;height:22px;margin:2px 0 0;flex:none}
+label.tick{display:flex;gap:12px;align-items:flex-start;font-weight:400}label.small{margin-top:8px;font-size:16px}label.tick input{width:24px;height:24px;margin:1px 0 0;flex:none}
+@media not (forced-colors:active){label.tick input{appearance:none;-webkit-appearance:none;border:2px solid var(--muted);border-radius:6px;background:var(--bg);display:grid;place-content:center;cursor:pointer}label.tick input:checked{border-color:var(--good);background:var(--good)}label.tick input:checked::after{content:"";width:6px;height:12px;margin-top:-3px;border:solid var(--panel);border-width:0 3px 3px 0;transform:rotate(45deg)}}
 .error{color:var(--hot);font-weight:600;margin:14px 0 0}.good{color:var(--good)}a{color:inherit}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,Consolas,monospace;background:var(--bg);border-radius:10px;padding:14px;max-height:300px;overflow:auto;margin:10px 0 0}
 summary{cursor:pointer;color:var(--muted);margin-top:16px}.bar{height:8px;border-radius:4px;background:var(--btn);overflow:hidden;margin:16px 0}.bar i{display:block;height:100%;width:30%;border-radius:4px;background:var(--text);animation:go 1.6s ease-in-out infinite alternate}@keyframes go{to{margin-left:70%}}@media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%;opacity:.5}}
 </style></head><body><main>
@@ -65,24 +66,27 @@ function signin(p, bad, sure) {
     el("label", { htmlFor: "pass" }, "Password"), pass, el("p", { className: "muted", style: "margin-top:10px" }, "It goes only to your printer and is not saved."), bad ? error(bad) : null, row(button("Sign in", go, true), button("Back", find)))
   pass.focus()
 }
+// Every version below 1.0 is a beta
+const named = v => v + (/^0\./.test(v) ? " Beta" : "")
 async function check() {
   wait(2, "Checking the printer", "Nothing is changed yet.")
   try { state = await call("/check") } catch (e) { return show(2, el("h2", {}, "The check stopped"), error(e.message), row(button("Try again", check, true), button("Back", find))) }
   const s = state, why = reason(s.text), more = s.installed ? [button("Back up settings", () => run({ job: "backup" })), button("Remove the upgrades", remove)] : []
   if (!s.ok) return show(2, el("h2", {}, "The upgrades don't fit this printer"), el("p", {}, "Nothing was changed."), error(why || "The check failed."), details("Show all details", s.text), row(button("Check again", check, true), ...more, button("Close", quit)))
-  if (s.newer) return show(2, el("h2", {}, "The printer has a newer version"), el("p", {}, "Version " + s.installed + " is on the printer, and this program has version " + s.package + ". Download the newest program to install or repair."), details("Show all details", s.text), row(...more, button("Close", quit, true)))
+  if (s.newer) return show(2, el("h2", {}, "The printer has a newer version"), el("p", {}, "Version " + named(s.installed) + " is on the printer, and this program has version " + named(s.package) + ". Download the newest program to install or repair."), details("Show all details", s.text), row(...more, button("Close", quit, true)))
   const agree = el("input", { type: "checkbox", id: "agree" })
   const errors = el("input", { type: "checkbox", id: "errors", checked: s.errors }), usage = el("input", { type: "checkbox", id: "usage", checked: s.usage })
   const go = button(!s.installed ? "Install" : s.installed === s.package ? "Install again" : "Update", () => run({ job: "install", errors: errors.checked, usage: usage.checked }), true)
   go.disabled = true; agree.addEventListener("change", () => go.disabled = !agree.checked)
-  show(2, el("h2", {}, s.installed ? "Version " + s.installed + " is on the printer" : "The printer is ready for version " + s.package), el("p", { className: "good" }, "The upgrades and the new touchscreen fit this printer and its firmware."),
-    s.installed && s.installed !== s.package ? el("p", {}, "This program has version " + s.package + ".") : null,
+  show(2, el("h2", {}, s.installed ? "Version " + named(s.installed) + " is on the printer" : "The printer is ready for version " + named(s.package)), el("p", { className: "good" }, "The upgrades and the new touchscreen fit this printer and its firmware."),
+    s.installed && s.installed !== s.package ? el("p", {}, "This program has version " + named(s.package) + ".") : null,
+    /^0\./.test(s.package) ? el("p", {}, "This is a beta. It has been tested on one printer so far, so you may find faults.") : null,
     el("p", {}, "Your calibration stays. The printer keeps a backup of Sovol's settings files, and you can take the upgrades off again."),
-    s.installed ? null : el("p", {}, "The screen goes dark for a moment at the end. Later versions then install by themselves when the printer is idle. You can switch that off on the screen, under Settings, System, M1D Unleashed Updates."),
+    s.installed ? null : el("p", {}, "The screen goes dark for a moment at the end. Later versions then install by themselves when the printer is idle. You can switch that off on the screen, under Settings, System."),
     el("label", { className: "tick" }, errors, el("span", {}, "Error reports", el("br"), el("span", { className: "muted" }, "What failed, in which part of the software, and the versions. This helps to correct faults."))),
     el("label", { className: "tick" }, usage, el("span", {}, "Usage counts", el("br"), el("span", { className: "muted" }, "Each install, and once a week which parts are on and how many prints."))),
-    el("p", { className: "muted", style: "margin:10px 0 0 34px" }, "No file names, pictures, names, network addresses or log text. This version sends nothing: the reports stay on the printer and are deleted after 14 days. Take a tick out if you don't want them. ", el("a", { href: "https://github.com/chrisgeorgeb/m1d-unleashed/blob/main/enhancements/error-and-usage-reports.md", target: "_blank", rel: "noreferrer" }, "What is in them")),
-    el("label", { className: "tick" }, agree, el("span", {}, "I use this at my own risk. Sovol does not support it, it can affect the Sovol warranty, and the author is not responsible for any damage.")),
+    el("p", { className: "muted", style: "margin:10px 0 0 36px" }, "No file names, pictures, names, network addresses or log text. This version sends nothing: the reports stay on the printer and are deleted after 14 days. Take a tick out if you don't want them. ", el("a", { href: "https://github.com/chrisgeorgeb/m1d-unleashed/blob/main/enhancements/error-and-usage-reports.md", target: "_blank", rel: "noreferrer" }, "What is in them")),
+    el("label", { className: "tick" }, agree, el("span", {}, "I install this at my own risk. It changes the software on my printer and can affect the warranty. M1D Unleashed is not made or supported by Sovol.")),
     details("Show all details", s.text), row(go, ...more, button("Close", quit)))
 }
 function remove() {

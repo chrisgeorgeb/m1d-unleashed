@@ -60,11 +60,16 @@ jobs:
             false) echo "Version $v is published. Set a new version in manifest.json"; exit 1;;
             true) gh release delete "v$v" --yes;;
           esac
-          # The touchscreen shows the list lines of these notes as "New in version ..."
-          awk -v t="## $v" '/^## /{on = index($0, t) == 1; next} on' CHANGELOG.md > notes.md
+          # The touchscreen shows the bold start of each list line in these notes as "New in version ..."
+          awk -v v="$v" '/^## /{on = $2 == v; next} on' CHANGELOG.md > notes.md
           test -s notes.md
+          # On the release page, links and pictures need the whole address
+          at="$GITHUB_REPOSITORY"
+          sed -i -E "s#(!\[[^]]*\]\()([a-z][^):]*\))#\1https://raw.githubusercontent.com/$at/$GITHUB_SHA/\2#g; s#(\]\()([A-Za-z][^):]*\))#\1https://github.com/$at/blob/$GITHUB_SHA/\2#g" notes.md
+          # Below 1.0 it is a beta. Never use --prerelease: printers only look at the latest full release
+          case "$v" in 0.*) beta=" Beta";; *) beta="";; esac
           gh release create "v$v" "m1d-unleashed-$v.tar.gz" firmware.json SHA256SUMS \
-            --draft --target "$GITHUB_SHA" --title "M1D Unleashed $v" --notes-file notes.md
+            --draft --target "$GITHUB_SHA" --title "M1D Unleashed $v$beta" --notes-file notes.md
     outputs:
       version: ${{ steps.pack.outputs.version }}
   setup:
@@ -95,7 +100,7 @@ jobs:
           python3 ../add_sums.py ../SHA256SUMS "m1d-unleashed-$v.tar.gz" M1D-Unleashed-Setup-*
           gh release upload "v$v" --repo "$GITHUB_REPOSITORY" M1D-Unleashed-Setup-*
           gh release upload "v$v" --repo "$GITHUB_REPOSITORY" --clobber ../SHA256SUMS
-          gh release view "v$v" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort | tee /dev/stderr | wc -l | grep -qx ' *6'
+          gh release view "v$v" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort | tee /dev/stderr | wc -l | grep -qx ' *7'
       - name: Say it when the draft is not complete
         if: ${{ !success() }}
         run: echo "**Do not publish this draft.** The setup programs for Windows, Mac and Linux are not in it." >> "$GITHUB_STEP_SUMMARY"

@@ -24,9 +24,9 @@ Item {
     // Each print of the history, in the same form as a file. file: the file, if it is still there
     readonly property var done: {
         return (jobs || []).filter(function(j) { return j.status !== "in_progress" && ui.testKind(j.filename) === "" }).map(function(j) {
-            var f = ui.fileOf(j.filename), m = j.metadata || {}, all = Number(m.filament_weight_total) || (f ? parseFloat(f.weight) : 0) || 0, whole = Number(m.filament_total) || 0
+            var f = ui.fileOf(j.filename), all = f ? parseFloat(f.weight) || 0 : 0, weighed = ui.jobGrams(j)
             return { path: j.filename, name: String(j.filename).replace(/^.*\//, ""), png_path: f ? f.png_path : "", file: f, at: j.start_time, took: j.total_duration || 0,
-                     grams: j.status === "completed" ? all : whole > 0 ? all * Math.min(1, (j.filament_used || 0) / whole) : 0,
+                     grams: weighed >= 0 ? weighed : j.status === "completed" ? all : 0, mm: Number(j.filament_used) || 0,
                      ended: j.status === "completed" ? "Completed" : j.status === "cancelled" ? "Cancelled" : j.status === "error" ? "Failed" : "Interrupted", why: ui.whyEnded(j) }
         })
     }
@@ -176,7 +176,7 @@ Item {
             function show() { page.stayAt = page.topAt(); page.opened = true; ui.openFile(j ? j.file : modelData) }
             readonly property var j: page.past ? modelData : null
             readonly property string time: { if (j) return j.took >= 60 ? T.time(j.took) : j.took > 0 ? "Below 1 min" : ""; var t = T.fileTime(modelData.time); return /[1-9]/.test(t) ? t : "" }
-            readonly property string grams: j ? (j.grams >= 0.5 ? Math.round(j.grams) + " g" : "") : parseFloat(modelData.weight) >= 0.5 ? Math.round(parseFloat(modelData.weight)) + " g" : ""
+            readonly property string grams: j ? (j.mm >= 50 ? ui.metres(j.mm) : "") + (j.mm >= 50 && j.grams >= 0.5 ? ", " : "") + (j.grams >= 0.5 ? ui.thousands(j.grams) + " g" : "") : parseFloat(modelData.weight) >= 0.5 ? Math.round(parseFloat(modelData.weight)) + " g" : ""
             readonly property string day: j ? T.day(j.at) : page.came(modelData) > 0 ? T.day(page.came(modelData)) : ""
             readonly property color how: !j || j.ended === "Cancelled" ? T.muted : j.ended === "Completed" ? T.ok : T.bad
             readonly property var paints: page.past ? [] : page.coloursOf(modelData)
@@ -190,7 +190,7 @@ Item {
                     visible: !page.rows
                     x: 124; y: 8; width: 108
                     Txt { visible: text !== ""; width: 108; height: 28; size: 20; bold: 600; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15; text: tile.time }
-                    Txt { visible: text !== ""; width: 108; height: 26; size: 18; color: T.muted; text: tile.grams }
+                    Txt { visible: text !== ""; width: 108; height: 26; size: 18; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 13; color: T.muted; text: tile.grams }
                     Txt { visible: !tile.j && !tile.can; width: 108; height: 26; size: 18; color: T.muted; text: tile.day }
                     Txt { visible: !!tile.j; width: 108; height: 26; size: 18; bold: 500; color: tile.how; text: tile.j ? tile.j.ended : "" }
                 }
@@ -215,7 +215,7 @@ Item {
                 // A print of the history: how it ended, how long, and when
                 Txt { visible: page.rows && !!tile.j; x: 94; y: 36; width: 256; height: 26; size: 18; color: tile.how; text: !tile.j ? "" : tile.j.why !== "" ? T.wide(F.explain(tile.j.why, F.stops).title) : tile.j.ended }
                 Txt { visible: page.rows && !!tile.j; x: 360; y: 5; width: 110; height: 32; size: 19; bold: 600; color: T.timeTint; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15; text: tile.time }
-                Txt { visible: page.rows && !!tile.j; x: 360; y: 36; width: 110; height: 26; size: 18; color: T.muted; text: tile.grams }
+                Txt { visible: page.rows && !!tile.j; x: 360; y: 36; width: 110; height: 26; size: 18; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 13; color: T.muted; text: tile.grams }
                 Txt { visible: page.rows && !!tile.j; x: 478; y: 5; width: 98; height: 32; size: 18; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; text: tile.day }
                 Txt { visible: page.rows && !!tile.j; x: 478; y: 36; width: 98; height: 26; size: 18; color: T.muted; text: tile.j ? T.clock(new Date(tile.j.at * 1000)) : "" }
                 MouseArea { visible: again.visible && !again.enabled; anchors.fill: again; onClicked: ui.tell(again.why) }

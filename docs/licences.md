@@ -16,7 +16,7 @@ It builds on the work of other people:
 | Sovol's macros (`Macro.cfg` and others) | Sovol | The files name no licence. See below |
 | Sovol's touchscreen program | Sovol | Not included |
 | Go and golang.org/x/crypto, inside the setup program | [The Go Authors](https://go.dev/LICENSE) | BSD, text in `setup/LICENSE-go.txt` and in the program under "Licences" |
-| Barlow font | The Barlow Project Authors | SIL Open Font License 1.1, text in `touchscreen/screen/fonts/` |
+| Barlow font, in the touchscreen and the Device page | The Barlow Project Authors | SIL Open Font License 1.1, text in `touchscreen/screen/fonts/` |
 | Lucide icons | Lucide contributors, partly from Feather | ISC and MIT, text in `touchscreen/screen/icons/` |
 
 ## Sovol's touchscreen program

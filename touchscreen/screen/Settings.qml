@@ -95,7 +95,7 @@ Item {
         Row {
             spacing: 8
             Door { width: 365; height: 88; icon: "monitor"; title: "Screen"; why: "Colours, light and time"; onTapped: page.go(4) }
-            Door { width: 365; height: 88; icon: "cpu"; title: "System"; readonly property bool fresh: !!(qmlWebSocketParseProfiles.parseOtaInfoProfile() || {}).have_latest; why: fresh ? "New firmware version" : ui.mod && ui.mod.fresh ? "New upgrades version" : "Wi-Fi and updates"; onTapped: page.go(5) }
+            Door { width: 365; height: 88; icon: "cpu"; title: "System"; readonly property bool fresh: !!(qmlWebSocketParseProfiles.parseOtaInfoProfile() || {}).have_latest; why: fresh ? "New firmware version" : ui.newMod !== "" ? "Update available" : "Wi-Fi and updates"; onTapped: page.go(5) }
         }
     }
     Scroll {
@@ -197,8 +197,8 @@ Item {
             Column {        // System
                 id: g5; visible: page.here === 5; width: 726; spacing: 8
                 Line { title: "Wi-Fi"; full: true; help: "Connects the printer to your network"; value: ui.wifi ? "Connected" : "Not connected"; onTapped: ui.openWifi() }
-                Line { title: "Firmware Updates"; full: true; help: ui.modBack ? "Installs new firmware, then puts M1D Unleashed back" : "Installs new firmware. This removes M1D Unleashed"; enabled: !ui.printing; value: (qmlWebSocketParseProfiles.parseOtaInfoProfile() || {}).have_latest ? "New version" : ""; onTapped: ui.open("updates") }
-                Line { visible: ui.mod !== null; title: "M1D Unleashed Updates"; full: true; help: "Installs new versions of the added upgrades"; value: ui.mod && ui.mod.fresh ? "New version" : ""; onTapped: ui.open("modupdates") }
+                Line { title: "Firmware Updates"; full: true; help: ui.modBack ? "Updates the Sovol firmware and M1D Unleashed" : "Installs new firmware. This removes M1D Unleashed"; value: (qmlWebSocketParseProfiles.parseOtaInfoProfile() || {}).have_latest || ui.newMod !== "" ? "New version" : ""; onTapped: ui.open("updates") }
+                ModUpdates { }
                 Line { visible: ui.s.upgrade_backup != null; title: "Settings Backup"; full: true; help: "Keeps a copy of your settings and calibration values"; value: (ui.s.upgrade_backup || {}).time > 0 ? T.when(ui.s.upgrade_backup.time) : "None yet"; onTapped: ui.open("backup") }
                 Line { title: "Storage and Logs"; full: true; help: "Shows the free space, and removes old files"; onTapped: ui.open("storage") }
                 Choices { id: motorLine; visible: ui.hasMotors; key: "motors"; title: "Motor Timeout"; help: "The motors go off after this time without movement. A print starts sooner while they are on"

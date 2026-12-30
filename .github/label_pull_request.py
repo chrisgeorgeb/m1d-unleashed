@@ -10,11 +10,11 @@ TEXT = 'documentation'
 MOST = 3000     # GitHub lists no more files than this
 
 # Can move or heat the printer, or changes what runs on it
-ON_PRINTER = ('add-ons/', 'patches/', 'touchscreen/', 'slicer-profiles/', 'sovol-versions/',
+ON_PRINTER = ('add-ons/', 'patches/', 'touchscreen/', 'device-page/', 'slicer-profiles/', 'sovol-versions/',
               'm1d.py', 'manifest.json')
 # The installers, the updater, the tests and rules, and who may do what
 OWNERS = ('m1d.py', 'get.sh', 'manifest.json', 'sovol-versions/', 'setup/', 'tests/', '.github/',
-          'touchscreen/install.py', 'touchscreen/files.json', 'touchscreen/start.sh',
+          'device-page/install.py', 'device-page/files.json', 'touchscreen/install.py', 'touchscreen/files.json', 'touchscreen/start.sh',
           'add-ons/m1d_update/', 'add-ons/web_guard/',
           'LICENSE', 'SECURITY.md', 'docs/licences.md', '.gitattributes', '.gitignore')
 

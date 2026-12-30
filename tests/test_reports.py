@@ -108,6 +108,25 @@ def t_faults():
     # Klipper began a new log
     os.rename(s.log, s.log + '.1'); s.write(trace(b, message='OSError: x')); s.look(); assert s.waits()[-1]['error'] == 'OSError'
     private(s)
+def t_before_ready():
+    """Klipper says some things while it starts that are no faults"""
+    new = 'Start printer at Wed (1.0 1.0)\n'; stats = 'Stats 5.0: gcodein=0\n'
+    b, s = printer('errors'); button = trace(b, 'extras/gcode_button.py', 'CommandError: Printer is not ready')
+    faults = lambda: [x for x in s.waits() if x['cause'] == 'fault']
+    def starts(*pieces, state='ready'):
+        s.state = State('startup')
+        for p in pieces: s.write(p); s.look()
+        s.state = State(state, 'Internal error'); s.look()
+    starts(new + button + stats); assert faults() == [], faults()
+    starts(new + button, stats); starts(new, button, stats); starts(new + button, new + stats); assert faults() == [], faults()
+    starts(new + stats + button); assert [x['count'] for x in faults()] == [1], faults()
+    starts(new + trace(b, message='OSError: x'), stats); assert faults()[-1]['error'] == 'OSError' and len(faults()) == 2, faults()
+    starts(new, button, state='error'); assert sum(x['count'] for x in faults()) == 3, faults()
+    s.look(); assert sum(x['count'] for x in faults()) == 3, 'counted twice'
+    # Moonraker began in the middle of a start
+    b, s = printer('errors'); s.part.reader = None; s.state = State('startup'); s.look(); s.write(button); s.look()
+    s.state = State('ready'); s.write(stats); s.look(); assert faults() == [], faults()
+    s.write(button); s.look(); assert len(faults()) == 1, faults(); private(s)
 def t_messages():
     b, s = printer('errors')
     for l, cause, head in (('!! Failed to grab nozzle T3 after retries', 'pick_up', 3), ("!! T5 couldn't be put back in its dock. Check", 'put_back', 5),
@@ -181,6 +200,7 @@ def terminal(b, answers):
             break
         out += more
         if out.count(b'/N] ') + out.count(b'/n] ') > 0 and out.endswith(b'] ') and answers:
+            time.sleep(.3)      # like a person. Python misses a Ctrl+C that comes just before it reads
             os.write(fd, answers.pop(0))
     code = os.waitpid(pid, 0)[1]; os.close(fd); return code, out.decode()
 def t_question():

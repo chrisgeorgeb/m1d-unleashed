@@ -238,6 +238,9 @@ def t_not_now():
     p = Printer()
     Moon.job = 'printing'; p.stays('operate'); Moon.job = 'standby'
     Web.busy = 'Printing'; p.stays('operate'); Web.busy = 'Ready'
+    # A light that is switched on, or a home that begins, just then
+    Web.busy = 'Printing'; threading.Timer(3., setattr, (Web, 'busy', 'Ready')).start()
+    assert p.update()[0] == 'done', p.log; p.is_new(); p = Printer()
     Web.heat = 200.; p.stays('heaters'); Web.heat = 0
     Web.pending = True; p.stays('calibration'); Web.pending = False
 def t_other_firmware():
@@ -272,7 +275,9 @@ def t_upgrades_put_there_by_hand():
     assert not os.path.exists(p.work + 'download') and not os.path.exists(p.work + 'old')
 def t_what_is_newest():
     p = Printer(); c = p.code(); n = c['newest']()
-    assert n['version'] == '0.2.0' and n['changes'] == ['Faster homing', 'Two'], n
+    assert n['version'] == '0.2.0' and n['changes'] == ['Faster'], n     # only the bold words
+    plain = c['plain']
+    assert plain('Text\n### New\n- **Device page.** More [here](a.md)\n- Only on GitHub\n### Fixed\n- **Two**: x') == ['Device page', 'Two']
     for more in (dict(tag_name='latest'), dict(prerelease=True), dict(draft=True), dict(assets=[]), dict(tag_name='v0.2.0-beta')):
         p.publish('0.2.0', **more)
         try:
@@ -338,6 +343,15 @@ def t_automatic_update_waits():
     do(part._later(Ask())); assert status()['auto'] is False
     os.remove(p.work + 'auto.json'); part.quiet = None; go(.4); assert status()['auto'] is True
     go(29); assert not started and not status()['soon']
+    # The page says nothing of a light that was switched on, and a touch on Update waits for it
+    idle = printer['idle_timeout']; idle.update(state='Printing', printing_time=1.); assert status()['why'] == ''
+    idle['printing_time'] = 5.; assert status()['why'] == c['BUSY']; idle['printing_time'] = 1.
+    naps = []; real = c['asyncio'].sleep
+    async def nap(s): naps.append(s); (len(naps) == 3 and idle.update(state='Ready'))
+    c['asyncio'].sleep = nap; assert do(part._why_not_start()) == '' and len(naps) == 3
+    idle['state'] = 'Printing'; assert do(part._why_not_start()) == c['BUSY'] and len(naps) == 11
+    printer['print_stats']['state'] = 'printing'; assert status()['why'] == c['BUSY']; printer['print_stats']['state'] = 'standby'
+    idle['state'] = 'Idle'; c['asyncio'].sleep = real
     # Each of these begins the 30 minutes again
     for name, key, bad in (('print_stats', 'state', 'printing'), ('print_stats', 'state', 'paused'), ('idle_timeout', 'state', 'Printing'),
                            ('heater_bed', 'target', 60.), ('configfile', 'save_config_pending', True)):

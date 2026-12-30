@@ -32,7 +32,7 @@
 # moonraker.conf needs the line [m1d_update]. "daily: False" below it stops the daily look.
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import calendar, hashlib, json, logging, os, re, shutil, stat, subprocess, sys, tarfile, time
+import asyncio, calendar, hashlib, json, logging, os, re, shutil, stat, subprocess, sys, tarfile, time
 import urllib.error, urllib.parse, urllib.request
 
 # The repository must have its final name before the first release: an installed version only
@@ -67,6 +67,7 @@ NOTICE = 60             # the screen says it before
 LATER = 86400           # after "Not Now", and before a second try
 TRIES = 3
 BUSY = "Unavailable while printer is operating"
+MOMENT = 3.             # so long Klipper may say Printing without a job. Then it is one
 
 # After a firmware update by Sovol
 FIRMWARE_STEPS = [['save', 'Back up the settings'], ['download', 'Get M1D Unleashed'],
@@ -206,9 +207,13 @@ def fetch(url, most, to=None, share=None, size=0):
         raise Problem("The connection to GitHub stopped. Try again")
 
 def plain(text):
-    """The changes in the notes of a release: its list lines, without marks"""
-    out = []
-    for line in str(text or '').splitlines():
+    """The changes in the notes of a release: the bold start of its list lines. Without
+    any bold ones, the whole list lines"""
+    out, lines = [], str(text or '').splitlines()
+    short = [m.group(1) for m in (re.match(r'\s*[-*+]\s+\*\*(.+?)\*\*', x) for x in lines) if m]
+    if short:
+        lines = ['- ' + x.rstrip('.') for x in short]
+    for line in lines:
         m = re.match(r'\s*[-*+]\s+(.*)', line)
         if m:
             t = re.sub(r'!?\[([^\]]*)\]\([^)]*\)', r'\1', m.group(1))
@@ -317,6 +322,11 @@ def why_not(klipper, first, heat):
         return "Save the last calibration first"
     return ''
 
+def only_a_moment(first):
+    """Klipper also says Printing for a moment after a change of the light or a fan"""
+    return ((first.get('print_stats') or {}).get('state') not in ('printing', 'paused')
+            and (first.get('idle_timeout') or {}).get('printing_time', MOMENT) < MOMENT)
+
 def allowed_from(auto, new):
     """From when a version may be installed without a touch, or None for never"""
     if (not auto.get('on') or not new or not new.get('published')
@@ -338,7 +348,7 @@ def tried(version, tries, **more):
     auto.update(more, version=version, tries=tries)
     save(WORK + 'auto.json', auto)
 
-FIRST = {'print_stats': ['state'], 'idle_timeout': ['state'], 'heaters': ['available_heaters'],
+FIRST = {'print_stats': ['state'], 'idle_timeout': ['state', 'printing_time'], 'heaters': ['available_heaters'],
          'configfile': ['save_config_pending']}
 
 # ---- The work, as a program of its own ----
@@ -382,6 +392,15 @@ class Work:
         with urllib.request.urlopen(MOONRAKER + path, timeout=10) as reply:
             return json.load(reply)['result']
     def must_be_free(self):
+        for i in range(8):              # up to 4 s: a change of the light looks like a job
+            why = self.not_free()
+            if why != BUSY:
+                break
+            time.sleep(.5)
+        if why:
+            raise Problem(("The printer started to operate" if why == BUSY else why)
+                          + ". Nothing changed")
+    def not_free(self):
         try:
             state = self.ask('/server/info').get('klippy_state')
             first = heat = {}
@@ -396,10 +415,7 @@ class Work:
             raise Problem("The printer does not answer. Nothing changed")
         if self.run.get('auto') and state != 'ready':
             raise Problem("The printer software is not ready. Nothing changed")
-        why = why_not(state, first, heat)
-        if why:
-            raise Problem(("The printer started to operate" if why == BUSY else why)
-                          + ". Nothing changed")
+        return why_not(state, first, heat)
 
     def go(self):
         try:
@@ -801,7 +817,18 @@ class M1dUpdate:
                 heat = await apis.query_objects({n: ['target'] for n in names}, {})
         return state, first, heat
     async def _why(self):
-        return why_not(*await self._printer())
+        """What the page shows. A light that was switched on is no reason"""
+        state, first, heat = await self._printer()
+        why = why_not(state, first, heat)
+        return '' if why == BUSY and only_a_moment(first) else why
+    async def _why_not_start(self):
+        """The same before an update. This one waits, because a job can have begun just now"""
+        for i in range(8):
+            why = why_not(*await self._printer())
+            if why != BUSY:
+                break
+            await asyncio.sleep(.5)
+        return why
     def _run(self, now=False):
         """The running or last update. A power cut leaves one that nobody works on"""
         run = load(WORK + 'run.json', {})
@@ -908,7 +935,7 @@ class M1dUpdate:
         self.starting = True
         try:
             run = await self.loop.run_in_thread(self._run, True)
-            why = await self._why()
+            why = await self._why_not_start()
             if run.get('state') == 'working':
                 why = "An update runs already"
             elif run.get('cut'):
@@ -933,7 +960,7 @@ class M1dUpdate:
                 raise self.server.error("An update runs already")
             if by_hand() and not run.get('cut'):
                 raise self.server.error(BY_HAND)
-            new, why = self._can(run), await self._why()
+            new, why = self._can(run), await self._why_not_start()
             if new is None or new['version'] != version:
                 raise self.server.error("This is not the newest version. Check again")
             if why:
