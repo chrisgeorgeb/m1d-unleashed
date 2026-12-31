@@ -4,7 +4,7 @@
 
 **[Try the touchscreen in your browser](https://chrisgbrown.com/m1d-unleashed/simulator/)** · **[Project page](https://chrisgbrown.com/m1d-unleashed/)** · **[Wiki](https://chrisgbrown.com/m1d-unleashed/guides)**
 
-The Sovol M1D is a great printer with seven toolheads, but every tool change takes about 16 seconds, and in a multicolour print you wait for hundreds of them. M1D Unleashed gets that down to under 5 seconds. It also gives the printer a completely new touchscreen, and helps you catch problems before they ruin a print.
+The Sovol M1D is a great printer with seven toolheads, but every tool change takes about 14 seconds, and in a multicolour print you wait for hundreds of them. M1D Unleashed gets that down to under 5 seconds. It also gives the printer a completely new touchscreen, and helps you catch problems before they ruin a print.
 
 It installs on top of Sovol's own firmware, keeps your calibration, and can be removed again with one command.
 
@@ -29,9 +29,9 @@ It installs on top of Sovol's own firmware, keeps your calibration, and can be r
 
 ### [Faster tool changes](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes)
 
-- **[Choose the speed](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#choose-the-tool-change-speed)**<br>Go from Sovol's 15.8 seconds down to 4.6, or set your own values.
+- **[Choose the speed](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#choose-the-tool-change-speed)**<br>Go from Sovol's 14.3 seconds down to 4.6, or set your own values.
 - **[Checks on the move](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#where-the-time-goes)**<br>The printer checks its sensors while the carriage moves, so it doesn't have to stop for each check.
-- **[Hours saved](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#how-it-was-timed)**<br>In a print with 800 tool changes, the fastest speed saves about two and a half hours.
+- **[Hours saved](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#how-it-was-timed)**<br>In a print with 800 tool changes, the fastest speed saves about two hours.
 - **[Careful start](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#before-you-print-with-a-faster-speed)**<br>It starts at Sovol's speed, so you can test your printer before you turn it up.
 
 ### [Faster print start](https://chrisgbrown.com/m1d-unleashed/faster-print-start)
@@ -73,7 +73,7 @@ I get frustrated by bad UI, so I thought I would create the version of the softw
 Tested on one Sovol M1D with firmware 1.8.6:
 
 - **Toolhead changes:** more than 3,000 at Fast, in prints and tests, with no failures. The average is 4.6 s. Changes to and from T0 are not counted.
-- **Endurance:** 500 changes in a row passed, with T0 included. After them, the printer was 0.05 mm off when it homed again.
+- **Endurance:** 500 changes in a row passed, with T0 included. After them, the printer was 0.05 mm off when it homed again. 100 changes at Standard also passed, with an average of 14.3 s.
 - **Self-Test:** the System, Fan, Axis Movement, Bed Sensor and Filament Selector tests passed.
 - **Calibration:** all seven calibrations ran to the end.
 
@@ -147,7 +147,7 @@ A few things stay as Sovol has them until you switch them on: the [tool change s
 
 | Feature | What it does | Why |
 |---|---|---|
-| [Faster tool changes](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes) | Four speeds, from Sovol's 15.8 seconds down to 4.6, or your own values | Most of the time in a multicolour print is spent changing tools |
+| [Faster tool changes](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes) | Four speeds, from Sovol's 14.3 seconds down to 4.6, or your own values | Most of the time in a multicolour print is spent changing tools |
 | [Faster print start](https://chrisgbrown.com/m1d-unleashed/faster-print-start) | Heats the bed while homing, and warms the toolheads in advance | You wait less before the first layer |
 | [Faster homing](https://chrisgbrown.com/m1d-unleashed/faster-homing) | Moves at full speed until it is close to the bed. The motors can stay on between jobs | You wait for homing before almost every job |
 | [Quick bed mesh](https://chrisgbrown.com/m1d-unleashed/bed-mesh-and-print-preparation) | Checks a few lines, and only scans the whole bed if something has changed | 17 seconds instead of 55 when the bed is the same as last time |
