@@ -4,6 +4,11 @@ import QtQuick 2.12
 Item {
     id: page
     property int count: 50
+    readonly property int most: t.max_count > 0 ? t.max_count : 1000
+    readonly property var usual: [50, 100, 250, 500].filter(function(n) { return n <= page.most })
+    property bool came: false           // from what it is for to the result: Back goes there
+    onAnyChanged: came = false
+    property bool first: false          // it opened with what it is for
     property bool choose: false         // the choices again, although there is a result
     readonly property var t: ui.test
     readonly property bool on: !!t.running
@@ -12,7 +17,7 @@ Item {
     readonly property bool any: on || r.state != null
     readonly property bool before: !on && (choose || !any)
     onOnChanged: choose = false
-    onVisibleChanged: { choose = visible && ui.testNew; if (choose) count = 50; ui.testNew = false }
+    onVisibleChanged: { first = visible && ui.detail; choose = visible && (ui.testNew || ui.detail); if (choose) count = 50; ui.testNew = false; ui.detail = false }
     readonly property bool moves: on && t.state === "running" && t.from != null && t.to != null
     readonly property real share: on && t.count ? t.done / t.count : 0
     readonly property var extra: r.retries_by_head || ({})
@@ -36,37 +41,36 @@ Item {
                  function() { qmlWebSocketClient.sendGcode("HEAD_TORTURE_TEST COUNT=" + count) })
     }
 
-    Head { title: "Toolhead Change Test"; beside: page.on ? null : tops; back: page.choose && page.any ? function() { page.choose = false } : ui.back; noteColor: T.hot; note: page.on ? "" : ui.noStart }
+    Head { title: "Toolhead Change Test"; beside: page.on ? null : tops; back: page.came ? function() { page.came = false; page.choose = true } : page.choose && page.any && !page.first ? function() { page.choose = false } : ui.back; noteColor: T.hot; note: page.on ? "" : ui.noStart }
     EStop { visible: page.on; anchors.right: parent.right; height: 70 }
     Row {
         id: tops
         visible: !page.on; anchors.right: parent.right; spacing: 10
         Btn { visible: !page.before && ui.hasSwap && (page.r.state === "check" || page.r.state === "failed"); kind: "tile"; opens: true; radius: 12; width: 190; label: "Change speed"; onTapped: ui.openSettings("Printing") }
         Btn { visible: !page.before && page.bad > 0; kind: "main"; icon: "wrench"; label: "Go to T" + page.bad; enabled: ui.ready; onTapped: { ui.selected = page.bad; ui.go(2, 21) } }
-        Txt { visible: page.before; height: 70; size: 21; bold: 600; color: T.timeTint; text: T.time(page.lasts(page.count)) }
         Btn { visible: page.before; kind: "main"; icon: "play"; label: "Start"; enabled: ui.ready && !ui.printing && !ui.busy && ui.free && ui.whyNot === ""; onTapped: page.begin() }
         Btn { visible: !page.before && !(page.bad > 0); kind: page.r.state === "passed" ? "plain" : "main"; icon: "refresh-cw"; label: page.more ? "Test 500 changes" : "Test again"; onTapped: { if (page.more) page.count = 500; page.choose = true } }
     }
 
     // Before
-    Rectangle {
-        visible: page.before; y: 80; width: 738; height: 156; radius: 14; color: T.panel
-        Txt { x: 16; y: 10; bold: 600; text: "Number of changes" }
-        Txt { x: 16; y: 38; size: 19; color: T.muted; text: "Do the test with 50 changes first. Then do it with 500." }
+    TestInfo {
+        visible: page.before; y: 80; art: "heads"
+        what: "Checks many toolhead changes. Do it after you select a faster speed."
+        facts: [["clock", T.time(page.lasts(page.count))], ["heater", "Empty the bed"], ["user", "Stay beside the printer"], ["info", "Do 50 first, then 500"]]
+        last: page.any && !page.on ? (page.r.finished > 0 ? T.when(page.r.finished) : ({ passed: "Passed", check: "Look at this", failed: "Failed", stopped: "Stopped" })[page.r.state] || "Finished") : ""; lastColor: page.r.state === "failed" ? T.bad : T.muted
+        onResults: { page.choose = false; page.came = true }
         Row {
-            x: 16; y: 74; spacing: 10
+            spacing: 8
             Repeater {
-                model: [50, 100, 250, 500]
-                Btn { width: 169; label: modelData + ""; sub: T.time(page.lasts(modelData)); subColor: T.timeTint; on: page.count === modelData; onTapped: page.count = modelData }
+                model: page.usual
+                Btn { width: [78, 80, 94, 100][index]; height: 64; label: modelData + ""; sub: T.time(page.lasts(modelData)); subColor: T.timeTint; on: page.count === modelData; onTapped: page.count = modelData }
+            }
+            Btn {
+                readonly property bool own: page.usual.indexOf(page.count) < 0
+                width: 84; height: 64; label: own ? page.count + "" : "Custom"; sub: own ? T.time(page.lasts(page.count)) : ""; subColor: T.timeTint; on: own
+                onTapped: ui.askChanges(own ? page.count : 0, page.most, page.lasts, function(v) { page.count = v })
             }
         }
-    }
-    Purpose {
-        visible: page.before; y: 246; height: 210
-        rows: [["What it is for", "It checks that the printer can change toolheads many times without a problem. Do it after you choose a faster speed."],
-               ["What happens", "The printer changes toolheads in a mixed order and checks each one. Then it homes again to see that no motor lost its place."],
-               ["How long", "About " + T.time(page.lasts(page.count)) + " for " + page.count + " changes. Stay beside the printer, ready to press Emergency stop."],
-               ["The result", "Passed or not, and the time for each change. Extra tries or late commands show a weak point."]]
     }
 
     // During

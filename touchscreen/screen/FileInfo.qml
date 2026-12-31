@@ -23,7 +23,7 @@ Item {
         return l
     }
     width: 738; height: 456
-    Head { title: "File Details"; back: function() { ui.go(1, 17) }; note: info.shut ? ui.operating : ""; noteColor: T.hot }
+    Head { title: "File Details"; back: ui.leaveFile; note: info.shut ? ui.operating : ""; noteColor: T.hot }
     // Only the details, because the printer works
     readonly property bool looks: page.onlyShows === true
     readonly property bool shut: looks && ui.onlyLooks

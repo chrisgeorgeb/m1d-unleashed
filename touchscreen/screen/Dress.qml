@@ -29,13 +29,13 @@ Rectangle {
     function hide() { for (var i = 0; i < under.length; i++) under[i].opacity = on ? 0 : 1 }
     // The answer "Stop" to the bed check comes back as an error. It is what was asked for.
     // After a calibration our own page tells the result
-    readonly property bool needless: /^\W*Bed check: stopped/.test(box ? box.tipText || "" : "")
-        || Date.now() - ui.told < 60000 && /^\W*(Performing SAVE_CONFIG|Calibration has been completed)/.test(box ? box.tipText || "" : "")
+    readonly property bool needless: shows && (!usb && ui.modNoise(box.tipText) || /^\W*Bed check: stopped/.test(box.tipText || "")
+        || Date.now() - ui.told < 60000 && /^\W*(Performing SAVE_CONFIG|Calibration has been completed)/.test(box.tipText || ""))
     readonly property bool shows: box !== null && box.visible
     function drop() { if (needless && shows && on) Qt.callLater(function() { dress.box.close() }) }
     onNeedlessChanged: drop()
     onShowsChanged: drop()
-    anchors.fill: parent; z: 1000; visible: on; color: T.shade
+    anchors.fill: parent; z: 1000; visible: on; opacity: needless ? 0 : 1; color: T.shade
     onOnChanged: hide()
     Component.onCompleted: hide()
     MouseArea { anchors.fill: parent; onClicked: if (dress.brief) dress.box.close() }

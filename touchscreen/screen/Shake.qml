@@ -6,7 +6,10 @@ Item {
     readonly property var t: ui.shake
     readonly property bool on: ui.shaking
     readonly property var results: t.results || []
-    property bool explain: false
+    property bool explain: false        // what it is for, although there is a result
+    property bool came: false           // from there to the result: Back goes there
+    onVisibleChanged: { explain = visible && ui.detail; came = false; ui.detail = false }
+    onOnChanged: { explain = false; came = false }
     // The printer takes T0 and one head of the other carriage by itself, in this order
     readonly property var heads: {
         var held = ui.onCarriage
@@ -52,16 +55,15 @@ Item {
     }
 
     Head {
-        title: "Input Shaping"; back: ui.back
+        title: "Input Shaping"; back: page.came ? function() { page.came = false; page.explain = true } : ui.back
         noteColor: page.on || ui.whyNot === "" ? T.muted : T.hot
-        note: page.on ? "" : ui.whyNot !== "" ? ui.noStart : page.results.length ? "Measured " + page.dated(page.t.when) : ""
+        note: page.on ? "" : ui.whyNot !== "" ? ui.noStart : page.results.length && !page.explain ? "Measured " + page.dated(page.t.when) : ""
     }
     EStop { visible: page.on; anchors.right: parent.right; height: 70 }
     Row {
         visible: !page.on; anchors.right: parent.right; spacing: 10
-        Btn { visible: page.results.length > 0; width: 70; icon: "info"; on: page.explain; onTapped: page.explain = !page.explain }
-        Txt { visible: !page.results.length; height: 70; size: 21; bold: 600; color: T.timeTint; text: page.minutes }
-        Btn { icon: page.results.length ? "refresh-cw" : "play"; kind: page.results.length && (page.better.length || page.again) ? "plain" : "main"; label: page.results.length ? "Test again" : "Start"; enabled: ui.ready && !ui.printing && !ui.busy && ui.free && ui.whyNot === ""; onTapped: page.begin() }
+        Btn { visible: page.results.length > 0 && !page.explain && !page.came; width: 70; icon: "info"; onTapped: page.explain = true }
+        Btn { icon: page.results.length && !page.explain ? "refresh-cw" : "play"; kind: page.results.length && !page.explain && (page.better.length || page.again) ? "plain" : "main"; label: page.results.length && !page.explain ? "Test again" : "Start"; enabled: ui.ready && !ui.printing && !ui.busy && ui.free && ui.whyNot === ""; onTapped: page.begin() }
     }
     Rectangle {
         visible: page.on; y: 80; width: 738; height: 376; radius: 14; color: T.panel
@@ -72,13 +74,12 @@ Item {
             Rectangle { height: 14; radius: 7; color: T.hot; visible: ui.trial !== null && ui.trial.percent > 0; width: ui.trial ? parent.width * Math.max(0, ui.trial.percent) / 100 : 0 }
         }
     }
-    Purpose {
-        visible: !page.on && (page.explain || !page.results.length); y: 80; height: page.failed ? 296 : 376
-        rows: [["What it is for", "Strong vibration makes ripples on a print near the corners. This test measures how much vibration stays with your setting."],
-               ["What happens", "The printer shakes T0 and one other toolhead, because T1 to T6 share one setting. It goes left to right and front to back. It is loud."],
-               ["How long", "About " + page.minutes + "."],
-               ["Standard test", "This replaces the standard vibration calibration. That one looks from 35 to 45 times a second only. This one looks from 5 to 100 times a second."],
-               ["The result", "The vibration that stays, for each direction. A low number is good. " + (page.can ? "If the test finds a better setting, you can choose to use it. Nothing changes before that." : "The test changes no setting.")]]
+    TestInfo {
+        visible: !page.on && (page.explain || !page.results.length); y: 80; height: page.failed ? 296 : 376; art: "shake"
+        what: "Measures how the toolheads shake. Prints then have fewer ripples near the corners."; when: page.failed ? "" : page.can ? "If it finds a better setting, you can choose to use it." : "The test changes no setting."
+        facts: [["clock", page.minutes], ["heater", "Empty the bed"], ["activity", "This is loud"], ["info", "Do it after you change a belt, a fan or a toolhead"]].slice(0, page.failed ? 3 : 4)
+        last: page.results.length ? page.dated(page.t.when) : ""
+        onResults: { page.explain = false; page.came = true }
     }
     Rectangle {
         visible: !page.on && page.results.length > 0 && !page.explain; y: 80; width: 738; height: 296; radius: 14; color: T.panel; clip: true

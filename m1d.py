@@ -72,10 +72,11 @@ PAGE_TOOL = HERE + '/device-page/install.py'
 PAGE_SITE = ROOT + '/etc/nginx/sites-available/mainsail'
 PAGE_MARK = '# m1d-device begin'
 SCREEN_DATA = 'm1d_screen'             # its name in Moonraker's database
-SCREEN_VARIABLES = ['head_maker_t%d' % n for n in range(7)]
+SCREEN_VARIABLES = (['head_maker_t%d' % n for n in range(7)] + ['head_type_t%d' % n for n in range(7)]
+                    + ['head_makers_own'])
 # What we put back of those choices. The others are results or a job that was under way
 SCREEN_CHOICES = ['colours', 'dark', 'own_colours', 'region', 'quiet', 'flow_by_filament',
-                  'home_times', 'job_times', 'my_filaments', 'quiet_hours', 'makes_first']
+                  'home_times', 'job_times', 'my_filaments', 'quiet_hours', 'makes_first', 'own_types']
 # Our values in Sovol's saved_variables.cfg that are settings. The others say what the
 # printer was doing
 KEEP_VARIABLES = SCREEN_VARIABLES

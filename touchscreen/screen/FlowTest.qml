@@ -17,10 +17,10 @@ Item {
     onLoadedChanged: if (visible) choose(head)       // another head, or another filament in this one
     // A usual bed temperature for the filament in the head. The person can change it
     readonly property var beds: ({ PLA: 55, PETG: 80, PCTG: 80, TPU: 45, ABS: 100, ASA: 100, HIPS: 100, PC: 110, PA: 90, PVA: 55 })
-    function usualBed(n) { var m = /^(PLA|PETG|PCTG|TPU|ABS|ASA|HIPS|PC|PA|PVA)/i.exec(String(ui.heads[n].type || "")); return m ? beds[m[1].toUpperCase()] : usual.bed }
+    function usualBed(n) { var m = /^(PLA|PETG|PCTG|TPU|ABS|ASA|HIPS|PC|PA|PVA)/i.exec(String(ui.heads[n].kind || "")); return m ? beds[m[1].toUpperCase()] : usual.bed }
     // The toolhead temperature: that of the last test of this filament, or a usual one
     function usualTemp(n) {
-        var had = ui.flowOf(n), r = (isFlow ? had.flowResult || had.kResult : had.kResult || had.flowResult) || {}, type = String(ui.heads[n].type || "")
+        var had = ui.flowOf(n), r = (isFlow ? had.flowResult || had.kResult : had.kResult || had.flowResult) || {}, type = String(ui.heads[n].kind || "")
         return Math.min(ui.topHead(n), Math.max(170, Math.min(300, r.temp || (/^(PLA|PETG|PCTG|TPU|ABS|ASA|HIPS|PC|PA|PVA)/i.test(type) ? T.hotOf(type) : usual.temp))))
     }
     // Each filament has its own values, whatever head it is in: see ui.flowKept
@@ -51,10 +51,20 @@ Item {
     function choose(n) { head = n; var m = ui.flowOf(n); step = isFlow ? m.step || "normal" : "yolo"; var id = ui.filamentId(n); if (bedFor !== id) { bedFor = id; bed = usualBed(n); temp = usualTemp(n) } }
     function change2(v, d) { return Math.max(0.5, Math.min(1.5, Math.round(v * 100 + d) / 100)) }
     function change(kind) { page.kind = kind; choose(head) }
-    onVisibleChanged: if (visible) { if (bedFor !== loaded) choose(head); if (now.state === "pick") fresh = false; follow() }
+    onVisibleChanged: { explain = visible && ui.detail && sets; came = explain; results = false; ui.detail = false; if (visible) opened() }
+    function opened() { if (bedFor !== loaded) choose(head); if (now.state === "pick") fresh = false; follow() }
     readonly property bool bare: ui.heads[head].state === 0 || ui.heads[head].state === 1      // no filament at its nozzle
     onNowChanged: if (visible) follow()
     property string last: ""
+    property bool explain: false        // what it is for, before the settings
+    property bool came: false           // from there to the settings: Back goes there
+    property bool results: false        // the results of all filaments
+    // One row for each filament that has a result, the newest first
+    readonly property var tested: {
+        var l = []
+        for (var i in ui.flowKept.fil) { var f = (ui.flowKept.fil[i] || {}).flowResult, k = (ui.flowKept.fil[i] || {}).kResult; if (f || k) l.push({ at: Math.max(f ? f.time : 0, k ? k.time : 0), name: ui.filamentName(i), sub: T.when(Math.max(f ? f.time : 0, k ? k.time : 0)), cells: [f ? { share: (f.v - 1) / 0.2, wide: true, value: "Flow " + say("flow", f.v) } : { share: 0, wide: true, value: "No flow" }, k ? { share: k.v / 0.1, value: "K " + say("k", k.v) } : { share: 0, value: "No K" }] }) }
+        return l.sort(function(a, b) { return b.at - a.at })
+    }
     // The next step prints as the last one did, when the same filament is still in the toolhead
     function asTested() { if (judged !== ui.filamentId(head)) { choose(head); return } bedFor = judged; temp = now.temp; if (now.bed != null) bed = now.bed }
     function follow() {             // the printer's news: a print that ended, or a value that was set
@@ -82,7 +92,7 @@ Item {
                  function() { qmlWebSocketClient.sendGcode((isFlow ? "FLOW_TEST" : "K_TEST") + " HEAD=" + head + " TEMP=" + temp + " BED=" + bed + " FLOW=" + (isFlow ? flow : useFlow).toFixed(3) + (isFlow ? "" : " K=" + k.toFixed(3)) + " STEP=" + step.toUpperCase()) })
     }
 
-    Head { title: page.ends ? "Your result" : page.reads ? (page.now.kind === "flow" ? "Touch the best disc" : page.now.shape === "lines" ? "Touch the most even line" : "Touch the sharpest corner") : "Flow and K Factor"; works: true; back: page.reads ? function() { page.fresh = true } : ui.back
+    Head { title: page.ends ? "Your result" : page.reads ? (page.now.kind === "flow" ? "Touch the best disc" : page.now.shape === "lines" ? "Touch the most even line" : "Touch the sharpest corner") : "Flow and K Factor"; works: true; back: page.reads ? function() { page.fresh = true } : page.sets && page.came ? function() { page.explain = true } : ui.back
            note: page.reads ? page.testName : page.on ? "The test prints now" : page.sets && page.bare ? "Load filament in T" + page.head + " first" : page.sets && page.now.state === "picked" && page.judged === page.loaded && !page.fresh && page.head === page.now.head && page.kind === page.now.kind ? (page.now.again ? "The best value was at the end. Print this step again" : "Test result: " + page.say(page.kind, page.now.pick) + ". Remove the print, then do " + (page.isFlow ? "YOLO" : "the fine test")) : page.lastResult; noteColor: page.sets && note === page.lastResult ? T.muted : T.hot }
     Txt { visible: page.sets; anchors.right: start.left; anchors.rightMargin: 12; height: 70; size: 21; bold: 600; color: T.timeTint; text: page.minutes(page.kind, page.step) + " min" }
     Btn { id: start; visible: page.sets; anchors.right: parent.right; kind: "main"; icon: "play"; label: "Print"; enabled: ui.ready && !ui.printing && !ui.busy && ui.free && !page.bare; onTapped: page.begin() }
@@ -105,7 +115,7 @@ Item {
                 width: 98.5; height: 84; radius: 14; color: page.head === index ? T.pressed : T.panel; border.width: page.head === index ? 2 : 0; border.color: T.text
                 Spool { opacity: ui.fadeOf(ui.heads[index]); x: 10; y: 24; width: 36; full: ui.heads[index].state === 1 || ui.heads[index].state === 2; share: ui.shareOf(index); filament: ui.heads[index].color }
                 Txt { x: 52; y: 12; height: 28; bold: 600; text: "T" + index }
-                Txt { x: 52; y: 42; width: 44; height: 24; size: 18; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 13; color: T.muted; text: ui.heads[index].type }
+                Txt { x: 52; y: 42; width: 44; height: 24; size: 18; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 13; color: T.muted; text: ui.heads[index].kind }
                 MouseArea { anchors.fill: parent; onClicked: page.choose(index) }
             }
         }
@@ -281,5 +291,20 @@ Item {
         visible: page.ends; y: 374; spacing: 8
         Btn { visible: page.now.kind === "flow"; kind: "main"; width: 365; height: 82; label: "Now the K factor"; onTapped: { page.fresh = true; page.change("k") } }
         Btn { width: 365; height: 82; label: "Another test"; onTapped: { page.fresh = true; page.change(page.now.kind) } }
+    }
+    // What it is for, and the results of all filaments
+    Rectangle {
+        visible: page.sets && (page.explain || page.results); width: 738; height: 456; color: T.bg
+        MouseArea { anchors.fill: parent }
+        Head { title: "Flow and K Factor"; works: true; back: page.results ? function() { page.results = false } : ui.back; note: page.results ? "The last result of each filament" : "" }
+        Btn { visible: !page.results; anchors.right: parent.right; width: 150; kind: "main"; label: "Set Up"; onTapped: page.explain = false }
+        TestInfo {
+            visible: page.explain && !page.results; y: 80; art: "lines"
+            what: "Prints a pattern to find the best flow and K factor of a filament. You select the best part."; when: "Do it for each new filament."
+            facts: [["clock", "5 to 10 min"], ["heater", "Empty the bed"], ["user", "You look at the print"], ["info", "Enter the values in the slicer"]]
+            last: page.tested.length ? page.tested[0].sub : ""
+            onResults: page.results = true
+        }
+        Results { visible: page.results; y: 80; head: "Filament"; side: "Middle line: flow 1.00"; rows: page.tested; foot: "Enter these values in the filament settings of the slicer." }
     }
 }

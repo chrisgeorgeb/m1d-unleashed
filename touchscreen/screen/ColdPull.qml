@@ -7,7 +7,8 @@ Item {
     readonly property var c: ui.s.cold_pull || ({})
     property int n: -1
     function able(i) { return ((c.can || [])[i] || {}).ok === true && refused(i) === "" && known(i) }
-    function kind(i) { return String(ui.heads[i].type || "").toUpperCase() }
+    // As Sovol's program knows the type. HIPS told as ASA is a different material: no values for it
+    function kind(i) { var h = ui.heads[i], f = /^[A-Z]+/i.exec(h.type), k = /^[A-Z]+/i.exec(h.kind); return String(f && k && f[0] !== k[0] && ui.kinds.entry(h.type) !== null ? h.type : h.kind || "").toUpperCase() }
     function known(i) { return !!(c.filaments || {})[kind(i)] }
     function refused(i) { return String((c.not_with || {})[kind(i)] || "") }
     function reason(i) {
@@ -29,7 +30,7 @@ Item {
                 width: 99; height: 156; radius: 14; color: tap.pressed && can ? T.pressed : page.n === index ? T.button : T.panel; border.width: page.n === index ? 2 : 0; border.color: T.text
                 Txt { y: 8; width: parent.width; horizontalAlignment: Text.AlignHCenter; opacity: tile.can ? 1 : T.faint; size: 22; bold: 600; text: "T" + index }
                 Spool { x: 20; y: 46; width: 60; opacity: tile.can ? 1 : T.faint; full: head.state === 1 || head.state === 2; filament: head.color }
-                Txt { x: 4; y: 118; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; opacity: tile.can ? 1 : T.faint; size: 19; text: head.type }
+                Txt { x: 4; y: 118; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; opacity: tile.can ? 1 : T.faint; size: 19; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 13; text: head.type }
                 MouseArea { id: tap; anchors.fill: parent; onClicked: if (tile.can) page.n = index; else ui.tell(page.reason(index)) }
             }
         }

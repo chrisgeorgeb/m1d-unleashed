@@ -96,7 +96,7 @@ Item {
         for (var k = 0; k < used.length; k++) {
             var i = used[k], n = map[i], h = ui.heads[n]
             if (!ui.active(n)) stop.push({ title: "T" + n + " is disabled", text: "Enable it in Settings > System > Advanced, or choose another toolhead", head: n, button: "" })
-            else if (job.fil_type[i] !== h.type) stop.push({ title: "T" + n + " has " + h.type + ". The file needs " + job.fil_type[i], text: fixed ? "Change the filament, or set its type" : "Choose another toolhead, or change the filament", head: n, button: "Edit" })
+            else if (!ui.kinds.fits(h, job.fil_type[i])) stop.push({ title: "T" + n + " has " + h.type + ". The file needs " + job.fil_type[i], text: fixed ? "Change the filament, or set its type" : "Choose another toolhead, or change the filament", head: n, button: "Edit" })
             else if (!several && !h.fed && (n === 0 || saved.auxiliary_feed_online)) stop.push({ title: "T" + n + " has no filament", text: n === 0 ? "Put filament into the sensor on the left, then load it" : "Put filament in the AFS, then load it", head: n, button: "Load" })
             else {
                 if (h.state !== 2) warn.push({ title: "T" + n + " " + (h.unsure ? "may not be loaded" : ["is empty", "is not loaded", "", "has run out", "has not been checked"][h.state]),
@@ -120,7 +120,7 @@ Item {
     function leftOf(n) { var g = ui.shown("spool" + n, (ui.ahead.spools || [])[n]); return g == null || g === "OFF" ? null : Number(g) }
     function matchOf(i, n) {        // level 0 good, 1 a caution, 2 cannot print
         var h = ui.heads[n], left = leftOf(n)
-        if (typeOf(i) !== h.type) return { level: 2, word: h.type }
+        if (!ui.kinds.fits(h, typeOf(i))) return { level: 2, word: h.type }
         if (unsure) return { level: 1, word: "Not known" }
         if (h.state === 0 || h.state === 4) return { level: 1, word: h.state === 4 ? "Not checked" : "Empty" }
         if (h.state !== 2) return { level: 1, word: h.state === 3 ? "Ran out" : "Not loaded" }
@@ -136,7 +136,7 @@ Item {
     function never(i, n) {
         if (map[i] === n) return ""
         if (!ui.active(n)) return "Disabled"
-        if (typeOf(i) !== ui.heads[n].type) return "Not " + typeOf(i)
+        if (!ui.kinds.fits(ui.heads[n], typeOf(i))) return "Not " + typeOf(i)
         if (n === 0 || i === 0 || map[i] === 0) { if (pair) return "T0 prints its copy"; if (!free) return "Too near the side" }
         return ""
     }

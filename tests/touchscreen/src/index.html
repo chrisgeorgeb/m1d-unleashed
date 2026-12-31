@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>M1D Unleashed touchscreen simulator</title>
+<meta name="description" content="Try the M1D Unleashed touchscreen in your browser. It runs the real pages with a simulated printer.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face { font-family: Barlow; font-weight: 400; src: url(fonts/barlow-400.ttf) }
+@font-face { font-family: Barlow; font-weight: 500; src: url(fonts/barlow-500.ttf) }
+@font-face { font-family: Barlow; font-weight: 600; src: url(fonts/barlow-600.ttf) }
+:root { color-scheme: light dark; --back: #d9dee2; --ink: #15191d; --soft: #46515b; --edge: #aab4bd; --key: #fff }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --back: #23282d; --ink: #f2f4f6; --soft: #b6c0c9; --edge: #56616c; --key: #3b444c } }
+:root[data-theme=dark] { --back: #23282d; --ink: #f2f4f6; --soft: #b6c0c9; --edge: #56616c; --key: #3b444c }
+* { box-sizing: border-box }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-content: center; background: var(--back); color: var(--ink); font: 400 16px/1.35 Barlow, system-ui, sans-serif }
+#case { background: linear-gradient(#24282c, #15181a); border-radius: 26px; padding: 22px 26px; box-shadow: inset 0 1px 0 #4a5158, inset 0 0 0 2px #0a0c0d, 0 14px 30px -14px rgba(0, 0, 0, .6) }
+#frame { position: relative; overflow: hidden; border-radius: 4px; background: #000; box-shadow: 0 0 0 5px #000 }
+#screen { position: absolute; left: 0; top: 0; width: 854px; height: 480px; transform-origin: 0 0; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: manipulation; font-synthesis: none }
+#loading { position: absolute; inset: 0; display: grid; place-content: center; color: #b6c0c9 }
+.q { position: absolute; pointer-events: none; box-sizing: border-box }
+.q > img, .q > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none }
+.w { position: absolute; left: 0; pointer-events: none }
+.flick { scrollbar-width: none; pointer-events: auto; overscroll-behavior: contain }
+.flick::-webkit-scrollbar { display: none }
+@keyframes turn { to { transform: rotate(360deg) } }
+#under { height: 44px; margin-top: 14px; display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 0 6px; color: var(--soft) }
+button { font: 500 16px Barlow, system-ui, sans-serif; color: var(--ink); background: var(--key); border: 1px solid var(--edge); border-radius: 9px; min-height: 44px; min-width: 128px; padding: 4px 14px; cursor: pointer; touch-action: manipulation }
+button[aria-pressed=true] { background: var(--ink); color: var(--back); border-color: var(--ink) }
+button:focus-visible { outline: 3px solid #0084ff; outline-offset: 2px }
+a { color: var(--ink); min-height: 44px; display: flex; align-items: center; flex: none } #note { flex: 1 }
+a:focus-visible { outline: 3px solid #0084ff; outline-offset: 2px }
+button[hidden] { display: none }
+@media (max-width: 760px), (max-height: 560px) { #case { padding: 6px; border-radius: 12px } #frame { box-shadow: none } #under { margin-top: 6px; font-size: 14px } }
+</style>
+</head>
+<body>
+<main>
+<div id="case"><div id="frame"><div id="loading">Loading</div><div id="screen"></div></div></div>
+<div id="under"><!--BACK--><span id="note" role="status">Simulator. It does not control a printer.</span><button id="skip" hidden>Fast forward</button></div>
+</main>
+<script>window.VERSION = 'VERSION_HERE'</script>
+<script src="clock.js"></script>
+<script src="icons.js"></script>
+<script src="pages.js"></script>
+<script src="runtime.js"></script>
+<script src="printer.js"></script>
+<script src="sim.js"></script>
+<script src="anim.js"></script>
+<script src="hands.js"></script>
+<script src="shell.js"></script>
+</body>
+</html>

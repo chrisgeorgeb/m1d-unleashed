@@ -1,6 +1,6 @@
 import QtQuick 2.12
 
-// Letters, for the Wi-Fi password and for a maker's name
+// Letters, for the Wi-Fi password and for a name of the owner
 Rectangle {
     id: board
     property string title: ""
@@ -14,7 +14,7 @@ Rectangle {
     property bool big: false
     property bool lock: false       // capitals stay on
     readonly property var sets: [["qwertyuiop", "asdfghjkl", "zxcvbnm"], ["1234567890", "-/:;()$&@", "\".,?!'_"], ["[]{}#%^*+=", "\\|~<>\u20ac\u00a3\u00a5`", "\".,?!'_"]]
-    function show(t, f, o) { o = o || { hint: "Password", go: "Connect", least: 8, most: 63 }; hint = o.hint; go = o.go; least = o.least; most = o.most; title = t; text = ""; mode = 0; big = o.caps === true; lock = false; action = f; visible = true }
+    function show(t, f, o) { o = o || { hint: "Password", go: "Connect", least: 8, most: 63 }; hint = o.hint; go = o.go; least = o.least; most = o.most; title = t; text = o.text || ""; mode = 0; big = o.caps === true; lock = false; action = f; visible = true }
     function key(k) { if (text.length < most) text += k; if (big && !lock) big = false }
     function done() { var t = text; visible = false; text = ""; if (action) action(t) }
     visible: false; color: T.bg

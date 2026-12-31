@@ -49,7 +49,7 @@ Item {
                 LoadMark { head: card.head; nameY: 79 }
                 Spool { opacity: ui.fadeOf(card.head); x: 26; y: 14; width: 46; full: card.head.fed; filament: card.head.color }
                 Txt { y: 62; width: parent.width; horizontalAlignment: Text.AlignHCenter; size: 22; bold: 600; text: "T" + index }
-                Txt { x: 4; y: 94; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; size: 18; color: T.muted; text: card.head.fed ? card.head.type : "Empty" }
+                Txt { x: 4; y: 94; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; size: 18; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 13; color: T.muted; text: card.head.fed ? card.head.type : "Empty" }
                 MouseArea { id: tap; anchors.fill: parent; enabled: card.head.fed; onClicked: page.flip(index) }
             }
         }

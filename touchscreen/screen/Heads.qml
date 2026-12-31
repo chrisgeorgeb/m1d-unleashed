@@ -79,7 +79,7 @@ Item {
         Spool { x: 14; y: 25; width: 56; share: ui.shareOf(page.n); full: spool.head.inside || spool.head.state === 1 || spool.head.state === 2; filament: spool.head.color }
         Column {
             x: 84; anchors.verticalCenter: parent.verticalCenter; width: jobs3.x - x - 10
-            Txt { width: parent.width; size: 22; bold: 600; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17; text: spool.head.maker + " " + spool.head.type }
+            Txt { width: parent.width; size: 22; bold: 600; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17; text: ui.isEmpty(spool.head) ? "T" + page.n + " Is Empty" : spool.head.maker + " " + spool.head.type }
             Txt { width: parent.width; size: text.length > 34 ? 17 : 19; color: T.muted; wrapMode: Text.WordWrap; maximumLineCount: 2; lineHeight: 0.9; text: filamentPage.about(page.n) }
         }
         Why { row: jobs3 }

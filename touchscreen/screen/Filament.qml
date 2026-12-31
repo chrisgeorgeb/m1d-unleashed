@@ -18,6 +18,7 @@ Item {
     // One toolhead: where its filament is, and how much is left
     function about(n) {
         var h = ui.heads[n], grams = page.gramsAt(n), left = grams === "" ? "" : "    " + grams + " left"
+        if (ui.isEmpty(h)) return ui.where(n)
         if (h.tube) return ui.where(n) + (h.tube.state === "moving" ? "" : left)
         if (!ui.active(n) || h.inside || h.frees || (n === 0 && h.state < 2) || (left === "" && !ui.hasAhead)) return ui.where(n)
         return wordOf(h) + left
@@ -100,7 +101,7 @@ Item {
             Column {
                 x: page.many ? 6 : 72; anchors.verticalCenter: parent.verticalCenter; width: buttons.x - x - 10
                 Txt { width: parent.width; size: 22; bold: 600; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
-                      text: page.single >= 0 ? ui.heads[page.single].maker + " " + ui.heads[page.single].type : page.picked.length ? T.wide(T.names(page.picked.map(function(n) { return "T" + n }))) : "Select toolheads above" }
+                      text: page.single >= 0 ? ui.isEmpty(ui.heads[page.single]) ? "T" + page.single + " Is Empty" : ui.heads[page.single].maker + " " + ui.heads[page.single].type : page.picked.length ? T.wide(T.names(page.picked.map(function(n) { return "T" + n }))) : "Select toolheads above" }
                 Txt { visible: text !== ""; width: parent.width; size: text.length > 34 ? 17 : 19; color: T.muted; wrapMode: Text.WordWrap; maximumLineCount: 2; lineHeight: 0.9
                       text: page.blocks ? "T" + page.blocked + ": pull the filament out first" : page.single >= 0 ? page.about(page.single)
                           : page.picked.length < 2 ? "" : page.can(true) && page.picked.some(function(n) { return ui.heads[n].state === 2 }) ? "Load skips the loaded ones" : "They run one after another" }

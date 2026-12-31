@@ -14,7 +14,7 @@ Item {
     Row {
         anchors.right: parent.right; spacing: 8; enabled: ui.online && page.known
         Btn { visible: page.j.can_undo === true; label: "Undo"; onTapped: page.send("UNDO") }
-        Btn { visible: page.due; label: "Later"; onTapped: page.send("LATER") }
+        Btn { visible: page.due; icon: "alarm-clock"; label: "Snooze"; onTapped: { var k = page.key; ui.askSnooze(T.tools(page.j.title), function(d) { if (page.key === k) page.send("LATER", d > 0 ? " DAYS=" + d : "") }, function() { return page.visible && page.due }) } }
         readonly property bool fresh: page.j.can_undo === true && typeof page.j.last_done === "number" && Date.now() / 1000 - page.j.last_done < 3600      // just now: Undo is beside it
         Btn { kind: "main"; icon: "check"; label: parent.fresh ? "Completed" : "Mark as completed"; enabled: !parent.fresh; onTapped: page.send("DONE") }
     }

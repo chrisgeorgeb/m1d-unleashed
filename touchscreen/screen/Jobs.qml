@@ -36,8 +36,9 @@ Item {
             !ui.s.phase_correction ? null : { id: "noise", name: "Motor Noise Cancellation", help: "Makes the X and Y motors quieter. Do this after X Carriage Alignment", icon: "refresh-cw", seconds: Math.max(240, noise.check !== true && noise.seconds || 0), last: noise.time > 0 ? T.when(noise.time) : "", bad: noise.time > 0 && noise.ok === false ? "Failed" : "",
               due: ui.noiseTest ? "A motor setting changed" : noise.time > 0 && c.step4 > noise.time && (ui.noise || {}).text === undefined ? "\"X Carriage Alignment\" ran after it" : "",
               why: "Measures the vibration of the X and Y motors and cancels it. Slow moves then make less noise.", again: "After \"X Carriage Alignment\", or after a change of the motor current.", command: "G28\nPHASE_CORRECTION_CALIBRATE QUICK=1" },
-            !ui.hasFanTest ? null : { id: "fans", name: "Nozzle Fan Speed", help: "Finds the lowest speed at which each nozzle fan turns well. Do this after you change a fan", icon: "fan", seconds: 120, page: "fantest", last: fan ? (fanBad ? "Failed " : "") + (fanBad ? low(T.when(fan.time)) : T.when(fan.time)) : "", bad: fanBad ? "Failed " + low(T.when(fan.time)) : "" },
-            !ui.hasFastest ? null : { id: "fastest", name: "Machine Capability Test", help: "Tests this printer and sets the fastest safe speed", icon: "gauge", seconds: 1500, page: "fastest", alone: true, last: fast.finished > 0 ? T.when(fast.finished) : "" },
+            !ui.hasFanTest ? null : { id: "fans", name: "Nozzle Fan Speed", help: "Keeps the fan noise low. Finds the lowest speed at which each nozzle fan turns", icon: "fan", seconds: 120, page: "fantest", last: fan ? (fanBad ? "Failed " : "") + (fanBad ? low(T.when(fan.time)) : T.when(fan.time)) : "", bad: fanBad ? "Failed " + low(T.when(fan.time)) : "" },
+            !ui.hasFastest ? null : { id: "fastest", name: "Toolchange Swap Speed Test", help: "Finds the fastest safe speed for toolhead changes", icon: "gauge", seconds: 1500, page: "fastest", alone: true, last: fast.finished > 0 ? T.when(fast.finished) : "" },
+            !ui.hasTest ? null : { id: "changes", name: "Toolhead Change Test", help: "Checks many toolhead changes at your speed. You choose how many", icon: "arrow-down-up", seconds: 970, page: "torture", alone: true, last: (ui.test.last || {}).finished > 0 ? T.when(ui.test.last.finished) : "", bad: (ui.test.last || {}).state === "failed" ? "Failed" : "" },
             ui.s.flow_test == null ? null : { id: "flow", name: "Flow and K Factor", help: "Prints a pattern to find the best values for a filament. Do this for each new filament", icon: "droplet", seconds: 1500, page: "flow", slicer: true, last: flowLast(), busy: ["pick", "making", "printing"].indexOf(ui.flowTest) >= 0 }
         ].filter(function(x) { return x !== null }).map(full1)
     }
@@ -70,9 +71,79 @@ Item {
         if (!f && !k) return ""
         return T.day(Math.max(f ? f.time : 0, k ? k.time : 0)) + ": " + (f ? "flow " + Number(f.v).toFixed(2) : "") + (f && k ? "    " : "") + (k ? "K " + Number(k.v).toFixed(3) : "")
     }
+    // The values that the calibrations of Sovol found. The printer keeps only the newest ones, so the ones before them are kept here:
+    // { motors, tips, sensor: { now: [numbers], old: [numbers] } }
+    property var values: ({})
+    property var curve: []                  // of the bed sensor, for its result
+    property bool asks: false
+    function readValues() {
+        if (asks || !ui.ready) return
+        asks = true
+        ui.get("/server/database/item?namespace=m1d_screen", function(d) {
+            var before = ((d || {}).value || {}).job_values || ({})
+            ui.get("/printer/objects/query?configfile=settings", function(r) {
+                asks = false
+                var all = (((r || {}).status || {}).configfile || {}).settings
+                if (!all) return
+                var low = {}, now = {}, out = {}, news = false
+                for (var k in all) low[k.toLowerCase()] = all[k]
+                var x = low.stepper_x, y = low.dual_carriage, e = low["probe_eddy_current eddy"], h = low["temperature_probe eddy"], p = low.input_shaper
+                if (x && y && x.rotation_distance > 0 && y.rotation_distance > 0) now.motors = [x.rotation_distance, y.rotation_distance]
+                var t = []
+                for (var n = 1; n < 7; n++) { var o = low["tool t" + n] || {}; t.push(o.gcode_x_offset, o.gcode_y_offset, o.gcode_z_offset) }
+                if (t.every(function(v) { return typeof v === "number" })) now.tips = t
+                var c = String((e || {}).calibrate || "").split(",").map(function(q) { return parseFloat(q) }).filter(function(q) { return !isNaN(q) })
+                // The frequency falls with the height. The bars show how much of its change is left at 32 heights
+                var w = String((e || {}).calibrate || "").split(",").map(function(q) { return q.split(":").map(Number) }).filter(function(q) { return q.length === 2 && q[0] >= 0 && q[1] > 0 })
+                if (w.length > 1) { var a = w[0][1], z = w[w.length - 1][1], m = Math.min(32, w.length); curve = Array.apply(null, { length: m }).map(function(q, i) { var f = w[Math.round(i * (w.length - 1) / Math.max(1, m - 1))]; return { x: i / m, y: a === z ? 0 : Math.max(0, Math.min(1, (f[1] - z) / (a - z))) } }) } else curve = []
+                if (c.length > 1) now.sensor = [c[0], c[c.length - 1], c.length, (h || {}).calibration_temp || 0]
+                for (var i in now) {
+                    var b = before[i] || {}, same = Array.isArray(b.now) && b.now.length === now[i].length && b.now.every(function(v, j) { return Math.abs(v - now[i][j]) < 0.00005 })
+                    out[i] = same ? b : { now: now[i], old: b.now || null }
+                    if (!same) news = true
+                }
+                if (p) out.shaper = { now: [p.shaper_type_x, p.shaper_freq_x, p.shaper_type_y, p.shaper_freq_y], old: null }
+                values = out
+                if (news && d) { var s = {}; for (var j in now) s[j] = out[j]; ui.post("/server/database/item", { namespace: "m1d_screen", key: "job_values", value: s }) }
+            })
+        })
+    }
+    Timer { interval: 12000; running: ui.ready && !ui.printing; onTriggered: jobs.readValues() }
+    function sign(v, n, unit) { var t = Math.abs(v).toFixed(n); return (Number(t) === 0 ? "" : v > 0 ? "+" : "\u2212") + t + unit }
+    // The last result of a job without a page of its own, for Results.qml. Null: the printer has none
+    function shown(id) {
+        var o = of(id), v = values[id], r = result(id), l
+        if (!o) return null
+        if (id === "motors" && v) {
+            var off = function(d) { return 100 * (d - 39) / 39 }
+            var most = Math.max.apply(null, [0.1].concat(v.now, v.old || []).map(function(d, i) { return i ? Math.abs(off(d)) : d }))
+            most = Math.ceil(most * 10) / 10
+            l = [["Carriage of toolhead 0", 0], ["Carriage of toolheads 1 to 6", 1]].map(function(x) { var d = v.now[x[1]]; return { name: x[0], sub: v.old ? "Before: " + sign(off(v.old[x[1]]), 2, "%") : "", share: off(d) / most, wide: true, mark: v.old ? off(v.old[x[1]]) / most : null, value: sign(off(d), 2, "%") } })
+            var gap = 100 * Math.abs(v.now[0] - v.now[1]) / 39
+            return { head: "Correction of the travel", side: "Bars: \u00b1" + most.toFixed(1) + "%", rows: l.concat([{ name: "Difference", share: gap / most, value: gap.toFixed(2) + "%" }]), foot: "Without this correction, copies differ by " + gap.toFixed(2) + " mm for each 100 mm." }
+        }
+        if (id === "tips" && v) {
+            var far = Math.ceil(Math.max.apply(null, [0.5].concat(v.now, v.old || []).map(Math.abs)) * 2) / 2
+            return { head: "Distance from toolhead 0 in mm", side: (v.old ? "White line: before    " : "") + "Bars: \u00b1" + far + " mm", foot: "",
+                rows: [0, 1, 2, 3, 4, 5].map(function(i) { return { name: "Toolhead " + (i + 1), cells: [0, 1, 2].map(function(k) { var d = v.now[i * 3 + k]; return { share: d / far, wide: true, mark: v.old ? v.old[i * 3 + k] / far : null, value: ["X ", "Y ", "Z "][k] + sign(d, 2, "") } }) } }) }
+        }
+        if (id === "sensor" && v) return { head: "Signal of the bed sensor at each height", curve: curve, ends: [v.now[0].toFixed(2) + " mm from the bed", v.now[1].toFixed(2) + " mm"], rows: [{ name: "Heights measured", value: v.now[2] + "" }].concat(v.now[3] > 0 ? [{ name: "Temperature of the sensor", value: Math.round(v.now[3]) + "\u00b0" }] : []), foot: "The printer uses this result for the first layer and the bed mesh." }
+        if (id === "shake" && values.shaper) { var s = values.shaper.now; return { head: "The setting that the printer uses", rows: [{ name: "Left to right", sub: String(s[0] || "").toUpperCase(), value: Number(s[1]).toFixed(1) + " Hz" }, { name: "Front to back", sub: String(s[2] || "").toUpperCase(), value: Number(s[3]).toFixed(1) + " Hz" }], foot: "" } }
+        if (id === "noise") {
+            var j = (ui.s.phase_correction || {}).last_job || {}
+            if (!(j.time > 0)) return null
+            l = (j.parts || []).map(function(x) { return { name: x.part, share: Math.max(0, x.less) / 100, value: x.less == null ? "" : Math.abs(x.less) + "%", note: x.less > 0 ? "Less" : x.less < 0 ? "More" : "The same", tint: x.less > 0 ? T.ok : T.hot } })
+            return { head: "Vibration of the motors", side: "Longer is better", rows: l.length ? l : [{ name: "Result", value: j.stopped ? "Stopped" : j.ok === false ? "Failed" : "Finished" }], foot: String(j.reason || j.text || ""), bad: j.ok === false }
+        }
+        if (id === "axes" && o.last !== "") return { head: "", rows: ["X axis", "Y axis", "Z axis"].map(function(x) { return { name: x, good: true, value: "Passed" } }), foot: "The printer keeps no number for this calibration." }
+        if (id === "selector" && r.state === "passed") return { head: "Position of each AFS inlet", rows: [1, 2, 3, 4, 5, 6].map(function(n) { return { name: "Inlet " + n, good: true, value: "Correct" } }), foot: "" }
+        if (r.time > 0) return { head: "", rows: [{ name: "Result", value: { passed: "Passed", check: "Look at this", failed: "Failed", stopped: "Stopped" }[r.state] || "Finished" }], foot: r.text ? r.text + (/[.!]$/.test(r.text) ? "" : ".") : "", bad: r.state === "failed" }
+        return null
+    }
+    readonly property var pictures: ({ sensor: "sensor", axes: "home", motors: "ruler", tips: "tips", shake: "shake", noise: "x1", selector: "selector" })
     readonly property var dues: calibrations.filter(function(x) { return x.due !== "" })
     function of(id) { return calibrations.concat(checks).filter(function(x) { return x.id === id })[0] || null }
-    function show(x) { if (x.page) ui.open(x.page); else { open1 = x.id; ui.open("jobinfo") } }
+    function show(x) { ui.detail = true; if (x.page) ui.open(x.page); else { open1 = x.id; ui.open("jobinfo") } }
     function sum(l) { var n = 0; l.forEach(function(x) { n += x.seconds }); return n }
     // The fan test waits until all nozzles are below 55 degrees. Measured: about 3.5 min from 220 degrees, for toolhead 0 and for a docked one
     function coolFrom(t) { return t > 55 ? Math.round(120 * Math.log((t - 22) / 33)) : 0 }

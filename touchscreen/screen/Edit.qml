@@ -14,17 +14,19 @@ Item {
     readonly property bool changed: spool !== "" || Object.keys(draft).length > 0
     onVisibleChanged: start()
     readonly property var head: qmlWebSocketParseProfiles.parseEditPrinterHeatProfile() || {}
-    readonly property var known: qmlWebSocketParseProfiles.parseStaticProfile() || {}
+    readonly property var known: ui.kinds.known
     readonly property int n: Number(String(head.name || "T0").charAt(1))
     property string lastName: ""
     onHeadChanged: if (lastName !== head.name) { lastName = head.name || ""; start() }
     // The saved values. A maker that Sovol's program does not know is told Generic, and the name is kept beside it.
     readonly property var kept: {
-        var own = visible ? ui.heads[n].maker : "", sovol = String(head.filament_supplier || "")
-        return { type: String(head.filament_type || ""), maker: sovol === "Generic" && own !== "" ? own : sovol, colour: String(head.filament_color || ""), size: String(head.size || ""), grams: grams(ui.gramsOf(n)) }
+        if (!visible) return { type: String(head.filament_type || ""), maker: String(head.filament_supplier || ""), colour: String(head.filament_color || ""), size: String(head.size || ""), grams: "OFF" }
+        var own = ui.heads[n].maker, sovol = String(head.filament_supplier || "")
+        return { type: ui.heads[n].kind === String(head.filament_type || "") ? ui.heads[n].type : String(head.filament_type || ""), maker: sovol === "Generic" && own !== "" ? own : sovol, colour: String(head.filament_color || ""), size: String(head.size || ""), grams: grams(ui.gramsOf(n)) }
     }
     function grams(text) { return text === "" ? "OFF" : String(parseInt(text)) }
     // While it saves, Sovol's program already shows the new values: what is compared stays the draft
+    readonly property bool none: ui.isEmpty(ui.heads[n])      // then only the nozzle can change
     readonly property var is: { var o = {}; for (var k in kept) o[k] = draft[k] !== undefined ? draft[k] : kept[k]; return o }
     function same(key, a, b) { return key === "colour" ? ui.plainColour(a) === ui.plainColour(b) : a === b }
     function put(key, value) {
@@ -34,18 +36,30 @@ Item {
         draft = d
     }
     function start() { choosing = ""; if (!saver.running) { draft = {}; spool = ""; mover.stop(); mover.saved = null } }
-    readonly property var sovols: (known.filament_supplier || []).map(function(x) { return String(x.name || x) })
-    function supplierOf(maker) { return sovols.indexOf(maker) >= 0 ? maker : "Generic" }
-    function typesOf(maker) { return ((known.filament_supplier_data || {})[supplierOf(maker)] || []).map(function(x) { return String(x[0]) }) }
+    readonly property var sovols: ui.kinds.sovols
     function setMaker(name) {
         put("maker", name)
-        var types = typesOf(name)
-        if (types.indexOf(is.type) < 0) put("type", types.indexOf(kept.type) >= 0 ? kept.type : "")
+        if (ui.moreMakers ? ui.kinds.told(name, is.type) === null : ui.kinds.list(name).indexOf(is.type) < 0) put("type", "")
         choosing = is.type === "" ? "type" : ""         // its types differ, so it has to be chosen again
     }
-    function other() {
-        ui.keys.show("Name of the make", function(t) { var name = ui.cleanMaker(t); if (name !== "") edit.setMaker(ui.makeNamed(name, edit.sovols)) }, { hint: "Type the name", go: "Use this", least: 2, most: 20, caps: true })
+    // The lists of makes and types: find a name, add one, change those that were added
+    readonly property bool named: choosing === "maker" || choosing === "type"
+    readonly property var added: choosing === "maker" ? ui.ownMakers : choosing === "type" ? ui.kinds.own : []
+    function takeMaker(t) { var name = ui.makeNamed(ui.cleanMaker(t), sovols); if (name === "") return; if (sovols.indexOf(name) < 0) ui.addMaker(name); setMaker(name) }
+    function newType(old, word) { if (!ui.spoolsRead) return; ownType.open(old, word); choosing = "newType" }
+    function pick(value) {
+        if (choosing === "type") put("type", value)
+        else if (choosing === "maker") { setMaker(value); return }
+        else put("colour", value)
+        choosing = ""
     }
+    function add(word) {
+        if (choosing === "type") newType("", word)
+        else if (word !== "") takeMaker(word)
+        else ui.keys.show("Name of the make", takeMaker, { hint: "Type the name", go: "Add", least: 2, most: 20, caps: true })
+    }
+    function search() { ui.finder.show(choosing === "maker" ? "Find a make" : "Find a type", choosing === "maker" ? "Make" : "Type", choices, now, pick, add) }
+    readonly property string now: String((choosing === "type" ? is.type : choosing === "maker" ? is.maker : is.colour) || "")
 
     // Save: Sovol's program gets the values, and stores them when it shows that it has them
     property var then: null
@@ -59,18 +73,20 @@ Item {
         if (spool !== "" || (moved && ui.spoolIn(n))) ui.changeSpool(n, spool)
         if (d.grams !== undefined) ui.setGrams(n, d.grams)
         if (d.type === undefined && d.maker === undefined && d.colour === undefined && d.size === undefined) { done(); return }
-        var supplier = supplierOf(v.maker), another = supplier !== String(head.filament_supplier || "")
+        var to = ui.kinds.told(v.maker, v.type) || { maker: sovols.indexOf(v.maker) >= 0 ? v.maker : "Generic", type: String(head.filament_type || "PLA") }        // a type that went out of the list: the program keeps the one it has
+        var supplier = to.maker, another = supplier !== String(head.filament_supplier || "")
         if (another) c.setFilamentSupplier(supplier)
-        if (another || d.type !== undefined) c.setFilamentType(v.type)
+        if (another || d.type !== undefined) c.setFilamentType(to.type)
         if (d.colour !== undefined) c.setFilamentColor(v.colour)
         if (d.size !== undefined) c.setNozzleSize(v.size)
         if (ui.moreMakers && (d.maker !== undefined || d.type !== undefined || d.colour !== undefined)) {
-            var own = sovols.indexOf(v.maker) < 0 ? v.maker : ""
-            ui.keepMaker(n, own, v.type, v.colour)
-            if (own !== "") ui.addMaker(own)
+            var own = v.maker !== supplier ? v.maker : ""
+            ui.keepMaker(n, own, to.type, v.colour)
+            ui.kinds.keep(n, v.type, to.type, v.colour)
+            if (own !== "" && sovols.indexOf(own) < 0) ui.addMaker(own)
         }
         if (d.colour !== undefined && !(known.filament_color || []).concat(browns, ui.ownColours).some(function(x) { return edit.same("colour", x.filamentColor || x, v.colour) })) ui.addColour(v.colour)
-        saver.goal = { name: String(head.name), supplier: supplier, type: v.type, colour: v.colour, size: v.size }
+        saver.goal = { name: String(head.name), supplier: supplier, type: to.type, colour: v.colour, size: v.size }
         saver.tries = 0
         saver.start()
     }
@@ -119,16 +135,17 @@ Item {
     readonly property var browns: ["#d2b48c", "#b08a5e", "#7a5230"]       // tan, light brown and brown: Sovol has none without red
     readonly property var choices: {
         if (choosing === "maker") {
-            return ui.moreMakers ? ui.makeList(sovols).concat(["Other"]) : sovols
+            return ui.moreMakers ? ui.makeList(sovols) : sovols
         }
         if (choosing === "colour") return (known.filament_color || []).map(function(x) { return x.filamentColor || x }).concat(browns)
-        if (choosing === "type") return typesOf(is.maker).filter(function(x) { return x !== "N/A" })
+        if (choosing === "type") return ui.kinds.list(is.maker)
         return []
     }
     MyFilaments { visible: edit.choosing === "spool"; width: 738; height: 456; owner: edit }
     Head {
-        visible: edit.choosing !== "spool"
+        visible: ["spool", "newType", "ownType", "ownMaker"].indexOf(edit.choosing) < 0
         title: edit.choosing === "" ? "Edit Toolhead " + edit.n : { type: "Filament Type", maker: "Make", colour: "Colour" }[edit.choosing] || ""
+        note: edit.none && edit.choosing === "" ? "Put filament in first" : ""
         back: function() { if (edit.choosing !== "") edit.choosing = ""; else edit.leaving(ui.leaveEdit) }
     }
     Btn {
@@ -136,11 +153,20 @@ Item {
         visible: edit.choosing === ""; anchors.right: parent.right; width: 160; kind: "main"; idle: !edit.changed && !saver.running; label: saver.running ? "Saving" : "Save"
         enabled: !saver.running; onTapped: edit.save(ui.leaveEdit)
     }
-    Btn { visible: edit.choosing === "" && ui.spoolsRead; x: 370; width: 200; implicitWidth: 0; size: 20; icon: "disc-3"; label: "My Filaments"; enabled: !saver.running; onTapped: edit.choosing = "spool" }
+    Btn { visible: edit.choosing === "" && ui.spoolsRead; x: 370; width: 200; implicitWidth: 0; size: 20; icon: "disc-3"; label: "My Filaments"; enabled: !saver.running && !edit.none; onTapped: edit.choosing = "spool" }
     Btn {
         visible: edit.choosing === "colour"; anchors.right: parent.right; label: "Mix a colour"
         onTapped: { edit.choosing = ""; ui.mixer.show(edit.is.colour, function(c) { edit.put("colour", c) }) }
     }
+    Row {
+        visible: edit.named && ui.moreMakers; anchors.right: parent.right; spacing: 8
+        Btn { visible: edit.choosing === "maker" && edit.added.length > 0; label: "Your Makes"; onTapped: edit.choosing = "ownMaker" }
+        Btn { visible: edit.choosing === "type" && kindPick.group === "Your Types"; icon: "pencil"; label: "Edit"; onTapped: edit.choosing = "ownType" }
+        Btn { width: 70; icon: "search"; onTapped: edit.search() }
+        Btn { enabled: edit.choosing === "maker" || ui.spoolsRead; icon: "plus"; label: edit.choosing === "maker" ? "Add Make" : "Add Type"; onTapped: edit.add("") }
+    }
+    OwnNames { visible: edit.choosing === "ownMaker" || edit.choosing === "ownType"; width: 738; height: 456; owner: edit; which: edit.choosing === "ownMaker" ? "maker" : "type" }
+    OwnType { id: ownType; visible: edit.choosing === "newType"; width: 738; height: 456; owner: edit }
     // The colours that were mixed here before, the newest first
     readonly property bool mixed: choosing === "colour" && ui.ownColours.length > 0
     Txt { visible: edit.mixed; x: 4; y: 78; height: 28; size: 19; bold: 600; color: T.muted; text: "Colours that you mixed" }
@@ -158,16 +184,12 @@ Item {
     }
     Txt { visible: edit.mixed; x: 4; y: 184; height: 28; size: 19; bold: 600; color: T.muted; text: "Other colours" }
     Pick {
-        visible: edit.choosing !== "" && edit.choosing !== "spool"; y: edit.mixed ? 214 : 80; width: 738; height: 456 - y
+        visible: edit.choosing === "maker" || edit.choosing === "type" && !ui.moreMakers || edit.choosing === "colour"; y: edit.mixed ? 214 : 80; width: 738; height: 456 - y
         choices: edit.choices; colours: edit.choosing === "colour"
-        now: String((edit.choosing === "type" ? edit.is.type : edit.choosing === "maker" ? edit.is.maker : edit.is.colour) || "")
-        onChosen: {
-            if (edit.choosing === "type") edit.put("type", value)
-            else if (edit.choosing === "maker") { if (value === "Other" && ui.moreMakers) { edit.choosing = ""; edit.other() } else edit.setMaker(value); return }
-            else edit.put("colour", value)
-            edit.choosing = ""
-        }
+        now: edit.now
+        onChosen: edit.pick(value)
     }
+    TypePick { id: kindPick; open: edit.choosing !== ""; visible: edit.choosing === "type" && ui.moreMakers; y: 80; width: 738; height: 376; choices: edit.choosing === "type" ? edit.choices : []; now: edit.now; onChosen: edit.pick(value) }
     Item {
         visible: edit.choosing === ""; y: 80; width: 738; height: 376
         // The toolheads. One touch opens another one. What is not saved asks first
@@ -183,7 +205,7 @@ Item {
                     opacity: (saver.running || mover.running) && !on ? 0.5 : 1
                     Txt { x: 18; height: parent.height; size: 22; bold: 600; text: "T" + index }
                     Spool { x: 62; y: 7; width: 38; full: row.h.state === 1 || row.h.state === 2; share: ui.shareOf(index); filament: row.on ? edit.is.colour || "#ffffff" : row.h.color }
-                    Txt { x: 116; width: 78; height: parent.height; size: 19; color: T.muted; text: row.on ? edit.is.type : row.h.type }
+                    Txt { x: 116; width: 78; height: parent.height; size: 19; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 13; color: T.muted; text: ui.isEmpty(row.h) ? "Empty" : row.on ? edit.is.type : row.h.type }
                     MouseArea { id: rowTap; anchors.fill: parent; onClicked: if (!row.on) edit.openHead(index) }
                 }
             }
@@ -193,11 +215,11 @@ Item {
             Repeater {
                 model: [["type", "Type", edit.is.type || "Select the type"], ["maker", "Make", edit.is.maker], ["colour", "Colour", ""]].concat(ui.hasAhead ? [["amount", "Remaining Filament", edit.is.grams === "OFF" ? "Not set" : edit.is.grams + " g"]] : [])
                 Btn {
-                    width: 528; height: edit.tall; kind: "tile"; label: modelData[1]; enabled: modelData[0] !== "amount" || ui.ready; onTapped: if (modelData[0] === "amount") ui.askAmount(edit.n, edit.is.grams === "OFF" ? "" : edit.is.grams + " g", function(v) { edit.put("grams", v < 0 ? "OFF" : v) }); else edit.choosing = modelData[0]
+                    width: 528; height: edit.tall; kind: "tile"; label: modelData[1]; enabled: !edit.none && (modelData[0] !== "amount" || ui.ready); onTapped: if (modelData[0] === "amount") ui.askAmount(edit.n, edit.is.grams === "OFF" ? "" : edit.is.grams + " g", function(v) { edit.put("grams", v < 0 ? "OFF" : v) }); else edit.choosing = modelData[0]
                     Row {
                         anchors.right: parent.right; anchors.rightMargin: 14; height: parent.height; spacing: 10
-                        Txt { height: parent.height; color: T.muted; text: modelData[2] || "" }
-                        Rectangle { visible: modelData[0] === "colour"; width: 56; height: 32; radius: 8; anchors.verticalCenter: parent.verticalCenter; color: edit.is.colour || "#ffffff"; border.width: 1; border.color: T.line }
+                        Txt { height: parent.height; color: T.muted; text: edit.none ? "" : modelData[2] || "" }
+                        Rectangle { visible: modelData[0] === "colour" && !edit.none; width: 56; height: 32; radius: 8; anchors.verticalCenter: parent.verticalCenter; color: edit.is.colour || "#ffffff"; border.width: 1; border.color: T.line }
                         Image { anchors.verticalCenter: parent.verticalCenter; width: 26; height: 26; source: T.icon("chevron-right-m"); smooth: true; mipmap: true }
                     }
                 }

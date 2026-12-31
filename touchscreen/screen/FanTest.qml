@@ -9,6 +9,10 @@ Item {
     readonly property int bad: last ? last.heads.filter(function(h) { return h && !h.ok }).length : 0
     readonly property bool tight: !on && !!last && last.fault !== ""        // a long text over the table
     property var fans: []
+    property bool explain: false        // what it is for, before the table
+    property bool came: false           // from there to the table: Back goes there
+    onVisibleChanged: { explain = visible && ui.detail; came = false; ui.detail = false }
+    onOnChanged: { explain = false; came = false }
     function thousands(n) { return String(Math.round(n)).replace(/(\d)(?=(\d{3})+$)/g, "$1,") }
     Timer { interval: 1000; repeat: true; running: page.visible; triggeredOnStart: true; onTriggered: page.read() }
     function read() {
@@ -18,15 +22,22 @@ Item {
             if (st) page.fans = names.map(function(n) { return st[n] || ({}) })
         })
     }
-    Head { title: "Nozzle Fan Speed"; back: ui.back }
-    Txt { visible: !page.on; anchors.right: start.left; anchors.rightMargin: 12; height: 70; size: 21; bold: 600; color: T.timeTint; text: "2 min" }
+    Head { title: "Nozzle Fan Speed"; back: page.came ? function() { page.came = false; page.explain = true } : ui.back; noteColor: T.hot; note: page.on ? "" : ui.noStart }
+    Btn { visible: !page.on && !page.explain && !page.came; anchors.right: start.left; anchors.rightMargin: 10; width: 70; icon: "info"; onTapped: page.explain = true }
     Btn {
         id: start; anchors.right: parent.right; kind: "main"; icon: page.on ? "" : "play"; label: page.on ? "Testing" : "Start"
         enabled: ui.ready && !ui.printing && !ui.busy && ui.free && !page.on
         onTapped: ask.show("Test the nozzle fans?", "The fans go fast and slow for about 1 to 2 minutes. This is loud. The toolheads do not move and do not heat.", "Start", "Cancel", function() { qmlWebSocketClient.sendGcode("NOZZLE_FAN_TEST") })
     }
+    TestInfo {
+        visible: page.explain; y: 80; art: "fan"
+        what: "Keeps the fan noise low. It finds the lowest speed at which each nozzle fan turns well."; when: "Do it after you change a fan."
+        facts: [["clock", "2 min"], ["snowflake", "The nozzles must be cold"], ["activity", "The fans go fast and slow"], ["info", "The toolheads do not move"]]
+        offers: true; button: page.last ? "Last Results" : "Speeds"; last: page.last ? T.when(page.last.time) : "Of each fan now"; lastColor: page.last && (page.last.fault !== "" || page.bad) ? T.bad : T.muted
+        onResults: { page.explain = false; page.came = true }
+    }
     Rectangle {
-        y: 80; width: 738; height: 376; radius: 14; color: T.panel
+        visible: !page.explain; y: 80; width: 738; height: 376; radius: 14; color: T.panel
         Txt { x: 18; y: 8; width: 702; height: page.tight ? 74 : 50; size: 19; color: page.on ? T.hot : !page.last ? T.muted : page.last.fault !== "" || page.bad ? T.bad : T.ok; wrapMode: Text.WordWrap; maximumLineCount: 3; verticalAlignment: Text.AlignVCenter
             text: page.on ? ui.fanTest + ". Look at the measured speed: it must change with the set speed." : page.tight ? page.last.fault : page.last ? "Last test " + T.when(page.last.time).replace(/^(Today|Yesterday)/, function(x) { return x.toLowerCase() }) + ": " + (page.last.fault !== "" ? page.last.fault : page.bad ? "failed on " + (page.bad === 1 ? "1 toolhead. This fan keeps its normal speed." : page.bad + " toolheads. These fans keep their normal speed.") : "passed. Each fan can turn as slowly as shown here.") : "This finds the lowest speed at which each nozzle fan still turns. A slower fan is quieter. Each fan measures its own speed." }
         Repeater {

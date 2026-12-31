@@ -1,0 +1,14 @@
+{
+  "name": "m1d-touchscreen-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node build.mjs ../../touchscreen/screen site && node links.mjs 240"
+  },
+  "dependencies": {
+    "acorn": "8.15.0"
+  },
+  "devDependencies": {
+    "puppeteer-core": "26.3.0"
+  }
+}

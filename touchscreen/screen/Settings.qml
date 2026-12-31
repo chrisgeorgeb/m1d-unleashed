@@ -124,8 +124,10 @@ Item {
                 Line { visible: ui.spoolsRead; title: "Quiet Hours"; full: true; help: ui.nightNow ? "Quiet now. Your normal settings come back at the end time" : "Makes less noise between two times of the day"
                     value: !ui.night.on ? "Off" : ("0" + ui.night.from).slice(-2) + ":00 to " + ("0" + ui.night.to).slice(-2) + ":00"
                     onTapped: ui.open("quiethours") }
-                Line { visible: ui.hasFastest; title: "Machine Capability Test"; full: true; help: "Tests this printer and sets the fastest safe speed"; value: { var l = ui.fastest.last; return !l || !l.state ? "Not done yet" : { passed: "Passed", failed: "Failed", stopped: "Stopped" }[l.state] || "" }
+                Line { visible: ui.hasFastest; title: "Toolchange Swap Speed Test"; full: true; help: "Finds the fastest safe speed for toolhead changes"; value: { var l = ui.fastest.last; return !l || !l.state ? "Not done yet" : { passed: "Passed", failed: "Failed", stopped: "Stopped" }[l.state] || "" }
                     onTapped: ui.open("fastest") }
+                Line { visible: ui.hasTest; title: "Toolhead Change Test"; full: true; help: "Checks 50 to 500 changes, or your own number, at the speed that you use"; value: { var l = ui.test.last; return !l || !l.state ? "Not done yet" : { passed: "Passed", check: "Look at this", failed: "Failed", stopped: "Stopped" }[l.state] || "" }
+                    onTapped: ui.open("torture") }
                 Option { id: o_corners; o: page.find("corners"); enabled: ui.ready; wait: false; onOpened: page.opened(o_corners) }
                 Choices { id: watchLine; visible: ui.hasWatch; key: "watch"; title: "Spaghetti Detection"; help: "The camera finds a print that came off the bed and became loose filament"
                     choices: [["off", "Off", "The camera does not check the print"], ["record", "Save pictures only", "The camera checks each print and saves pictures, but does not pause it"], ["pause", "Pause the print", "The camera checks each print, and the print pauses if loose filament is found"]]

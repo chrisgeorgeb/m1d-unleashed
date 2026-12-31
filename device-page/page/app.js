@@ -80,7 +80,7 @@ async function begin(){
 // head_empty = T1 to T6 for which _HEAD_LOADED still says 1 after an unload. Only the touchscreen writes the last two.
 // They change while this page is open, so read them again from time to time.
 // The whole list is read, because a missing key is an error in Moonraker's log
-function readT0(){ const w=noted; rpc('server.database.get_item',{namespace:'m1d_screen'}).then(r=>{ if(w!=noted) return; const l=r.value||{}, list=x=>Array.isArray(x)?x.map(Number):[]; t0Kept=l.t0_loaded==null?null:l.t0_loaded; seenTo=Math.max(seenTo,+l.messages_seen||0); lastEnd=l.last_end&&typeof l.last_end=='object'?l.last_end:null; outs=list(l.unloaded); if(!outs.includes(0)) setGone(false); emptied=list(l.head_empty); firstMakes=(Array.isArray(l.makes_first)?l.makes_first:[]).map(m=>makeNamed(m)).filter(Boolean); later() }).catch(()=>{}) }
+function readT0(){ const w=noted; rpc('server.database.get_item',{namespace:'m1d_screen'}).then(r=>{ if(w!=noted) return; const l=r.value||{}, list=x=>Array.isArray(x)?x.map(Number):[]; t0Kept=l.t0_loaded==null?null:l.t0_loaded; seenTo=Math.max(seenTo,+l.messages_seen||0); lastEnd=l.last_end&&typeof l.last_end=='object'?l.last_end:null; outs=list(l.unloaded); if(!outs.includes(0)) setGone(false); emptied=list(l.head_empty); ownTypes=readTypes(l.own_types); firstMakes=(Array.isArray(l.makes_first)?l.makes_first:[]).map(m=>makeNamed(m)).filter(Boolean); later() }).catch(()=>{}) }
 setInterval(()=>{ if(online&&!denied&&!document.hidden) readT0() },10000);
 document.addEventListener('visibilitychange',()=>{ if(online&&!denied&&!document.hidden) readT0() });
 // A load of toolhead 0 counts only after it completed with filament at both sensors. Until then this page shows it as not loaded
@@ -143,6 +143,7 @@ async function filSave(n,d){
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const vars=()=>(s.save_variables||{}).variables||{};
 const ownMakers=()=>String(vars().head_makers_own||'').split('/').filter(Boolean);
+function typeOf(n,h){ const o=String(vars()['head_type_t'+n]||'').split('/'); return o.length==3&&o[0]&&o[1]===h.filament_type&&o[2]===plain(h.filament_color)?o[0]:h.filament_type||'' }
 function makerOf(n,h){ const o=String(vars()['head_maker_t'+n]||'').split('/'); return h.filament_supplier==='Generic'&&o.length==3&&o[0]&&o[1]===h.filament_type&&o[2]===plain(h.filament_color)?o[0]:h.filament_supplier||'' }
 
 // ---------- what the page shows, made from what the printer says ----------
@@ -236,7 +237,7 @@ function see(){
     const tb=n&&known&&state==1&&!free?(fs.tube||[])[n]||null:null; if(tb){ inside=false; const k=tb.state+(tb.distance||0); if(!tubeAt[n]||tubeAt[n].k!==k) tubeAt[n]={k,t:Date.now()} }
     const takes=!!tb&&['waiting','moving','back'].includes(tb.state)&&Date.now()-tubeAt[n].t<20000;
     if(!n) push=state==1&&!free&&!(guesses&&noz0());      // toolhead 0 has no feeder: a person pushes the filament in before each load
-    return {n,state,inside,unsure,loose:free,piece:piece&&known,push:push&&known,endIn,tube:tb,takes,fan:(s[NOZFAN(n)]||{}).speed,now:num(t.temperature)?t.temperature:null,to:t.target||0,c:'#'+(plain(f.filament_color)||'8b949d'),told:!!f.filament_type,type:f.filament_type||'',maker:f.filament_type?makerOf(n,f):'',supplier:f.filament_supplier||'',max:+f.temperature_max||0,
+    return {n,state,inside,unsure,loose:free,piece:piece&&known,push:push&&known,endIn,tube:tb,takes,fan:(s[NOZFAN(n)]||{}).speed,now:num(t.temperature)?t.temperature:null,to:t.target||0,c:'#'+(plain(f.filament_color)||'8b949d'),told:!!f.filament_type,type:typeOf(n,f),kind:f.filament_type||'',maker:f.filament_type?makerOf(n,f):'',supplier:f.filament_supplier||'',max:+f.temperature_max?((s.filament_steps||{}).own_temps===true&&ownType(typeOf(n,f))||{}).heat||+f.temperature_max:0,
       left:!((state==0||state==3)&&!tb)&&s.print_ahead&&num((s.print_ahead.spools||[])[n])?s.print_ahead.spools[n]:null,weight:s.print_ahead&&num((s.print_ahead.spools||[])[n])?s.print_ahead.spools[n]:null,needs:ahead.needs&&num(ahead.needs[n])?ahead.needs[n]:null};
   });
   if(t0No&&known&&!settle&&!own.job&&!job&&(fs.last&&fs.last.head===0&&lastSaid()!=t0Of&&!(fs.last.kind=='load'&&(fs.last.stopped||fs.last.problem))||(s['filament_switch_sensor nozzle_filament_0']||{}).filament_detected===false)) setNo(false);
@@ -462,7 +463,7 @@ function temp(title,get,put,max,pre){
     Object.assign({less(){x=Math.max(30,x-5)},more(){x=Math.min(max,x+5)},off(){put(0);close()},go(){put(x);close()}},Object.fromEntries(pre.map(y=>['p'+y,()=>{x=y}]))));
   live=()=>{ const [now,to]=get(); text('#tN','Now '+heat(now,to)); text('#tV',x+'°'); text('#tG',`${x==Math.round(to)?'Keep at':x>now?'Heat to':'Cool to'} ${x}°`); lock($('#tO'),to?'':'The heater is off already.'); const no=!v.ready||v.work&&!v.live||v.stirs?v.lock:''; lock($('#tG'),no); if(no&&to) lock($('#tO'),no) }; live();
 }
-const headTemp=n=>{ const h=v.heads[n], y=TEMPS[h.type]||[200,220], pre=[...new Set([y[0],h.max||y[1],240,200])].slice(0,3).sort((a,b)=>a-b); temp('Toolhead '+n,()=>[v.heads[n].now,v.heads[n].to],t=>setHead(n,t),280,pre) };
+const headTemp=n=>{ const h=v.heads[n], y=TEMPS[h.kind]||[200,220], pre=[...new Set([y[0],h.max||y[1],240,200])].slice(0,3).sort((a,b)=>a-b); temp('Toolhead '+n,()=>[v.heads[n].now,v.heads[n].to],t=>setHead(n,t),280,pre) };
 function head(n){
   const facts=()=>{ const h=v.heads[n], full=h.state!=0&&(h.state!=4||h.inside);
     const T='toolhead '+n, wayIn=h.takes?`The AFS takes in the filament for ${T}. Wait until it is ready.`:'';
@@ -487,6 +488,14 @@ const makeList=()=>{ const seen={}; return [...firstMakes,...SOVOLS,...MAKERS,..
 const makeNamed=t=>{ const n=cleanMaker(t), l=n.toLowerCase(); return [...SOVOLS,...MAKERS,...firstMakes,...ownMakers()].find(m=>m.toLowerCase()==l)||n };
 const TEMPS={'PLA':[190,220],'PLA-Silk':[210,240],'PLA-CF':[210,230],'PETG':[210,250],'ABS':[250,280],'ASA':[240,260],'TPU':[230,250],'TPU-80A':[230,250],'TPU-85A':[230,250],'TPU-90A':[230,250],'TPU-95A':[230,250],'PC':[250,300],'PA':[240,270],'PA-CF':[240,270],'PVA':[190,220]};
 const SW=['000000','6a6a6a','ffffff','ff0000','ff7b00','eeff00','00ff80','0084ff','0800ff','9956e5','d8b2d2','bc948a','b08a5e','744242'];
+// The types of the touchscreen, roughly by use: the name, then the nearest types of Sovol's program, the best one first. That program is told only
+// a type that it knows. The printer keeps the name beside the toolhead, with the type and colour it belongs to
+const KINDS=[['PLA'],['PLA+','PLA'],['PLA Matte','PLA'],['PLA-Silk','PLA'],['PLA High Speed','PLA'],['PETG'],['PETG High Speed','PETG'],['TPU','TPU 95A'],['TPU 95A','TPU'],['TPU 90A','TPU','TPU 95A'],['TPU 85A','TPU'],['TPU High Speed','TPU 95A','TPU'],['ABS'],['ASA','ABS'],['PLA-CF','PLA'],['PETG-CF','PETG'],['PLA Wood','PLA'],['PLA Marble','PLA'],['PLA Metal','PLA'],['PLA Glow','PLA'],['PLA Sparkle','PLA'],['PCTG','PETG'],['PC'],['PA'],['PA-CF','PA'],['PA-GF','PA'],['PET-CF','PA-CF','PA'],['ABS-GF','ABS'],['ASA-CF','ASA'],['HIPS','ASA'],['PVA','PLA'],['BVOH','PVA','PLA'],['PLA Support','PLA'],['PP','PETG']];
+let ownTypes=[];        // added by the owner on the touchscreen: {name, like, heat}, heat is the temperature for a load
+const flat=t=>String(t||'').toLowerCase().replace(/[^a-z0-9+]/g,''), ownType=t=>ownTypes.find(o=>flat(o.name)===flat(t));
+const told=t=>{ const o=ownType(t), n=o?o.like:t, k=KINDS.find(k=>flat(k[0])===flat(n)); for(const x of [n,...(k?k.slice(1):[])]){ const f=Object.keys(TEMPS).find(y=>flat(y)===flat(x)); if(f) return f } return '' };
+const typeList=()=>{ const seen={}; return [...KINDS.map(k=>{ const b=told(k[0]); return flat(b)===flat(k[0])?b:k[0] }),...Object.keys(TEMPS),...ownTypes.filter(o=>told(o.name)).map(o=>o.name)].filter(t=>{ const f=flat(t); return !seen[f]&&(seen[f]=true) }) };
+const readTypes=l=>(Array.isArray(l)?l:[]).filter(o=>o&&o.name&&o.like).map(o=>({name:cleanMaker(o.name),like:String(o.like),heat:clamp(Math.round(+o.heat)||(TEMPS[told(o.like)]||[0,220])[1],180,300)})).filter(o=>o.name);
 const cleanMaker=t=>String(t).replace(/[^A-Za-z0-9 .+-]/g,' ').replace(/\s+/g,' ').trim().slice(0,20);
 function edit(n){
   const h=v.heads[n], is={maker:h.maker,type:h.type,c:plain(h.c),left:h.weight==null?'':String(Math.round(h.weight))}, d={...is}, locked=()=>!CAN_SAVE||v.runs; let busy=false;
@@ -494,21 +503,22 @@ function edit(n){
   const back=()=>{ if(busy) return; if(changed()) ask(); else head(n) };
   const save=async()=>{
     if(busy||!changed()) return; d.maker=makeNamed(d.maker); if(!d.maker||!d.type) return; busy=true; mark();
-    const filamentToo=['maker','type','c'].some(k=>d[k]!==is[k]), own1=SOVOLS.includes(d.maker)?'':d.maker, x=[]; let title='The filament is not saved';
+    const filamentToo=['maker','type','c'].some(k=>d[k]!==is[k]), own1=SOVOLS.includes(d.maker)?'':d.maker, x=[],
+      kind=d.type===is.type&&h.kind||told(d.type)||h.kind||d.type, keepMake=own1?`${own1}/${kind}/${d.c}`:'', keepType=d.type===kind?'':`${d.type}/${kind}/${d.c}`, saved=k=>String(vars()[k+n]||''); let title='The filament is not saved';
     try{
       if(filamentToo&&locked()) throw Error('Pause the print to change make, type or colour.');
       if(filamentToo){
-        const temps=d.type===is.type&&h.max?[+(fil[n].temperature_min)||TEMPS[d.type]?.[0]||190,h.max]:TEMPS[d.type]||[190,220];
-        await filSave(n,{type:d.type,c:d.c,supplier:own1?'Generic':d.maker,temps}); title='Only a part is saved';
-        x.push(`SAVE_VARIABLE VARIABLE=head_maker_t${n} VALUE='"${own1?`${own1}/${d.type}/${d.c}`:''}"'`);
-        if(own1&&!MAKERS.includes(own1)&&!ownMakers().includes(own1)) x.push(`SAVE_VARIABLE VARIABLE=head_makers_own VALUE='"${[...ownMakers(),own1].slice(-12).join('/')}"'`);
+        const was=fil[n]||{}, temps=kind===h.kind&&+was.temperature_max?[+was.temperature_min||TEMPS[kind]?.[0]||190,+was.temperature_max]:TEMPS[kind]||[190,220];
+        await filSave(n,{type:kind,c:d.c,supplier:own1?'Generic':d.maker,temps}); title='Only a part is saved';
+        x.push(`SAVE_VARIABLE VARIABLE=head_maker_t${n} VALUE='"${keepMake}"'`); if(saved('head_type_t')!==keepType) x.push(`SAVE_VARIABLE VARIABLE=head_type_t${n} VALUE='"${keepType}"'`);
+        if(own1&&!MAKERS.includes(own1)&&!ownMakers().includes(own1)) x.push(`SAVE_VARIABLE VARIABLE=head_makers_own VALUE='"${[...ownMakers(),own1].slice(-40).join('/')}"'`);
       }
       if(d.left!==is.left&&s.print_ahead) x.push(`SPOOL_LEFT HEAD=${n} GRAMS=${d.left===''?'OFF':+d.left}`);
       if(x.length){ await gcode(x.join('\n'));
         // Klipper sends its new values a moment later
-        const kept=()=>{ const l=v.heads[n].weight; return (!filamentToo||String(vars()['head_maker_t'+n]||'')===(own1?`${own1}/${d.type}/${d.c}`:''))&&(d.left===is.left||(d.left===''?l==null:l!=null&&Math.abs(l-d.left)<1)) };
+        const kept=()=>{ const l=v.heads[n].weight; return (!filamentToo||saved('head_maker_t')===keepMake&&saved('head_type_t')===keepType)&&(d.left===is.left||(d.left===''?l==null:l!=null&&Math.abs(l-d.left)<1)) };
         for(let i=0;i<12&&!kept();i++){ await pause(250); draw() }
-        if(!kept()) throw Error(filamentToo?'The printer did not keep the name of the make or the grams.':'The printer did not keep the grams.') }
+        if(!kept()) throw Error(filamentToo?'The printer did not keep the make, the type or the grams.':'The printer did not keep the grams.') }
       busy=false; draw(); head(n);
     }catch(e){ busy=false; if(!online) mark(); failed(title)(e) }
   };
@@ -516,7 +526,7 @@ function edit(n){
   const opts=(l,x)=>(l.includes(x)||!x?l:[x,...l]).map(y=>`<option ${y===x?'selected':''}>${esc(y)}</option>`).join('');
   const mark=()=>{ if(!$('#edSave')) return; const c=changed(); $('#edSave').className='b '+(c?'main':'wait'); $('#edSave').disabled=busy; text('#edSave',busy?'Saving':'Save'); $('#edS').innerHTML=spool('#'+d.c,true); $('#edC').value='#'+d.c; dlg.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c==d.c)) };
   const show=()=>{ open(`<div class="dh"><svg viewBox="0 0 64 60" width="64" id="edS"></svg><h2>Edit toolhead ${n}</h2><button class="b sq" data-d="back" aria-label="Back">${ic('x')}</button></div>
-  <div class="ed"><label for="edM">Make</label><select id="edM">${opts(makeList(),d.maker)}<option value="+">Other name</option></select><input id="edN" maxlength="20" aria-label="Name of the make" placeholder="Name of the make" hidden style="grid-column:2"><label for="edT">Type</label><select id="edT">${opts(Object.keys(TEMPS),d.type=='N/A'?'':d.type)}</select><span>Colour</span><div class="sws">${SW.map(c=>`<button data-c="${c}" style="background:#${c}" aria-label="Colour ${c}"></button>`).join('')}</div><label for="edC">Own colour</label><input type="color" id="edC">${s.print_ahead?`<label for="edG">Left, in grams</label><input type="number" id="edG" min="0" max="5000" placeholder="Optional" value="${d.left}">`:''}</div>
+  <div class="ed"><label for="edM">Make</label><select id="edM">${opts(makeList(),d.maker)}<option value="+">Other name</option></select><input id="edN" maxlength="20" aria-label="Name of the make" placeholder="Name of the make" hidden style="grid-column:2"><label for="edT">Type</label><select id="edT">${opts(typeList(),d.type=='N/A'?'':d.type)}</select><span>Colour</span><div class="sws">${SW.map(c=>`<button data-c="${c}" style="background:#${c}" aria-label="Colour ${c}"></button>`).join('')}</div><label for="edC">Own colour</label><input type="color" id="edC">${s.print_ahead?`<label for="edG">Left, in grams</label><input type="number" id="edG" min="0" max="5000" placeholder="Optional" value="${d.left}">`:''}</div>
   ${locked()?`<p class="why muted">${CAN_SAVE?'Pause the print to change make, type or colour.':'Change make, type and colour on the touchscreen for now.'}</p>`:''}<div class="two"><button class="b" data-d="back">Back</button><button class="b" id="edSave" data-d="save">Save</button></div>`,{back,save},back);
   if(!d.type||d.type=='N/A') $('#edT').selectedIndex=-1;
   $('#edM').onchange=e=>{const o=e.target.value=='+';$('#edN').hidden=!o;d.maker=o?$('#edN').value:e.target.value;if(o)$('#edN').focus();mark()}; $('#edN').oninput=e=>{d.maker=e.target.value;mark()}; $('#edT').onchange=e=>{d.type=e.target.value;mark()}; $('#edC').oninput=e=>{d.c=plain(e.target.value);mark()};

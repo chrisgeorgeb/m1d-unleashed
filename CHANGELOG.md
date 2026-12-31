@@ -2,6 +2,25 @@
 
 Versions below 1.0 are betas. Version 1.0 will be the first full version. On the touchscreen, you see the words in bold.
 
+## 0.1.3 Beta
+
+### New
+
+- **34 filament types, and you can add your own.** In groups and with a search, and you can add makes too. A type of your own has its own loading temperature.
+- **Last results of each calibration and test.** Each page also says what it is for and how long it takes
+- **Snooze for maintenance reminders.** For 1 day, 3 days, 1 week or 1 month.
+
+### Better
+
+- **Toolhead Change Test with your own number of changes.** You also find it under Calibrate and in the Printing settings.
+- The Machine Capability Test is now called Toolchange Swap Speed Test.
+- Backup Spool tells types such as PLA and PLA Matte apart.
+
+### Fixed
+
+- **Back always returns to the page you came from**
+- Messages from Sovol's screen program no longer cover the update page. During the update from 0.1.2, a message about a lost connection can still appear. You can ignore it
+
 ## 0.1.2 Beta
 
 ### New

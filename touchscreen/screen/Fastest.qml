@@ -4,6 +4,11 @@ import QtQuick 2.12
 Item {
     id: page
     property bool explain: false
+    property bool came: false           // from what it is for to the result: Back goes there
+    onVisibleChanged: opened()
+    Component.onCompleted: opened()
+    function opened() { explain = visible && ui.detail; came = false; ui.detail = false }
+    onOnChanged: { explain = false; came = false }
     readonly property var t: ui.fastest
     readonly property bool on: ui.fastestOn
     readonly property var r: on ? t : t.last || ({})
@@ -23,11 +28,11 @@ Item {
     // The best value that passed, and the one that failed
     function best(kind) { var v = null; steps.forEach(function(x) { if (x.setting === kind && x.passed) v = x.value }); return v }
     function worst(kind) { var v = null; steps.forEach(function(x) { if (x.setting === kind && !x.passed) v = x.value }); return v }
-    Head { title: "Machine Capability Test"; back: ui.back; noteColor: ui.noStart !== "" ? T.hot : T.muted; note: page.on ? "" : ui.noStart || "Tests this printer and sets the fastest safe speed" }
+    Head { title: "Toolchange Swap Speed Test"; back: page.came ? function() { page.came = false; page.explain = true } : ui.back; noteColor: ui.noStart !== "" ? T.hot : T.muted; note: page.on ? "" : ui.noStart || "Finds the fastest safe speed for toolhead changes" }
     EStop { visible: page.on; anchors.right: parent.right; height: 70 }
     Row {
         anchors.right: parent.right; anchors.rightMargin: page.on ? 224 : 0; spacing: 10
-        Btn { visible: !page.on && page.any; width: 70; icon: "info"; on: page.explain; onTapped: page.explain = !page.explain }
+        Btn { visible: !page.on && page.any && !page.explain && !page.came; width: 70; icon: "info"; onTapped: page.explain = true }
         Btn { visible: !page.on && page.t.can_continue === true; label: "Continue"; enabled: start.enabled; onTapped: page.send(" CONTINUE=1") }
         Btn {
             id: start; width: page.on || page.t.can_continue === true ? 120 : 190; kind: page.on ? "stop" : page.result && !page.explain ? "plain" : "main"; icon: page.on ? "" : page.result ? "refresh-cw" : "play"; label: page.on ? (page.t.stopping ? "Stopping" : "Stop") : page.result ? "Test again" : page.t.can_continue === true ? "Start" : "Start"
@@ -77,21 +82,11 @@ Item {
               onTapped: ask.show("Use this speed?", "The speed \u201cCustom\u201d then uses the test result. You can choose a different speed at any time.", "Use it", "Cancel", function() { ui.want("swap", "the toolhead change speed", "tuned", "HEAD_LIMIT_SAVE") }) }
     }
     // What it does, in a picture, and what the person must know before it starts
-    Rectangle {
-        visible: !page.on && (page.explain || !page.any); y: 80; width: 738; height: page.byHand ? 302 : 376; radius: 14; color: T.panel; clip: true
-        MouseArea { anchors.fill: parent }      // nothing behind it can be pressed
-        Scene { visible: parent.visible; anchors.verticalCenter: parent.verticalCenter; width: 500; kind: "heads" }
-        Rectangle { x: 500; width: 2; height: parent.height; color: T.bg }
-        Column {
-            x: 520; anchors.verticalCenter: parent.verticalCenter; spacing: 26
-            Repeater {
-                model: [["clock", "About 25 min"], ["heater", "Empty the bed"], ["user", "Stay beside the printer"]]
-                Item {
-                    width: 206; height: Math.max(30, words.height)
-                    Image { y: 0; width: 28; height: 28; source: T.icon(modelData[0]); smooth: true; mipmap: true }
-                    Txt { id: words; x: 42; width: 164; size: 22; bold: 500; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: index ? T.text : T.timeTint; text: modelData[1] }
-                }
-            }
-        }
+    TestInfo {
+        visible: !page.on && (page.explain || !page.any); y: 80; height: page.byHand ? 302 : 376; art: "heads"
+        what: "Changes toolheads faster and faster, until this printer cannot do more."; when: page.byHand ? "" : "The speed \u201cCustom\u201d can then use the result."
+        facts: [["clock", "About 25 min"], ["heater", "Empty the bed"], ["user", "Stay beside the printer"]]
+        last: page.any ? page.r.finished > 0 ? T.when(page.r.finished) : "Stopped" : ""; lastColor: page.failed ? T.bad : T.muted
+        onResults: { page.explain = false; page.came = true }
     }
 }

@@ -1,4 +1,4 @@
-# Maintenance reminders for the Sovol M1D. Version 1
+# Maintenance reminders for the Sovol M1D. Version 2
 #
 # Counts the hours spent printing (pauses left out) and the days gone by, shows how
 # much is left before each maintenance job, and says so when a job is due.
@@ -225,15 +225,20 @@ class Maintenance:
             state = 'due'
         elif left <= SOON:
             state = 'soon'
+        # Without a number of days: 10 printing hours or 7 days, whichever comes first
+        until = ((saved.get('later_at') or 0.)
+                 + (saved.get('later_days') or LATER_DAYS) * DAY)
         later = state == 'due' and saved.get('later') is not None and (
-            counted < saved['later'] + LATER_HOURS * 3600.
-            and (saved.get('later_at') is None
-                 or now < saved['later_at'] + LATER_DAYS * DAY))
+            (saved.get('later_days') is not None
+             or counted < saved['later'] + LATER_HOURS * 3600.)
+            and (saved.get('later_at') is None or now < until))
         def number(value, digits=1):
             return None if value is None else round(value, digits)
         return {
             'title': job.title, 'how': job.how, 'state': state,
-            'postponed': bool(later), 'recorded': recorded,
+            'postponed': bool(later),
+            'postponed_until': (round(until) if later and saved.get('later_at')
+                                and saved.get('later_days') else None), 'recorded': recorded,
             'every_hours': every_hours, 'every_days': every_days,
             'changed_by_owner': 'hours' in saved or 'days' in saved,
             'hours_used': number(used), 'days_used': number(days, 0),
@@ -267,6 +272,7 @@ class Maintenance:
             'due': len([1 for j in jobs.values() if j['state'] == 'due']),
             'hours_printed': round((self.data['counted'] + (earlier or 0.))
                                    / 3600., 1),
+            'can_snooze': True,
             'history_read': earlier is not None,
             'clock_ok': now >= CLOCK_OK}
     def _used_part(self, s):
@@ -384,17 +390,20 @@ class Maintenance:
             if name not in names:
                 raise gcmd.error("'%s' isn't due" % (name,))
             names = [name]
+        days = gcmd.get_float('DAYS', None, above=0., maxval=365.)
         self._close_popup()
         now = time.time() if time.time() >= CLOCK_OK else None
         for name in names:
             self.told.discard(name)
             self._saved(name).update({'later': self.data['counted'],
-                                      'later_at': now})
+                                      'later_at': now, 'later_days': days})
         if not names:
             gcmd.respond_info("No maintenance is due")
             return
         self._changed(gcmd, names)
-        gcmd.respond_info("Reminder in %.0f printing hours or %.0f days"
+        gcmd.respond_info("Reminder in %g day%s" % (days, "" if days == 1. else "s")
+                          if days is not None else
+                          "Reminder in %.0f printing hours or %.0f days"
                           % (LATER_HOURS, LATER_DAYS))
     cmd_MAINTENANCE_SET_help = "Change how often a job is due. 0 switches off"
     def cmd_MAINTENANCE_SET(self, gcmd):

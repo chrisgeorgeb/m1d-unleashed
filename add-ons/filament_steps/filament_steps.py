@@ -1,5 +1,5 @@
 # Shows each step of loading and unloading filament on the Sovol M1D, makes Stop work
-# at once, and has choices that make both shorter. Version 13
+# at once, and has choices that make both shorter. Version 14
 #
 #   FILAMENT_OPTION NAME=rewind VALUE=no_wait  Sovol waits for the winding back twice: once
 #                                              while it runs, and as long again after it.
@@ -20,7 +20,8 @@
 #                                              way to an empty head, not only 100 mm
 #   FILAMENT_OPTION NAME=end VALUE=out         push the end out of the feeder after an
 #                                              unload, to change the spool
-#   FILAMENT_BATCH HEADS=2,4 TEMPS=220,240     for the screen, before several heads
+#   FILAMENT_BATCH HEADS=2,4 TEMPS=220,240     for the screen, before several heads. With
+#                              OWN=1 these temperatures replace those of the commands
 #   FILAMENT_BACK HEAD=5       wind new filament back out of the tube, without a head
 #                              change and without heat. Only if it never reached the head
 #   FILAMENT_AT_NOZZLE HEAD=0 VALUE=1  a person saw plastic come out. VALUE=0: none did
@@ -119,7 +120,7 @@ PUSHED_T0_HAND = 60.     # by a person, who sees it come out
 LOOK_FIRST, LOOK_TIME = 8., 1.   # seconds to the first look at the sensors, and between
 LOOK_T0 = .2             # seconds between looks at T0's old end
 LOOK_AGAIN = 10.         # seconds to the next one after an error
-VERSION = 13
+VERSION = 14
 # Holding the heat takes .00238 of T0's full power for each degree above the room, and
 # melting plastic more, about 3 s late. The control swings, so the 40 mm of the push that
 # took the most count. Measured, more for each mm/s of the push:
@@ -229,7 +230,7 @@ class FilamentSteps:
         self.base = {}
         self.job = None
         self.last = None
-        self.batch = ([], 0.)
+        self.batch = ([], 0., False)
         self.changes = 0         # head changes and unloads that new filament waits for
         self.depth = 0           # commands of a load or unload that are running
         self.idle_since = 0.
@@ -334,13 +335,14 @@ class FilamentSteps:
                     'feeding': False, 'loaded': False, 'cut_at': False, 'unsure': False,
                     'why': None, 'away': None,
                     'fed': 0., 'pulled_in': 0., 'feed_total': None,
-                    'batch': [], 'done': [], 'preheated': False, 'cleared': False,
+                    'batch': [], 'own': {}, 'done': [], 'preheated': False, 'cleared': False,
                     'waiting': False, 'failed': False, 'heat': {},
                     'inside': None, 'flows': None, 'purge_speed': 0., 'needs': None}
-        heads, when = self.batch
+        heads, when, own = self.batch
         if self.reactor.monotonic() - when < FORGET:
             self.job['batch'] = heads
-        self.batch = ([], 0.)
+            self.job['own'] = dict(heads) if own else {}
+        self.batch = ([], 0., False)
         self.idle_since = self.reactor.monotonic()
         self.reactor.update_timer(self.timer, self.reactor.NOW)
     def _set_head(self, head):
@@ -679,6 +681,14 @@ class FilamentSteps:
             self._new_job()
         t0 = gcmd.get_command() == '_HEATING_NOZZLE'
         self._set_head(0 if t0 else gcmd.get_int('N', 1))
+        temp = self.job['own'].get(self.job['head'])
+        if temp is not None and gcmd.get_float('T', 0.) > 0.:
+            # A filament type that a person added: its temperature, not the one that
+            # Sovol's screen program keeps for the nearest type that it knows
+            params = dict(gcmd.get_command_parameters(), T='%d' % (temp,))
+            name = gcmd.get_command()
+            gcmd = self.gcode.create_gcode_command(name, ' '.join(
+                [name] + ['%s=%s' % (k, v) for k, v in params.items()]), params)
         self.job['target'] = gcmd.get_float('T', 0.)
         self._stage('heat')
         job = self.job
@@ -2498,7 +2508,8 @@ class FilamentSteps:
             or not all([0 <= h <= 6 for h in heads])
             or not all([150. <= t <= 300. for t in temps])):
             raise gcmd.error("FILAMENT_BATCH needs a temperature for each head")
-        self.batch = (list(zip(heads, temps)), self.reactor.monotonic())
+        self.batch = (list(zip(heads, temps)), self.reactor.monotonic(),
+                      gcmd.get_int('OWN', 0) != 0)
 
     # The choices
     def cmd_FILAMENT_OPTION(self, gcmd):
@@ -2690,6 +2701,7 @@ class FilamentSteps:
                          for h in range(7)],
                'guess': [None if h else self._guess() for h in range(7)],
                'tube': [self._in_tube(h) for h in range(7)],
+               'own_temps': True,
                'commands': ['FILAMENT_BACK', 'FILAMENT_AT_NOZZLE'],
                'can_go_back': [self._why_not_back(h) is None for h in range(7)],
                'new_filament': None if self.far is None else {

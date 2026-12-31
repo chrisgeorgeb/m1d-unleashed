@@ -53,3 +53,19 @@ jobs:
         run: sh tests/test_units.sh
       - name: Download the original of the motor noise cancelling and change it
         run: python3 tests/test_noise_cancelling.py
+  touchscreen:
+    name: Touchscreen pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Open every page and touch each link
+        working-directory: tests/touchscreen
+        run: |
+          npm ci --ignore-scripts
+          npm test

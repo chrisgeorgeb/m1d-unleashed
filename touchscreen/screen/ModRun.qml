@@ -41,11 +41,14 @@ Item {
     function atOnce() { ui.post("/server/m1d_update/install", { version: o.newest }, function(r) { work.look(); if (r === null) ask.show("The update did not start", "Nothing changed. The printer started to operate.", "OK") }) }
     property bool asking: false
     property int misses: 0          // a printer without that part is not asked four times a minute for ever
+    property bool heard: false         // this screen may have started in the middle of an update: the pages wait for the first answer
+    Timer { interval: 4000; running: !work.heard; onTriggered: work.heard = true }
+    Rectangle { visible: !work.heard; anchors.fill: parent; color: T.bg; MouseArea { anchors.fill: parent } }
     function look() {
         if (asking) return
         asking = true
         ui.get("/server/m1d_update/status", function(s) {
-            asking = false
+            asking = false; heard = true
             if (!s || !s.steps) { if (ui.online && ui.mod === null) misses++; return }      // it restarts, or this printer does not have it
             ui.mod = s
             if (s.run && s.run.kind === "ready") {

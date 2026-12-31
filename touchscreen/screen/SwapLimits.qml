@@ -16,7 +16,7 @@ Item {
     function value(id) { return draft[id] !== undefined ? draft[id] : Number(kept[id]) }
     readonly property bool changed: kinds.some(function(k) { return page.value(k.id) !== Number(page.kept[k.id]) })
     readonly property bool asFast: !kinds.some(function(k) { return page.value(k.id) !== Number(page.fast[k.id]) })
-    // What the Machine Capability Test found, or null. It is the limit then, in place of the values of Fast
+    // What the Toolchange Swap Speed Test found, or null. It is the limit then, in place of the values of Fast
     readonly property var tested: { var l = ui.fastest.last; return l && l.state === "passed" ? l.result || null : null }
     readonly property var safe: tested || fast
     readonly property bool asTest: tested !== null && !kinds.some(function(k) { return page.value(k.id) !== Number(page.tested[k.id]) })

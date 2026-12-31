@@ -5,9 +5,9 @@ import "Fault.js" as F
 // Our own flow and K files are in no list: Tools starts them
 Item {
     id: page
-    property string view: "prints"          // "prints" or "calibrations" (both On Device), "usb" or "history"
+    property string view: "prints"          // "prints" or "calibrations" (both Device), "usb" or "history"
     readonly property bool past: view === "history"
-    property string kept: "prints"          // the list that On Device opens
+    property string kept: "prints"          // the list that Device opens
     property bool onlyBad: false            // History: only the prints that did not finish
     property var jobs: null                 // the last prints, from the printer's own history
     readonly property bool usb: view === "usb"
@@ -69,7 +69,7 @@ Item {
         return n.charAt(0).toUpperCase() + n.slice(1)
     }
     // Can this file print now? The filament in the toolheads, as text: the list looks again only when it changes, not with each temperature
-    readonly property string has: JSON.stringify(ui.heads.map(function(h, n) { return { on: ui.active(n), state: h.state, color: String(h.color), type: h.type, grams: ui.gramsOf(n) === "" ? null : parseFloat(ui.gramsOf(n)) } }))
+    readonly property string has: JSON.stringify(ui.heads.map(function(h, n) { return { on: ui.active(n), state: h.state, color: String(h.color), type: h.type, kind: h.kind, grams: ui.gramsOf(n) === "" ? null : parseFloat(ui.gramsOf(n)) } }))
     readonly property var spools: JSON.parse(has)
     readonly property bool tells: !past && ui.ready && !ui.printing
     function listOf(v) { return Array.isArray(v) ? v : v && v.length !== undefined && typeof v !== "string" ? Array.prototype.slice.call(v) : typeof v === "string" && v !== "" ? v.split(/[;,]/) : [] }
@@ -83,7 +83,7 @@ Item {
     function canPrint(l) {
         if (!l.length || spools.length < 7) return null
         var taken = {}, load = [], low = [], missing = 0, wait = []
-        function fits(c, h) { return !taken[h] && spools[h].on && spools[h].type === c.type && qmlWebSocketClient.isColorSimilar(c.color, spools[h].color) && (h === c.i || l.length === 1 || (h > 0 && c.i > 0)) }
+        function fits(c, h) { return !taken[h] && spools[h].on && ui.kinds.fits(spools[h], c.type) && qmlWebSocketClient.isColorSimilar(c.color, spools[h].color) && (h === c.i || l.length === 1 || (h > 0 && c.i > 0)) }
         function take(c, loaded) {
             for (var k = -1; k < 7; k++) { var h = k < 0 ? c.i : k; if (h > 6 || !fits(c, h) || (spools[h].state === 2) !== loaded) continue
                 taken[h] = true; if (!loaded) load.push(h); else if (spools[h].grams !== null && spools[h].grams < c.grams) low.push(h); return true }
@@ -119,7 +119,7 @@ Item {
     Row {
         x: 182; spacing: 6
         Repeater {
-            model: [["prints", "On Device", 122], ["usb", "USB", 72], ["history", "History", 100]]
+            model: [["prints", "Device", 100], ["usb", "USB", 72], ["history", "History", 100]]
             Btn { width: modelData[2]; implicitWidth: 0; size: 20; label: modelData[1]; on: index === 0 ? !page.usb && !page.past : page.view === modelData[0]; onTapped: page.view = index === 0 ? page.kept : modelData[0] }
         }
     }

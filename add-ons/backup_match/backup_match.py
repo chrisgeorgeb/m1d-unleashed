@@ -1,5 +1,5 @@
 # Finds heads that hold the same filament, for backup_spool.cfg.
-# Version 8. Sovol M1D. Tested in a simulation.
+# Version 9. Sovol M1D. Simulated only. Not yet tested on a printer.
 #
 # Backup Spool is one switch: BACKUP_SPOOL_AUTO ENABLE=1 or 0. It stays as it is
 # over a restart. When it is on, loaded heads with the same filament type, maker
@@ -12,13 +12,16 @@
 # The touchscreen's program only knows a few makers. The new touchscreen pages tell
 # it "Generic" for any other one, and keep the real name in save_variables, as
 # head_maker_t2 = "ELEGOO/PLA/ff0000". The name counts while the type and colour in
-# it are still what the head is set to.
+# it are still what the head is set to. The same is true for a filament type that the
+# program does not know: it is told the nearest one, and the real name is in
+# head_type_t2 = "PLA Matte/PLA/ff0000". So PLA and PLA Matte never replace each other.
 import configparser, json, logging, os
 
 SECTION = 'printer_head_'
 KEYS = ('filament_type', 'filament_supplier', 'filament_color')
 HEADS = range(7)
 MAKER_KEY = 'head_maker_t%d'
+TYPE_KEY = 'head_type_t%d'
 UNNAMED = 'generic'
 FACTORY = ('pla', 'sovol', 'ffffffff')
 CHECK_TIME = 1.
@@ -101,16 +104,21 @@ class BackupMatch:
     def read_entries(self):
         self.read_screen()
         saved = self.printer.lookup_object('save_variables').allVariables
-        self.entries = {n: self.named(e, saved.get(MAKER_KEY % (n,)))
+        self.entries = {n: self.named(e, saved.get(MAKER_KEY % (n,)),
+                                      saved.get(TYPE_KEY % (n,)))
                         for n, e in self.on_screen.items()}
-    def named(self, entry, note):
+    def named(self, entry, maker_note, type_note=None):
         kind, maker, colour = entry
+        if maker.lower() == UNNAMED:
+            maker = self.kept(entry, maker_note) or maker
+        return (self.kept(entry, type_note) or kind, maker, colour)
+    def kept(self, entry, note):
+        """The name in a note, if its type and colour are still those of the head."""
         parts = [p.strip() for p in str(note or '').replace('|', ' ').split('/')]
-        if (maker.lower() != UNNAMED or len(parts) != 3 or not parts[0]
-                or parts[1].lower() != kind.lower()
-                or parts[2].lower().lstrip('#')[-6:] != colour[-6:]):
-            return entry
-        return (kind, parts[0], colour)
+        if (len(parts) == 3 and parts[0] and parts[1].lower() == entry[0].lower()
+                and parts[2].lower().lstrip('#')[-6:] == entry[2][-6:]):
+            return parts[0]
+        return None
     def read_screen(self):
         try:
             info = os.stat(self.path)
@@ -231,8 +239,10 @@ class BackupMatch:
     def get_status(self, eventtime):
         groups = self.groups()
         # makers: this version knows the names that the new touchscreen pages keep
+        # types: and the filament types that they keep
         # can_switch: BACKUP_SPOOL_AUTO is there, and no pairs by hand any more
         return {'auto': self.auto, 'can_switch': True, 'makers': True,
+                'types': True,
                 'partners': self.partners(), 'groups': groups,
                 'names': [describe(self.entries[g[0]]) for g in groups],
                 'factory': self.factory()}

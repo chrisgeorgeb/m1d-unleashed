@@ -143,7 +143,8 @@ def ready_for_update():
     b.edit(b.c + 'extruder.cfg', 'max_temp: ', 'max_temp: 1')
     open(b.c + 'head_change_speed.saved', 'w').write('gentle')
     with open(b.c + 'saved_variables.cfg', 'a') as f:
-        f.write("backup_spool_active = True\nhead_maker_t3 = 'Sunlu'\n")
+        f.write("backup_spool_active = True\nhead_maker_t3 = 'Sunlu'\n"
+                "head_makers_own = 'Local make'\nhead_type_t3 = 'Wood/PLA/#885522'\n")
     t = open(b.c + 'printer.cfg').read()
     t = m1d.above(t) + m1d.SAVE_CONFIG
     open(b.c + 'printer.cfg', 'w').write(t + '#*#\n' + SHAPER + '#*#\n#*# [tool T1]\n#*# gcode_z_offset = 0.164\n')
@@ -162,6 +163,7 @@ def look_at_settings(b, speed=True):
     assert open(b.c + 'head_change_speed.saved').read() == 'gentle'
     v = open(b.c + 'saved_variables.cfg').read()
     assert "head_maker_t3 = 'Sunlu'" in v
+    assert "head_makers_own = 'Local make'" in v and "head_type_t3 = 'Wood/PLA/#885522'" in v
     assert 'backup_spool_active' not in v
     assert Moon.database == {'colours': 'dark', 'region': 'UK'}, Moon.database
     assert os.path.exists(b.k + 'extras/head_change_speed.py')
