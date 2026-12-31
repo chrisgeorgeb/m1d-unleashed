@@ -30,7 +30,7 @@ Item {
             }
             Choices {
                 id: speeds; visible: ui.nightSpeeds.length > 1; enabled: page.on; title: "Toolhead Change Speed"; help: "A slower change makes less noise, and the print takes longer"
-                choices: ui.nightSpeeds.map(function(l) { var t = ui.swapSeconds(l[0]); return [l[0], l[1], "", t === null ? "" : "About " + t.toFixed(1) + " s"] }); value: String(page.o.swap); onChosen: (value) => { ui.setNight({ swap: value }) }
+                choices: ui.nightSpeeds.map(function(l) { var t = ui.swapSays(l[0]); return [l[0], l[1], "", t === "" ? "" : "About " + t] }); value: String(page.o.swap); onChosen: (value) => { ui.setNight({ swap: value }) }
             }
             Line { visible: ui.showQuiet; enabled: page.on; title: "Quiet Mode"; help: "The fans of docked toolheads turn slower when the toolhead is cool"; toggle: true; value: page.o.fans ? "On" : "Off"; onTapped: ui.setNight({ fans: !page.o.fans }) }
         }

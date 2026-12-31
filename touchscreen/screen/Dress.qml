@@ -34,7 +34,18 @@ Rectangle {
     readonly property bool shows: box !== null && box.visible
     function drop() { if (needless && shows && on) Qt.callLater(function() { dress.box.close() }) }
     onNeedlessChanged: drop()
-    onShowsChanged: drop()
+    onShowsChanged: { drop(); since = shows ? Date.now() / 1000 : 0; aged = false; turned = 0 }
+    // A window can wait for hours for a person. Then it says from when it is
+    property real since: 0
+    property bool aged: false
+    Timer { interval: 120000; running: dress.shows; onTriggered: dress.aged = true }
+    // "Fan ... isn't turning": when that fan turns for 20 s, the window closes. The message stays in the messages of the printer.
+    // A fan that is off, or that nobody can see, proves nothing: then the window stays
+    readonly property string fan: { var m = shows ? /^\W*(?:Error: )?Fan (\w+) (?:isn't turning|RPM ?= ?0)/i.exec(box.tipText || "") : null; return !m ? "" : (/^fan\d$/i.test(m[1]) ? "fan_generic " : "heater_fan ") + m[1] }
+    onFanChanged: if (fan !== "" || ui.stuckFan !== "") ui.stuckFan = fan
+    readonly property bool turns: { var f = fan !== "" ? ui.s[fan] || {} : {}; return f.speed > 0 && f.rpm > 200 }
+    property int turned: 0
+    Timer { interval: 1000; repeat: true; running: dress.fan !== ""; onTriggered: { dress.turned = dress.turns ? dress.turned + 1 : 0; if (dress.turned >= 20) dress.box.close() } }
     anchors.fill: parent; z: 1000; visible: on; opacity: needless ? 0 : 1; color: T.shade
     onOnChanged: hide()
     Component.onCompleted: hide()
@@ -53,6 +64,7 @@ Rectangle {
                 width: 580; size: dress.words.length > 260 ? 19 : 22; wrapMode: Text.Wrap; maximumLineCount: 11; lineHeight: 1.15
                 horizontalAlignment: dress.buttons === 0 ? Text.AlignHCenter : Text.AlignLeft; text: dress.words
             }
+            Txt { visible: dress.aged && dress.since > 0; width: 580; size: 19; color: T.muted; text: "Since " + T.clock(new Date(dress.since * 1000)) }
             Row {
                 visible: dress.buttons > 0; anchors.right: parent.right; spacing: 10
                 Btn { visible: dress.buttons === 2; width: 285; height: 80; kind: dress.looks ? "stop" : "plain"; label: dress.first; onTapped: dress.press(true) }

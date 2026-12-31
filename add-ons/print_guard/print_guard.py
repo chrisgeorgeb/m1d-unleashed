@@ -1,5 +1,5 @@
 # Keeps pause, resume and cancel safe after an error. For the Sovol M1D.
-# Version 4
+# Version 5
 #
 # Handles these cases:
 #  1. A pause mark that stayed on made every pause in the next print do nothing.
@@ -28,18 +28,27 @@
 #     print still needs T0, Resume waits now until T0 is loaded. If nobody knows
 #     whether it is, there is only a line in the console.
 #     PRINT_WITHOUT_FILAMENT_CHECK goes on anyway, for the rest of the print.
+# 11. A pause and Resume can leave a string over the print. The filament is pulled back
+#     before the drives from and to the print, and goes in again at the print. The
+#     purge and the wipes stay as they are.
 #
 # It wraps commands while Klipper runs and changes none of Sovol's files. It is only
 # loaded if the configuration has a [print_guard] section. If something of it doesn't
 # fit this Klipper, that correction is left out and the printer works as before.
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import logging
+import logging, os
 
 HOLD_TEMP = 40.     # as in Sovol's NOZZLE_HEATER_SAVE
 KNOCK_STATE = '_print_guard_knock'
 T0_SENSOR = 'filament_switch_sensor nozzle_filament_0'
 HEADS = ['extruder'] + ['Nozzle_%d' % n for n in range(1, 7)]
+
+DRIVE_SPEED = 30.   # mm/s for the filament, as in Sovol's slicer profiles
+WARM = 170.         # below this Sovol's macros don't count a head as heated
+LOOK_BACK = 8192    # bytes of the file before the pause
+RUN_UP = 12.        # after so much filament in one go the nozzle is full
+MOST_BACK = 8.      # further back than this is an unload, not a retraction
 
 class ErrorScript:
     # Takes the place of virtual_sdcard's on_error_gcode
@@ -70,12 +79,70 @@ class WatchedGCode:
                 self.guard.knock_failed = True
             raise
 
+class FilamentWatch:
+    # Follows how far one extruder's filament is back in the nozzle during a pause
+    def __init__(self, extruder, back):
+        self.extruder = extruder
+        self.place, self.front, self.lowest = -back, 0., -back
+        self.is_own = 'check_move' in vars(extruder)
+        self.base = extruder.check_move
+        extruder.check_move = self._check_move
+    def _check_move(self, move, ea_index):
+        self.base(move, ea_index)
+        self.place += move.axes_d[ea_index]
+        self.lowest = min(self.lowest, self.place)
+        self.front = max(self.front, self.place)
+        if self.place - self.lowest >= RUN_UP:
+            self.front = self.lowest = self.place
+    def back(self):
+        return self.front - self.place
+    def end(self):
+        if self.is_own:
+            self.extruder.check_move = self.base
+        else:
+            del self.extruder.check_move
+
+def pulled_back(lines, is_absolute):
+    # How far the file itself has the filament back after these lines
+    place = front = last = 0.
+    is_known = not is_absolute
+    for line in lines:
+        words = line.split(';', 1)[0].upper().split()
+        if not words:
+            continue
+        name = words[0]
+        if name in ('M82', 'M83'):
+            is_absolute, is_known = name == 'M82', name == 'M83'
+        elif name == '_T_INNER' or name[:1] == 'T' and name[1:].isdigit():
+            place = front = 0.
+        elif name in ('G0', 'G1', 'G2', 'G3', 'G92'):
+            value = [w[1:] for w in words[1:] if w[0] == 'E']
+            if not value:
+                continue
+            try:
+                value = float(value[0])
+            except ValueError:
+                continue
+            if name != 'G92':
+                if not is_absolute:
+                    place += value
+                elif is_known:
+                    place += value - last
+                front = max(front, place)
+            last, is_known = value, True
+    return front - place
+
 class PrintGuard:
     def __init__(self, config):
         self.printer = config.get_printer()
         self.reactor = self.printer.get_reactor()
         self.gcode = self.printer.lookup_object('gcode')
         self.rest_time = config.getfloat('head_rest_time', 600., minval=0.)
+        self.pause_pull = config.getfloat('pause_pull_back', 1.5, minval=0.,
+                                          maxval=5.)
+        self.in_pause = False
+        self.watches = {}           # {extruder name: FilamentWatch} in a pause
+        self.file_back = 0.
         self.base = {}
         self.active = []
         self.bed_target = 0.
@@ -124,6 +191,8 @@ class PrintGuard:
         for name, func in (
                 ('SDCARD_PRINT_FILE', self.cmd_PRINT_FILE),
                 ('PAUSE', self.cmd_PAUSE), ('RESUME', self.cmd_RESUME),
+                ('PAUSE_BASE', self.cmd_PAUSE_BASE),
+                ('RESUME_BASE', self.cmd_RESUME_BASE),
                 ('CANCEL_PRINT', self.cmd_CANCEL),
                 ('_PARK_CANCEL_TOOLHEADS', self.cmd_PARK),
                 ('SAFE_XY_HOME', self.cmd_SAFE_HOME),
@@ -266,6 +335,7 @@ class PrintGuard:
                   printing_materials_shortage=False)
     def cmd_PRINT_FILE(self, gcmd):
         if not self.sdcard.is_active():
+            self._end_watches()
             self._clear_marks()
             self._set(self.pause, saved_heater_temps={})
             self.clear_height_mark()
@@ -279,17 +349,21 @@ class PrintGuard:
             gcmd.respond_info("Nothing is printing, so there is nothing to"
                               " pause")
             return
+        before, self.in_pause = self.in_pause, True
         try:
             self.base['PAUSE'](gcmd)
         except Exception:
             if self.is_safely_paused():
                 self._cool()
             raise
+        finally:
+            self.in_pause = before
         if self.is_safely_paused():
             self.fan_check = 2
     def cmd_CANCEL(self, gcmd):
         self.clear_height_mark()
         self.bed_target = 0.
+        self._end_watches()
         self.base['CANCEL_PRINT'](gcmd)
     # Faults 2 and 3
     def cmd_RESUME(self, gcmd):
@@ -302,6 +376,11 @@ class PrintGuard:
             self._run("SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=%.1f\n"
                       "TEMPERATURE_WAIT SENSOR=heater_bed MINIMUM=%.1f"
                       % (self.bed_target, self.bed_target - 2.))
+        park = self.shared.variables.get('pause_park_extruder')
+        is_pulling = bool(self.watches) and isinstance(park, dict)
+        if is_pulling:
+            # Sovol's push at the parking place. cmd_RESUME_BASE does it at the print
+            self._set(self.shared, pause_park_extruder=dict(park, e=0))
         try:
             self.base['RESUME'](gcmd)
         except Exception:
@@ -311,6 +390,89 @@ class PrintGuard:
                 self._cool()
                 self.fan_check = 2
             raise
+        finally:
+            if is_pulling:
+                self._set(self.shared, pause_park_extruder=park)
+    # Fault 11
+    def _end_watches(self):
+        for watch in self.watches.values():
+            watch.end()
+        self.watches = {}
+    def _drive(self, length):
+        # Not from the file, so its own count of the filament stays
+        if abs(length) < .001:
+            return
+        move = self.gcode_move
+        move.base_position[3] += length
+        move.last_position[3] += length
+        move.move_with_transform(move.last_position, DRIVE_SPEED)
+    def _can_drive(self):
+        extruder = self.toolhead.get_extruder()
+        if extruder.get_name() == 'flexible_extruder':
+            changer = self.printer.lookup_object('nozzle_changer', None)
+            if (getattr(changer, 'current_nozzle_id', 0) or 0) <= 0:
+                return False
+        return extruder.get_heater().smoothed_temp >= WARM
+    def _back_in_file(self):
+        path = self.sdcard.file_path()
+        if path is None:
+            return 0.
+        end = self.sdcard.get_status(self.reactor.monotonic())['file_position']
+        with open(path, 'rb') as f:
+            f.seek(max(0, end - LOOK_BACK))
+            text = f.read(end - f.tell()).decode('utf-8', 'replace')
+        lines = text.split('\n')
+        if end > LOOK_BACK:
+            del lines[0]
+        back = pulled_back(lines, self.gcode_move.absolute_extrude)
+        back *= self.gcode_move.extrude_factor
+        return back if back <= MOST_BACK else 0.
+    def cmd_PAUSE_BASE(self, gcmd):
+        was_paused = self.pause_resume.is_paused
+        self.base['PAUSE_BASE'](gcmd)
+        # timelapse.cfg uses this command too, and pulls back by itself
+        if not self.in_pause or was_paused or not self.pause_pull:
+            return
+        try:
+            self._end_watches()
+            self.file_back = self._back_in_file()
+            active = self.toolhead.get_extruder().get_name()
+            for name in ('extruder', 'flexible_extruder'):
+                extruder = self.printer.lookup_object(name, None)
+                if extruder is not None:
+                    self.watches[name] = FilamentWatch(
+                        extruder, self.file_back if name == active else 0.)
+            if self._can_drive():
+                self._drive(min(0., self.file_back - self.pause_pull))
+        except Exception:
+            logging.exception("print_guard: can't pull the filament back")
+    def _still_kept(self):
+        # purge_place puts this in by itself, at the next push of the print
+        place = self.printer.lookup_object('purge_place', None)
+        kept = getattr(place, 'kept', None)
+        return kept.get(place._head(), 0.) if kept else 0.
+    def cmd_RESUME_BASE(self, gcmd):
+        watch = self.watches.get(self.toolhead.get_extruder().get_name())
+        if watch is None or not self.pause_resume.is_paused:
+            self.base['RESUME_BASE'](gcmd)
+            return
+        is_ready = False
+        try:
+            if watch.back() > MOST_BACK:
+                logging.info("print_guard: filament %.1f mm back, left alone",
+                             watch.back())
+            elif self._can_drive():
+                self._drive(min(0., watch.back() - max(self.pause_pull,
+                                                       self.file_back)))
+                is_ready = True
+        except Exception:
+            logging.exception("print_guard: can't pull the filament back")
+        # If this fails the print is still paused, and the next Resume purges again
+        self.base['RESUME_BASE'](gcmd)
+        self._end_watches()
+        if is_ready:
+            # As far in as it was when the print was paused
+            self._drive(watch.back() - self.file_back - self._still_kept())
     def _cool(self):
         try:
             hot = {n: t for n, t in self._targets().items() if t > HOLD_TEMP}

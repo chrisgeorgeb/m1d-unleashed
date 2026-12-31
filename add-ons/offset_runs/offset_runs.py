@@ -1,5 +1,5 @@
 # Measures the toolhead offsets several times, for the Sovol M1D.
-# Version 2. Tested in simulation only.
+# Version 3. Tested in simulation only.
 #
 # One run is Sovol's own calibration, unchanged. With 3 or 5 runs, the first one is
 # Sovol's calibration too. After it, the printer homes, and every toolhead is fetched and
@@ -17,11 +17,11 @@ COUNTS = (1, 3, 5)
 # T0 is the zero point: if it moves, the offsets of all other toolheads change by the same
 # amount. So the part that all toolheads share is taken out first, and is T0's. How far
 # apart the runs may then lie, in mm, X and Y and then Z, for 3 and for 5 runs. 95 of 100
-# honest measurements stay inside, from six calibrations of one printer
-LIMITS = {3: (.09, .05), 5: (.10, .05)}
-SHARED_LIMITS = {3: (.06, .07), 5: (.07, .08)}
+# honest measurements stay inside, from five runs in a row on one printer
+LIMITS = {3: (.07, .04), 5: (.08, .04)}
+SHARED_LIMITS = {3: (.05, .05), 5: (.06, .05)}
 # For toolheads that were measured again alone: nothing can be taken out there
-ALONE_LIMITS = {3: (.11, .08), 5: (.12, .09)}
+ALONE_LIMITS = {3: (.09, .06), 5: (.10, .06)}
 ENOUGH = 3                  # toolheads, to tell T0's part from their own
 STICKS_OUT = 5.             # pixels, about 0.055 mm. A clean nozzle has 4 at most
 BLUR = 4.                   # pixels. A sharp picture has 1 to 2
@@ -255,17 +255,30 @@ class OffsetRuns:
         self._g("_T_INNER T=0 MAP=0\nM400")
         reference = self._photo(0, p['t0_x'], p['t0_y'])
         self._height(0)
+        found = {}
         for head in heads:
             self.head = head
-            # As in Sovol's calibration: the push seats the toolhead
-            self._g("_T_INNER T=%d MAP=0\nG91\nG1 E3 F60\nG90\nM400" % head)
+            # Without the 3 mm push of cold filament that Sovol's calibration has: it
+            # changes 0.02 mm at most, and could grind the filament
+            self._g("_T_INNER T=%d MAP=0\nM400" % head)
             centre = self._photo(head, p['t6_x'], p['t6_y'])
             x, y = self._offset(centre, reference)
             # The height is measured at the right place, as in Sovol's calibration
             tool = self._tool(head)
             tool.gcode_x_offset, tool.gcode_y_offset = x, y
             self._g("SYNC_ACTIVE_TOOL_OFFSET_RUNTIME AXES=XY\nM400")
-            self.data[head].append([x, y, self._height(head)])
+            found[head] = (centre, self._height(head))
+        # T0 moves by up to 0.02 mm in Y during a run. So look at it again, and give
+        # each toolhead the place T0 had at its time
+        self.head = 0
+        self._g("_T_INNER T=0 MAP=0\nM400")
+        end = self._photo(0, p['t0_x'], p['t0_y'])
+        for i, head in enumerate(heads):
+            part = (i + 1.) / (len(heads) + 1.)
+            centre, z = found[head]
+            x, y = self._offset(centre, [a + (b - a) * part
+                                         for a, b in zip(reference, end)])
+            self.data[head].append([x, y, z])
         self.head = -1
         if len(heads) == len(self._heads()):
             self.seconds = round(self.reactor.monotonic() - start, 1)

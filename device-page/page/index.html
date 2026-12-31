@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="23-acdd1c9d"><head><meta charset="utf-8">
+<html lang="en" data-build="24-2aabd0df"><head><meta charset="utf-8">
 <title>Sovol M1D device page</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <!-- For the home screen of a phone -->
@@ -17,15 +17,15 @@ mode(); M.addEventListener('change',()=>mode()); new MutationObserver(()=>mode()
 @font-face{font-family:Barlow;font-weight:400;src:url(barlow-latin-400-normal.woff2)}
 @font-face{font-family:Barlow;font-weight:500;src:url(barlow-latin-500-normal.woff2)}
 @font-face{font-family:Barlow;font-weight:600;src:url(barlow-latin-600-normal.woff2)}
-:root{color-scheme:dark;--bg:#000;--panel:#262c33;--btn:#46505b;--press:#5c6874;--line:#56616d;--muted:#d3d9de;--ink:#fff;--dark:#121518;--ok:#5bd898;--hot:#ffbd73;--bad:#ff7a70;--stop:#d12f2f;--time:#a5dbff;--push:#c58bff;--frame:#8b949d;--faded:#66727f;--main:#fff;--mainT:#121518;--mainD:#c9ced3;--well:#181c21;--rule:#3b444e;--hov:#ffffff0d;--hollow:#121518;--tube:#121518;--core:#3a4149;--pic:#000;--onbad:#121518;--edge:#66727f}
-:root[data-mode=light]{color-scheme:light;--bg:#e1e6ea;--panel:#fff;--btn:#bcc8d2;--press:#9bacb9;--line:#8494a1;--muted:#3d4852;--ink:#121518;--ok:#0b7a43;--hot:#8f4700;--bad:#c0261c;--time:#0d3f7a;--push:#7a35c4;--frame:#66727f;--faded:#a9b4be;--main:#1b2229;--mainT:#fff;--mainD:#3c4650;--well:#e1e6ea;--rule:#cfd7dd;--hov:#0000000d;--hollow:#fff;--tube:#a9b4be;--core:#cfd7dd;--pic:#e1e6ea;--onbad:#fff;--edge:#000}
+:root{color-scheme:dark;--bg:#000;--panel:#262c33;--btn:#46505b;--press:#5c6874;--line:#56616d;--muted:#d3d9de;--ink:#fff;--dark:#121518;--ok:#5bd898;--hot:#ffbd73;--bad:#ff7a70;--stop:#d12f2f;--time:#a5dbff;--push:#c58bff;--frame:#8b949d;--faded:#66727f;--main:#fff;--mainT:#121518;--mainD:#c9ced3;--well:#181c21;--rule:#3b444e;--hov:#ffffff0d;--hollow:#121518;--tube:#121518;--core:#3a4149;--pic:#000;--onbad:#121518;--edge:#66727f;--cool:#6db8ff}
+:root[data-mode=light]{color-scheme:light;--bg:#e1e6ea;--panel:#fff;--btn:#bcc8d2;--press:#9bacb9;--line:#8494a1;--muted:#3d4852;--ink:#121518;--ok:#0b7a43;--hot:#8f4700;--bad:#c0261c;--time:#0d3f7a;--push:#7a35c4;--frame:#66727f;--faded:#a9b4be;--main:#1b2229;--mainT:#fff;--mainD:#3c4650;--well:#e1e6ea;--rule:#cfd7dd;--hov:#0000000d;--hollow:#fff;--tube:#a9b4be;--core:#cfd7dd;--pic:#e1e6ea;--onbad:#fff;--edge:#000;--cool:#0a66b8}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.35 Barlow,"Helvetica Neue",Arial,sans-serif;display:flex;flex-direction:column;overflow-x:clip}
 h1,h2,p{margin:0}h1{font-size:22px;font-weight:600}h2{font-size:18px;font-weight:600}
 button,input,select,a{font:inherit;color:inherit}
 .i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.muted{color:var(--muted)}.time{color:var(--time)}.hot{color:var(--hot)}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.muted{color:var(--muted)}.time{color:var(--time)}.hot{color:var(--hot)}.cool{color:var(--cool)}.ok{color:var(--ok)}.bad{color:var(--bad)}
 [hidden]{display:none!important}
 :focus-visible{outline:2px solid var(--time);outline-offset:2px}
 
@@ -187,6 +187,13 @@ body[data-view=status],body[data-view=control]{height:auto;min-height:100%}main{
 dialog{max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}}
 @media(max-height:500px) and (pointer:coarse){#cam:not(.wide){min-height:0;max-height:calc(100dvh - 122px)}}
 @media(max-width:380px){#ctl .t>.i{display:none}#job{grid-template-columns:64px minmax(0,1fr)!important;column-gap:12px}#pic{width:64px!important;height:64px!important}#pc{font-size:32px}#left{font-size:17px}#layer,#next{font-size:14px}}
+/* The colour of a filament */
+.grp{font-size:14px;margin:2px 0 6px}.sws+.grp{margin-top:10px}.cus,.amt{display:flex;gap:8px;margin-top:10px}.amt:first-child{margin-top:0}.amt+.grp{margin:8px 0 0}.cus .b,.amt .b{padding:0 12px}.amt input{flex:1}.amt+.amt .b{flex:1;padding:0 4px;font-size:15px}
+.pick{display:grid;grid-template-columns:120px minmax(0,1fr);gap:20px;align-items:start}.seen{display:grid;gap:8px;text-align:center}.seen i{height:120px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--line)}.seen b{font-weight:600}.ways{min-height:304px}.hsv{display:block;margin:0 0 4px}input+.hsv{margin-top:18px}#wheel+.hsv{margin-top:14px}
+#wheel{position:relative;width:min(230px,100%);aspect-ratio:1;margin:0 auto;border-radius:50%;cursor:crosshair;touch-action:none;background:radial-gradient(closest-side,#fff,#fff0),conic-gradient(from 90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}#wheel u{position:absolute;inset:0;border-radius:50%;background:#000;pointer-events:none}#wheel>i{position:absolute;width:30px;height:30px;margin:-15px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #000;pointer-events:none}
+input.tint{height:40px}input.tint::-webkit-slider-runnable-track{height:28px;border-radius:9px;background:var(--tint);box-shadow:inset 0 0 0 1px var(--line)}input.tint::-webkit-slider-thumb{width:20px;height:38px;margin-top:-5px;border-radius:7px;background:#fff;border:3px solid #fff;box-shadow:0 0 0 2px #000}input.tint::-moz-range-track{height:28px;border-radius:9px;background:var(--tint)}input.tint::-moz-range-progress{background:none}input.tint::-moz-range-thumb{width:14px;height:34px;border-radius:7px;background:#fff;border:3px solid #fff;box-shadow:0 0 0 2px #000}
+#pC{height:48px;width:100%;border:0;border-radius:10px;background:var(--btn);padding:0 12px;font-weight:600;font-size:20px;letter-spacing:.04em}
+@media(max-width:560px){.pick{grid-template-columns:minmax(0,1fr);gap:12px}.seen{grid-template-columns:1fr auto;align-items:center}.seen i{height:48px}.ed .full{grid-column:1/-1}.sws button{width:34px;height:34px}}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="i-nozzle" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="11" rx="2"/><path d="M8 14l3 5h2l3-5"/></symbol>
@@ -275,4 +282,4 @@ dialog{max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-
 <iframe id="mainsail" title="Mainsail" hidden></iframe>
 <dialog id="dlg" tabindex="-1"></dialog>
 <!-- Tabs: take a name out of the list to leave that tab out. Files and Messages then open as windows, as in version 10 -->
-<script>M1D_FILAMENT_SAVE=true;M1D_TABS=['files','messages','versions']</script><script src="app.js?v=acdd1c9d"></script></body></html>
+<script>M1D_FILAMENT_SAVE=true;M1D_TABS=['files','messages','versions']</script><script src="app.js?v=2aabd0df"></script></body></html>

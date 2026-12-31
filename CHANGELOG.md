@@ -2,6 +2,31 @@
 
 Versions below 1.0 are betas. Version 1.0 will be the first full version. On the touchscreen, you see the words in bold.
 
+## 0.1.10 Beta
+
+### New
+
+- **Make your own colours for your spools.** Use the wheel, the sliders or a colour code. The Device page and the touchscreen share them. [Device page](https://chrisgbrown.com/m1d-unleashed/device-page)
+
+### Better
+
+- **Object detection: fewer false alarms in sunlight.** If the bed is close to the nozzles, it goes down to 60 mm first, so that the camera sees it well. It learns from the start again, because it has a new model. Only tested in a simulation and with photos. [Foreign Object Detection](https://chrisgbrown.com/m1d-unleashed/foreign-object-detection)
+- Toolhead Offsets checks 3 or 5 runs more closely. The printer asks you sooner if the runs don't agree. The extra runs no longer push cold filament. Only tested in a simulation so far. [Toolhead Offsets](https://chrisgbrown.com/m1d-unleashed/toolhead-offsets)
+- **Print Details shows the filament on each spool.** You also see the next toolhead and the changes left. The start steps are one touch away
+- Buttons fill in 1000, 750, 500 or 250 g for a spool, and one Save counts for all toolheads
+- A temperature is green only when it is close to its target, and light blue while it is too hot
+- Touch a slider anywhere, and the value goes there
+- During a print, Control opens the Toolheads page. What could disturb the print is grey
+
+### Fixed
+
+- **Fewer strings after a pause.** The filament is pulled back before the toolhead leaves the print and before it comes back. Only tested in a simulation so far. [Pause and resume](https://chrisgbrown.com/m1d-unleashed/pause-resume-after-error)
+- **The time of a Standard tool change is now 14 seconds.** It comes from a test of 100 changes
+- Pause at Layer takes the layer after the next one if the next one has just begun, instead of giving an error
+- The fans keep the speed that you set until the printer has it
+- The message about a fan that isn't turning names the fan, and closes when the fan turns again
+- The result page of an update no longer covers the work of the printer
+
 ## 0.1.9 Beta
 
 ### New

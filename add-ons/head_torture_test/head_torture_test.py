@@ -18,7 +18,7 @@ import json, logging, os, random, time
 T0_EXTRUDER, SHARED_EXTRUDER = 'extruder', 'flexible_extruder'
 MAX_COUNT = 1000
 # Seconds for one change before any has been timed
-GUESS = {'fast': 4.2, 'middle': 5.6, 'steady': 10., 'stock': 15.8}
+GUESS = {'fast': 4.2, 'middle': 5.6, 'steady': 10., 'stock': 14.3}
 MOTORS = {'stepper_x': "T0's left-right motor",
           'dual_carriage': "the T1 to T6 left-right motor",
           'stepper_y': "a front-back motor", 'stepper_y1': "a front-back motor"}

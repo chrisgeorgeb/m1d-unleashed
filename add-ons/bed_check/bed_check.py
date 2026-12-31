@@ -1,4 +1,4 @@
-# Is the bed clear? Sovol M1D, version 7.
+# Is the bed clear? Sovol M1D, version 8.
 #
 # Replaces Sovol's foreign object detection. Before a print it takes one photo with the
 # printer's light on. A small network marks the plate and what lies on it. At first it
@@ -305,10 +305,12 @@ class BedCheck:
             return res
         # If Z isn't homed, the plate in the first photo shows the height
         height = toolhead.get_position()[2] if homed else res['height']
-        while (height >= 0. and res['plate'] and (clear or res['p'] <= OBJECT)
+        while (height >= 0. and res['plate'] and (clear or res['p'] <= OBJECT
+                                                  or height < CLEAR_HEIGHT)
                 and abs(height - CLEAR_HEIGHT) > (2. if homed else 12.)
                and len(self.trail) < LOOKS):
-            # Up to 60 mm is always free. Closer only as far as the photo shows
+            # Down to 60 mm is always free, and from closer the camera sees the plate too
+            # flat to be sure. Up only as far as the photo shows
             now, height = height, max(CLEAR_HEIGHT, height - STEP_DOWN)
             self._move(now, height, homed)
             res = self._look(height if homed else -1.)
@@ -633,6 +635,11 @@ class BedCheck:
             "Photo: %s" % (self._guess(res), res['p'], res['height'],
                            "%.0f mm" % (real,) if homed else "not known",
                            res['photo']))
+        if 0. <= res['height'] < CLEAR_HEIGHT - 15.:
+            gcmd.respond_info(
+                "Bed check test: here the camera sees the bed almost flat, so light on "
+                "the plate can look like a thing. Move Z to 60 mm for a sure result. A "
+                "check before a print does this by itself")
 
     def cmd_BED_CHECK_TRAIN(self, gcmd):
         # It runs beside the commands, so that other pages keep working meanwhile

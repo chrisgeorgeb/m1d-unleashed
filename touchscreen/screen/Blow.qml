@@ -21,6 +21,7 @@ Item {
     readonly property string note: !later ? "" : wanted < 0.005 ? "Stops after homing" : actual < 0.005 ? "Starts after homing" : "Changes after homing"
     readonly property bool moves: Math.abs(run - wanted) > 0.004 && !later
     readonly property bool hot: moves && mine
+    readonly property real live: hot ? Math.min(1, run / cap) : -1       // for the slider, until the fan has the speed
     readonly property string words: run < 0.005 ? "Off" : Math.max(1, Math.round(run * 100)) + "%"
     property bool knows: false
     // The number runs to its value where the fan turns beside it, and after a touch. A print changes the speed all the

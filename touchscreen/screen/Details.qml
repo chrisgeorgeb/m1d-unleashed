@@ -4,7 +4,10 @@ Item {
     id: page
     readonly property var over: ui.printing ? null : ui.ended       // a print that has just ended
     readonly property string how: over ? over.how : ""
-    readonly property bool shows: (over !== null || !ui.starting) && picture.source != ""      // the picture takes the place of the steps
+    readonly property bool shows: over !== null && picture.source != ""      // after it: the picture takes the place of the steps
+    // While it prints: how far, what comes next and the filament. The steps are there at the start, at the end, and after a touch
+    readonly property bool ahead: over === null && ui.printing && !ui.starting && !ui.finishing && !ui.pausedInStart && ui.firstHeat === "" && !looks
+    property bool looks: false
     readonly property int share: over ? over.percent : ui.percent
     // A touch on a value changes it, except during the start steps, which set their own
     readonly property bool tunes: over === null && ui.ready && ui.printing && !ui.starting && !ui.finishing
@@ -33,7 +36,7 @@ Item {
         })
     }
     onPathChanged: weigh()
-    onVisibleChanged: { if (visible) weigh(); else if (slice && !slice.grams) slice = null }
+    onVisibleChanged: { looks = false; if (visible) weigh(); else if (slice && !slice.grams) slice = null }
     readonly property real used: slice && slice.each > 0 && (over === null || ui.stats.filename === over.file) ? Math.max(0, ui.stats.filament_used || 0) * slice.each : -1
     readonly property string filament: !slice || !slice.grams ? "Not known" : used < 0 ? Math.round(slice.grams) + " g" : over ? Math.round(used) + " g" : Math.round(used) + " of " + Math.round(Math.max(used, slice.grams)) + " g"
     Item {
@@ -60,22 +63,21 @@ Item {
         Rectangle {
             x: 12; y: 12; width: 276; height: name.lineCount > 1 ? 190 : 214; radius: 10; color: T.bg; clip: true
             Image { id: picture; anchors.centerIn: parent; width: 260; height: parent.height - 12; fillMode: Image.PreserveAspectFit; asynchronous: true; smooth: true; mipmap: true
-                source: page.over ? page.over.picture || "" : page.file !== "" && !big ? page.file : ui.picture
-                property bool big: false        // the large one can't be read, so use Sovol's copy
-                onStatusChanged: if (status === Image.Error) { ui.forgetPicture(source); if (!big) big = true } }
+                source: page.over ? page.over.picture || "" : ""
+                onStatusChanged: if (status === Image.Error) ui.forgetPicture(source) }
         }
-        Txt { id: name; x: 16; y: lineCount > 1 ? 208 : 236; width: 268; size: 21; bold: 600; wrapMode: Text.Wrap; maximumLineCount: 2; lineHeight: 1; text: page.over ? page.over.name : ui.fileName }
+        Txt { id: name; x: 16; y: lineCount > 1 ? 208 : 236; width: 268; size: 21; bold: 600; wrapMode: Text.Wrap; maximumLineCount: 2; lineHeight: 1; text: page.over ? page.over.name : "" }
         Txt { x: 16; y: 266; width: 150; height: 44; size: 34; bold: 600; text: page.share + "%" }
         Txt { x: 130; y: 270; width: 154; height: 40; size: 20; bold: 600; horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15; color: page.tint; text: page.status }
         Rectangle { x: 16; y: 316; width: 268; height: 8; radius: 4; color: T.line
             Rectangle { visible: page.share > 0; width: Math.max(8, 268 * page.share / 100); height: 8; radius: 4; color: page.tint } }
-        Txt { x: 16; y: 334; width: 268; size: 20; bold: 600; color: T.timeTint; text: page.over ? "" : ui.timeLeft }
     }
-    Rectangle {                     // before that: every stage, with how long it took
-        visible: !page.shows; y: 80; width: 300; height: 376; radius: 14; color: T.panel; clip: true
+    PrintNext { visible: page.ahead; y: 80; width: 300; height: 376; source: page.file; tint: page.tint; status: page.status; onSteps: page.looks = true }
+    Rectangle {                     // every step, with how long it took
+        visible: !page.shows && !page.ahead; y: 80; width: 300; height: 376; radius: 14; color: T.panel; clip: true
         ListView {
             id: list
-            anchors.fill: parent; anchors.margins: 14
+            anchors.fill: parent; anchors.margins: 14; anchors.bottomMargin: page.looks && page.over === null && !ui.starting && !ui.finishing ? 82 : 14
             model: page.over && page.over.stages ? page.over.stages : ui.stages
             boundsBehavior: Flickable.StopAtBounds
             readonly property real each: count > 8 ? Math.max(34, Math.floor(height / count)) : 42       // nine steps fit too
@@ -94,13 +96,14 @@ Item {
                 }
                 Txt {
                     x: 36; height: list.each; width: side.x - 44
-                    text: T.action(modelData.name); fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16; bold: parent.now || modelData.state === "ended" ? 600 : 400
+                    text: T.action(modelData.name).replace(/^(Heating the bed) and cleaning .*$/, "$1"); fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16; bold: parent.now || modelData.state === "ended" ? 600 : 400
                     color: parent.now || modelData.state === "ended" ? T.text : T.muted
                 }
                 Txt { id: side; anchors.right: parent.right; height: list.each; size: 19; color: /^\d/.test(String(modelData.side)) ? T.timeTint : T.muted; text: modelData.side && modelData.side !== "Now" ? modelData.side : "" }
             }
         }
     }
+    Btn { visible: page.looks && page.over === null && !ui.starting && !ui.finishing; x: 14; y: 382; width: 272; height: 60; icon: "chevron-left"; label: "Progress"; onTapped: page.looks = false }
     Rectangle {
         x: 310; y: 80; width: page.over ? 428 : 252; height: 100; radius: 14; color: nowArea.pressed ? T.pressed : T.panel
         readonly property int head: ui.activeHead
@@ -119,7 +122,7 @@ Item {
     Btn {                           // the same tile as on Home
         visible: page.over === null; x: 572; y: 80; width: 166; height: 100
         kind: "tile"; icon: "heater"; label: "Bed"; sub: ui.degrees(ui.bedNow, ui.bed.target, "bed"); subColor: ui.warmth("bed", ui.bed.target, T.muted)
-        heats: ui.isHeating("bed", ui.bed.target); runs: ui.isWarm("bed", ui.bed.target); opens: page.tunes
+        heats: ui.isHeating("bed", ui.bed.target); runs: ui.isWarm("bed", ui.bed.target); cools: ui.isCooling("bed", ui.bed.target); opens: page.tunes
         onTapped: if (page.tunes) ui.askBed()
     }
     MouseArea { x: 310; y: 70; width: 428; height: 24 }     // a finger that lands just below Adjust, Pause or Stop does nothing
@@ -154,10 +157,7 @@ Item {
                     [ui.layerWord, ui.starting || (ui.layerShort === "" && ui.aheadReady && ui.ahead.layers > 0) ? "Not started" : ui.layerShort || "Not known"],
                     ["Running for", T.time(ui.elapsed)],
                     [ui.finishDay === "" || ui.paused ? "Finishes at" : "Ends " + ui.finishDay, ui.finish]
-                ].concat(ui.aheadReady && !ui.oneHead ? [
-                    ["Next toolhead", ui.nextHead === "" ? (Number(ui.changesLeft) > 0 ? "" : "None") : ui.nextHead + (ui.ahead.next_in == null || ui.starting ? "" : ui.ahead.next_in < 15 ? " soon" : " in " + (ui.ahead.next_in < 100 ? Math.round(ui.ahead.next_in / 10) * 10 + " s" : T.time(ui.ahead.next_in)))],
-                    ["Changes left", ui.changesLeft]
-                ] : [["Speed setting", Math.round(ui.speed * 100) + "%"]]).concat([["Part fan", page.blows > 0.001 ? Math.round(page.blows * 100) + "%" : "Off"]])
+                ].concat([["Speed setting", Math.round(ui.speed * 100) + "%"]]).concat([["Part fan", page.blows > 0.001 ? Math.round(page.blows * 100) + "%" : "Off"]]).concat([["Time left", ui.timeLeft !== "" ? ui.timeLeft.replace(/ left$/, "") : ui.finishing ? "None" : "Not known"]])
                 Item {
                     readonly property int fits: page.over ? width - 6 : 112
                     width: page.over ? [126, 128, 156][index % 3] : 146; height: 62

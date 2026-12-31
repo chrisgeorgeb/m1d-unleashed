@@ -23,8 +23,8 @@ Rectangle {
               text: box.line.drags ? "Lift your finger to set it" : note || (!box.speeds ? "The print file can change it again" : ui.paused ? "You can change it when the print continues" : box.line.shown > 1.001 ? "Fast parts can print too thin" : Math.abs(box.line.shown - 1) < 0.001 ? "The speed in the file" : "Normal is 100%") }
         Slider { id: pace; visible: box.speeds; x: 12; y: 150; width: 676; key: "speed"; label: "the speed"; least: 0.5; most: 1.5; by: 0.05; normal: 1; marks: [0.5, 0.75, 1, 1.25, 1.5]; enabled: ui.ready && ui.printing && !ui.paused; value: ui.speedNow
                  script: function(v) { return "M220 S" + Math.round(v * 100) } }
-        Slider { id: blow; visible: !box.speeds; x: 12; y: 150; width: 676; key: "speedfan" + box.fan; label: "the part fan"; marks: [0, 0.25, 0.5, 0.75, 1]; value: ui.blower(box.fan).given
-                 script: function(v) { return "SET_FAN_SPEED FAN=fan" + box.fan + " SPEED=" + v.toFixed(2) } }
+        Slider { id: blow; visible: !box.speeds; x: 12; y: 150; width: 676; key: "speedfan" + box.fan; label: "the part fan"; marks: [0, 0.25, 0.5, 0.75, 1]; value: ui.blower(box.fan).given; live: ui.blower(box.fan).live
+                 script: function(v) { return "SET_FAN_SPEED FAN=fan" + box.fan + " SPEED=" + v.toFixed(2) + " MAP=0" } }
         Btn { visible: box.speeds; x: 24; y: 264; width: 320; height: 76; icon: "rotate-ccw"; label: "Back to 100%"; enabled: pace.enabled && Math.abs(pace.shown - 1) > 0.001; onTapped: pace.put(1, 0) }
         Btn { x: 356; y: 264; width: 320; height: 76; kind: "main"; label: "Close"; onTapped: box.visible = false }
     }

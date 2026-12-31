@@ -4,9 +4,16 @@ import QtQuick 2.12
 // and each one measures if it turns
 Item {
     id: page
-    function speed(fan) { return function(v) { return "SET_FAN_SPEED FAN=" + fan + " SPEED=" + v.toFixed(2) } }
+    // MAP=0: exactly this fan. Without it, the printer sends the command to the other fan while a print uses T0 for another toolhead
+    function speed(fan) { return function(v) { return "SET_FAN_SPEED FAN=" + fan + " SPEED=" + v.toFixed(2) + " MAP=0" } }
     // A fan that is on and does not turn. It needs some seconds to start, so a zero counts only after 5 s
     property var still: ({})
+    // The part fan of the toolhead that prints. In a change no toolhead is on the carriage: the last one counts
+    property int inUse: -1
+    readonly property int headNow: ui.activeHead
+    function seeHead() { if (headNow >= 0) inUse = headNow ? 1 : 0 }
+    onHeadNowChanged: seeHead()
+    Component.onCompleted: seeHead()
     function fanOf(n) { return ui.s[n ? "heater_fan Nozzle_fan_" + n : "heater_fan extruder_fan"] || ({}) }
     readonly property int heard: ui.answers
     onHeardChanged: {
@@ -22,11 +29,14 @@ Item {
         Rectangle {
             id: panel
             readonly property string fan: "fan" + index
-            y: 80 + index * 193; width: 484; height: 183; radius: 14; color: T.panel; enabled: ui.ready
-            Txt { x: 20; y: 22; height: 44; bold: 500; text: index ? "T1 to T6 part fan" : "T0 part fan" }
-            Txt { x: 186; y: 22; width: 180; height: 44; horizontalAlignment: Text.AlignRight; size: 18; color: T.hot; text: blow.drags ? "" : ui.blower(index).note; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14 }
-            Count { fan: index; x: 370; y: 22; width: 94; height: 44; horizontalAlignment: Text.AlignRight; size: 34; opacity: blow.drags ? 0 : 1 }
-            Slider { id: blow; x: 0; y: 66; width: 484; signs: false; key: "speed" + panel.fan; label: "the part fan"; value: ui.blower(index).given; marks: [0, 0.25, 0.5, 0.75, 1]; script: page.speed(panel.fan) }
+            // Each fan command of a print file sets the fan of the toolhead that prints, and switches the other one off
+            readonly property bool rests: ui.printing && !ui.paused && !ui.copies && inUse >= 0 && index !== inUse
+            y: 80 + index * 193; width: 484; height: 183; radius: 14; color: T.panel; enabled: ui.ready && !rests
+            Txt { x: 20; y: 22; height: 44; bold: 500; color: panel.rests ? T.muted : T.text; text: index ? "T1 to T6 part fan" : "T0 part fan" }
+            Txt { visible: panel.rests; anchors.right: parent.right; anchors.rightMargin: 20; y: 22; height: 44; size: 21; color: T.muted; text: "Not used now" }
+            Txt { x: 186; y: 22; width: 180; height: 44; horizontalAlignment: Text.AlignRight; size: 18; color: T.hot; visible: !panel.rests; text: blow.drags ? "" : ui.blower(index).note; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14 }
+            Count { fan: index; x: 370; y: 22; width: 94; height: 44; horizontalAlignment: Text.AlignRight; size: 34; opacity: blow.drags || panel.rests ? 0 : 1 }
+            Slider { id: blow; x: 0; y: 66; width: 484; signs: false; key: "speed" + panel.fan; label: "the part fan"; value: ui.blower(index).given; live: ui.blower(index).live; marks: [0, 0.25, 0.5, 0.75, 1]; script: page.speed(panel.fan) }
         }
     }
     Rectangle {

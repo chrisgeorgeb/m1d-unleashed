@@ -83,7 +83,7 @@ async function begin(){
 // head_empty = T1 to T6 for which _HEAD_LOADED still says 1 after an unload. Only the touchscreen writes the last two.
 // They change while this page is open, so read them again from time to time.
 // The whole list is read, because a missing key is an error in Moonraker's log
-function readT0(){ const w=noted; rpc('server.database.get_item',{namespace:'m1d_screen'}).then(r=>{ if(w!=noted) return; const l=r.value||{}, list=x=>Array.isArray(x)?x.map(Number):[]; t0Kept=l.t0_loaded==null?null:l.t0_loaded; seenTo=Math.max(seenTo,+l.messages_seen||0); lastEnd=l.last_end&&typeof l.last_end=='object'?l.last_end:null; outs=list(l.unloaded); if(!outs.includes(0)) setGone(false); emptied=list(l.head_empty); ownTypes=readTypes(l.own_types); firstMakes=(Array.isArray(l.makes_first)?l.makes_first:[]).map(m=>makeNamed(m)).filter(Boolean); later() }).catch(()=>{}) }
+function readT0(){ const w=noted; rpc('server.database.get_item',{namespace:'m1d_screen'}).then(r=>{ if(w!=noted) return; const l=r.value||{}, list=x=>Array.isArray(x)?x.map(Number):[]; t0Kept=l.t0_loaded==null?null:l.t0_loaded; seenTo=Math.max(seenTo,+l.messages_seen||0); lastEnd=l.last_end&&typeof l.last_end=='object'?l.last_end:null; outs=list(l.unloaded); if(!outs.includes(0)) setGone(false); emptied=list(l.head_empty); ownTypes=readTypes(l.own_types); ownColours=readColours(l.own_colours); firstMakes=(Array.isArray(l.makes_first)?l.makes_first:[]).map(m=>makeNamed(m)).filter(Boolean); later() }).catch(()=>{}) }
 setInterval(()=>{ if(online&&!denied&&!document.hidden) readT0() },10000);
 document.addEventListener('visibilitychange',()=>{ if(online&&!denied&&!document.hidden) readT0() });
 // A load of toolhead 0 counts only after it completed with filament at both sensors. Until then this page shows it as not loaded
@@ -282,8 +282,11 @@ let tip=null, tipOff=0;
 function tell(b){ if(tip) tip.remove(); tip=document.createElement('div'); tip.className='tip'; tip.setAttribute('role','status'); tip.textContent=b.dataset.why; (dlg.open?dlg:document.body).append(tip);
   const r=b.getBoundingClientRect(), w=tip.offsetWidth, h=tip.offsetHeight; tip.style.left=clamp(r.left+r.width/2-w/2,8,innerWidth-w-8)+'px'; tip.style.top=(r.top>h+16?r.top-h-8:r.bottom+8)+'px'; clearTimeout(tipOff); tipOff=setTimeout(()=>{ tip.remove(); tip=null },3500) }
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[aria-disabled=true]'); if(b){ e.stopPropagation(); e.preventDefault(); tell(b) }else if(tip){ tip.remove(); tip=null } },true);
-const heat=(now,to)=>{ if(now==null) return '–'; now=Math.round(now); return to&&Math.abs(now-to)>2?`${now} / ${Math.round(to)}°`:`${now}°` };
-const warm=(now,to)=>!to||now==null||now>to+2?'':now<to-2?'hot':'ok';
+// Green: within 1 degree of the target for the bed, and 3 for a toolhead. It leaves green a little later, so that the colour does not
+// flicker at the limit. Orange: still too cold. Light blue: too hot, it cools down. Outside green both numbers show
+const greens={};
+const warm=(now,to,id='bed')=>{ if(!to||now==null) return ''; const [a,b]=id=='bed'?[1,1.5]:[3,4], g=greens[id], ok=Math.abs(now-to)<=(g===to?b:a); greens[id]=ok?to:0; return ok?'ok':now<to?'hot':'cool' };
+const heat=(now,to,id)=>{ if(now==null) return '–'; const w=warm(now,to,id); now=Math.round(now); return w&&w!='ok'?`${now} / ${Math.round(to)}°`:`${now}°` };
 const mins=x=>{const m=Math.round(x/60);return x<60?'Under 1 min':m>=60?`${Math.floor(m/60)} h ${m%60} min`:`${m} min`};
 const clockOf=x=>{const d=new Date(x*1000);return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
 const when=x=>{ const d=new Date(x*1000); return d.toDateString()==new Date().toDateString()?clockOf(x):d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}) };
@@ -299,7 +302,7 @@ const spool=(c,full)=>full?`<rect x="15" y="9" width="34" height="42" rx="3" fil
  :`<rect x="15" y="23" width="34" height="14" fill="var(--core)"/><rect x="7" y="2" width="9" height="56" rx="4" fill="var(--faded)"/><rect x="48" y="2" width="9" height="56" rx="4" fill="var(--faded)"/>`;
 const ATHEAD=['purge','shape','pull','cool','finish','dock'];
 function tube(h){
-  const n=h.n, on=n==v.sel&&v.ready, y=n?(n==v.carried?12:0):on&&(v.live||!!v.job)?12:0, tint={hot:'var(--hot)',ok:'var(--ok)','':'var(--frame)'}[warm(h.now,h.to)], full=h.state!=0&&(h.state!=4||h.inside);
+  const n=h.n, on=n==v.sel&&v.ready, y=n?(n==v.carried?12:0):on&&(v.live||!!v.job)?12:0, tint={cool:'var(--cool)',hot:'var(--hot)',ok:'var(--ok)','':'var(--frame)'}[warm(h.now,h.to,h.n)], full=h.state!=0&&(h.state!=4||h.inside);
   const j=v.job&&v.job.head===n?v.job:null, load=j&&j.kind=='load', far=h.state==2||h.state==3||h.inside||(load&&(ATHEAD.includes(j.stage)||j.stage=='feed'));
   const moves=(v.p=='print'&&on&&!v.finishing)||(j&&(['feed','purge','pull','rewind'].includes(j.stage)||j.feeding))||h.takes&&h.tube.state!='waiting', end=!full&&!load?0:h.loose?(n?6:-4):far?92+y:n?26:12;
   return `<path d="M45 -400V${72+y}" stroke="${lum(h.c)<.1&&!lightMode()?'#8b949d':'var(--tube)'}" stroke-width="11"/>`
@@ -369,7 +372,7 @@ function draw(){
   $('#fill').style.width=fill+'%'; text('#state',state+((p=='print'||p=='pause')&&!j&&!own.job&&!own.stopping&&!own.pausing&&!own.resuming&&!own.homing&&!v.busy&&view!='status'?' '+Math.floor(fill+1e-6)+'%':''),(p=='ready'||p=='ended')&&tint=='ok'?'muted':tint); $('#fill').style.background=`var(--${bar||tint})`;
   // control
   const n=Math.max(0,v.sel), h=v.heads[n], ok=v.ready;
-  text('#bed b',heat(...v.bed),warm(...v.bed)); text('#noz span','Toolhead '+n); $('#noz span').dataset.short='T'+n; text('#noz b',heat(h.now,h.to),warm(h.now,h.to)); for(const e of [$('#bed'),$('#noz')]){ lock(e,!ok?v.lock:v.work&&!v.live||v.stirs?v.lock:''); e.classList.toggle('read',ok&&!!e.dataset.why) }
+  text('#bed b',heat(...v.bed),warm(...v.bed)); text('#noz span','Toolhead '+n); $('#noz span').dataset.short='T'+n; text('#noz b',heat(h.now,h.to,h.n),warm(h.now,h.to,h.n)); for(const e of [$('#bed'),$('#noz')]){ lock(e,!ok?v.lock:v.work&&!v.live||v.stirs?v.lock:''); e.classList.toggle('read',ok&&!!e.dataset.why) }
   // A job holds the printer's commands, so heat off or a new temperature would only come after it
   lock($('#cool'),v.live?'The print needs the heaters. Stop the print first.':v.lock||(v.bed[1]||v.heads.some(h=>h.to)?'':'No heater is on.')); $('#light').setAttribute('aria-checked',v.light); lock($('#light'),ok?'':v.lock);
   $('#tA').setAttribute('aria-selected',tab.at=='adj'); $('#tM').setAttribute('aria-selected',tab.at=='mov'); $('#adj').hidden=tab.at!='adj'; $('#mov').hidden=tab.at!='mov';
@@ -390,9 +393,9 @@ function draw(){
     e.classList.toggle('on',on); put('.sp',spool(h.c,full));
     const dot=e.querySelector('.dot'), d='dot'+(h.push||h.loose?' push':h.state==1||h.state==3?' ring':''); if(dot.className!==d) dot.className=d; dot.hidden=!full||h.state==4;
     put('.mat',full?h.type||'\u00a0':'\u00a0','textContent'); put('.gr',h.left==null?'\u00a0':Math.round(h.left)+' g','textContent'); e.querySelector('.gr').classList.toggle('hot',low); put('.path',tube(h));
-    const g=e.querySelector('.deg'); put('.deg',PHONE.matches?heat(h.now):heat(h.now,h.to),'textContent'); g.className='deg '+warm(h.now,h.to);
+    const g=e.querySelector('.deg'); put('.deg',PHONE.matches?heat(h.now):heat(h.now,h.to,n),'textContent'); g.className='deg '+warm(h.now,h.to,n);
     put('.st',h.takes?({waiting:'Waiting',back:'Going back'}[h.tube.state]||'Feeding'):h.tube&&h.tube.state=='stuck'?'Stuck':low&&v.live?'Low':on?(n?'Selected':'In use'):p=='print'&&n===v.ahead.next_head?'Next':n===v.carried?'On carriage':'','textContent'); e.querySelector('.st').classList.toggle('bad',low&&v.live||!!h.tube&&h.tube.state=='stuck');
-    e.setAttribute('aria-label',`Toolhead ${n}, ${h.maker} ${h.type}, ${['empty','not loaded','loaded','AFS empty',''][h.state]}, ${heat(h.now,h.to)}`);
+    e.setAttribute('aria-label',`Toolhead ${n}, ${h.maker} ${h.type}, ${['empty','not loaded','loaded','AFS empty',''][h.state]}, ${heat(h.now,h.to,n)}`);
   });
   text('#news',v.news?String(v.news):''); $('#news').hidden=!v.news; if(!tabbed('messages')) html('#bell2',ic('bell')+(v.news?`<span class="count">${v.news}</span>`:'')); $('#bell2').style.width=v.news?'66px':''; lock($('#files2'),online?'':v.lock); if(view=='files') marks(); if(view=='messages') msgsDraw(); if(view=='files'&&online&&!list&&!listWhy) readFiles();
   { const n=(s.maintenance||{}).jobs; dueJobs=n?Object.values(n).filter(j=>j&&j.state=='due'&&!j.postponed).map(j=>j.title||''):[] }
@@ -516,7 +519,7 @@ function head(n){
     const able=v.free&&h.told&&h.type!='N/A'&&h.max>0, load=able&&!h.loose&&h.state!=2&&h.state!=3&&(h.state!=0||!n)&&!h.takes, unload=able&&!h.loose&&!h.endIn&&!h.takes&&(h.state==2||h.inside||h.unsure||n>0&&h.state==1);
     const need=h.needs!=null&&v.live?h.needs:null;
     $('#hS').innerHTML=spool(h.c,full);
-    $('#hF').innerHTML=`<dt>Filament</dt><dd>${h.told?esc(`${h.maker} ${h.type}`):'Not set'}</dd>${h.left!=null?`<dt>Remaining filament</dt><dd>${Math.round(h.left)} g</dd>`:''}${h.state==4?'':`<dt>State</dt><dd>${h.push&&!h.inside?'Push it in':h.loose||h.endIn?'Unloaded':h.tube?({waiting:'Waiting for the AFS',back:'Winding the filament back',moving:'Feeding into the AFS'+(h.tube.total>0?' '+clamp(Math.round(100*h.tube.distance/h.tube.total),0,100)+'%':''),stuck:'Not moving'}[h.tube.state]||'Ready to load'):['Empty','Not loaded','Loaded','AFS empty'][h.state]}</dd>`}<dt>Temperature</dt><dd class="${warm(h.now,h.to)}">${heat(h.now,h.to)}</dd>${h.fan==null?'':`<dt>Nozzle fan</dt><dd>${h.fan>0?Math.round(h.fan*100)+'%':'Off'}</dd>`}${need!=null?`<dt>Needed for this print</dt><dd ${h.left!=null&&h.left<need?'class="bad"':''}>${Math.round(need*10)/10} g</dd>`:''}`;
+    $('#hF').innerHTML=`<dt>Filament</dt><dd>${h.told?esc(`${h.maker} ${h.type}`):'Not set'}</dd>${h.left!=null?`<dt>Remaining filament</dt><dd>${Math.round(h.left)} g</dd>`:''}${h.state==4?'':`<dt>State</dt><dd>${h.push&&!h.inside?'Push it in':h.loose||h.endIn?'Unloaded':h.tube?({waiting:'Waiting for the AFS',back:'Winding the filament back',moving:'Feeding into the AFS'+(h.tube.total>0?' '+clamp(Math.round(100*h.tube.distance/h.tube.total),0,100)+'%':''),stuck:'Not moving'}[h.tube.state]||'Ready to load'):['Empty','Not loaded','Loaded','AFS empty'][h.state]}</dd>`}<dt>Temperature</dt><dd class="${warm(h.now,h.to,h.n)}">${heat(h.now,h.to,h.n)}</dd>${h.fan==null?'':`<dt>Nozzle fan</dt><dd>${h.fan>0?Math.round(h.fan*100)+'%':'Off'}</dd>`}${need!=null?`<dt>Needed for this print</dt><dd ${h.left!=null&&h.left<need?'class="bad"':''}>${Math.round(need*10)/10} g</dd>`:''}`;
     const said=why||(h.state==2?'':'You cannot do this now.');
     lock($('#hL'),load?'':h.state==2&&!v.lock?`Toolhead ${n} is already loaded.`:said); lock($('#hU'),unload?'':h.state==0&&!v.lock?`Toolhead ${n} has no filament to unload.`:said||'You cannot do this now.'); lock($('#hT'),!v.ready||v.work&&!v.live||v.stirs?v.lock:''); lock($('#hE'),!v.known?v.lock:(CAN_SAVE&&!v.runs?!filWs:!s.print_ahead)?'The filament service is not responding.':''); text('#hW',filWs?why:'The filament service is not responding.');
   };
@@ -532,6 +535,47 @@ let firstMakes=[];
 const makeList=()=>{ const seen={}; return [...firstMakes,...SOVOLS,...MAKERS,...ownMakers()].filter(m=>{ const k=m.toLowerCase(); return !seen[k]&&(seen[k]=true) }) };
 const makeNamed=t=>{ const n=cleanMaker(t), l=n.toLowerCase(); return [...SOVOLS,...MAKERS,...firstMakes,...ownMakers()].find(m=>m.toLowerCase()==l)||n };
 const TEMPS={'PLA':[190,220],'PLA-Silk':[210,240],'PLA-CF':[210,230],'PETG':[210,250],'ABS':[250,280],'ASA':[240,260],'TPU':[230,250],'TPU-80A':[230,250],'TPU-85A':[230,250],'TPU-90A':[230,250],'TPU-95A':[230,250],'PC':[250,300],'PA':[240,270],'PA-CF':[240,270],'PVA':[190,220]};
+// The custom colours of the user. The touchscreen shows the same list: the newest first
+const COLOURS_KEPT=12, readColours=l=>[...new Set((Array.isArray(l)?l:[]).map(c=>/^#[0-9a-f]{6}$/i.test(String(c))?String(c).slice(1).toLowerCase():'').filter(Boolean))].slice(0,COLOURS_KEPT);
+let ownColours=[];
+// Reads the list again before it writes, because the touchscreen can have a new colour
+async function changeColours(f){
+  const now=readColours((await rpc('server.database.get_item',{namespace:'m1d_screen',key:'own_colours'}).catch(e=>{ if(/not found|404/i.test(e.message)) return {}; throw e })).value), next=f(now).slice(0,COLOURS_KEPT);
+  await rpc('server.database.post_item',{namespace:'m1d_screen',key:'own_colours',value:next.map(c=>'#'+c)}); ownColours=next;
+}
+const keepColour=c=>SW.includes(c)?Promise.resolve():changeColours(l=>[c,...l.filter(x=>x!==c)]), dropColour=c=>changeColours(l=>l.filter(x=>x!==c));
+const toHsv=c=>{ const [r,g,b]=[0,2,4].map(i=>parseInt(c.slice(i,i+2),16)/255), m=Math.max(r,g,b), d=m-Math.min(r,g,b); return [d?((m==r?(g-b)/d:m==g?(b-r)/d+2:(r-g)/d+4)*60+360)%360:0,m?d/m:0,m] };
+const fromHsv=(h,s,v)=>[5,3,1].map(n=>{ const k=(n+h/60)%6; return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1)))).toString(16).padStart(2,'0') }).join('');
+// One colour, three ways to choose it: a wheel, sliders, or the code from the maker of the filament
+let way='wheel';
+function pickColour(start,use,back){
+  let [h,s,b]=toHsv(start), code=start, busy=false;
+  const WAYS=[['wheel','Wheel'],['sliders','Sliders'],['code','Code']], bar=(k,n,max)=>`<label class="hsv" for="p${k}">${n}</label><input type="range" class="tint" id="p${k}" min="0" max="${max}">`;
+  open(`<div class="dh"><h2>Custom Colour</h2><button class="b sq" data-d="cancel" aria-label="Back">${ic('x')}</button></div><div class="tabs" role="tablist">${WAYS.map(w=>`<button role="tab" data-d="${w[0]}">${w[1]}</button>`).join('')}</div>
+  <div class="pick"><div class="seen"><i id="pNow"></i><b id="pHex"></b></div><div class="ways">
+  <div data-w="wheel"><div id="wheel" tabindex="0" role="slider" aria-label="Colour and strength. Use the arrow keys." aria-valuemin="0" aria-valuemax="359"><u></u><i></i></div>${bar('W','Brightness',100)}</div>
+  <div data-w="sliders">${bar('H','Colour',359)}${bar('S','Strength',100)}${bar('B','Brightness',100)}</div>
+  <div data-w="code"><label class="hsv" for="pC">Colour code</label><input id="pC" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="#32FF00"><p class="why muted" id="pWhy"></p></div></div></div>
+  <div class="two"><button class="b" data-d="cancel">Cancel</button><button class="b main" data-d="use" id="pUse">Use this colour</button></div>`,
+    {cancel(){ if(!busy) back() },async use(){ if(busy||!code) return; busy=true; mark(); const c=code; try{ await keepColour(c) }catch(e){ busy=false; use(c); if(online){ failed('The colour was not added to Your Colours')(e); redo=()=>use(c) } return } busy=false; use(c) },
+     ...Object.fromEntries(WAYS.map(w=>[w[0],()=>{ way=w[0]; if(way=='code') put(); mark(); if(way=='code'&&!PHONE.matches) $('#pC').focus() }]))},()=>{ if(!busy) back() });
+  const W=$('#wheel'), put=()=>{ $('#pC').value='#'+(code||fromHsv(h,s,b)).toUpperCase() };
+  const mark=()=>{ if(!$('#pNow')) return; const full=fromHsv(h,s,1), c=code||fromHsv(h,s,b); dlg.querySelectorAll('[data-w]').forEach(e=>e.hidden=e.dataset.w!=way); dlg.querySelectorAll('[role=tab]').forEach(e=>e.setAttribute('aria-selected',e.dataset.d==way));
+    $('#pNow').style.background='#'+c; text('#pHex',code?'#'+code.toUpperCase():'–'); W.querySelector('u').style.opacity=1-b; const a=h*Math.PI/180, k=W.querySelector('i'); k.style.left=50+50*s*Math.cos(a)+'%'; k.style.top=50+50*s*Math.sin(a)+'%'; k.style.background='#'+c; W.setAttribute('aria-valuenow',Math.round(h)); W.setAttribute('aria-valuetext','#'+c);
+    const set=(q,x,l)=>{ const e=$(q); if(document.activeElement!==e||+e.value!==Math.round(x)) e.value=Math.round(x); e.style.setProperty('--tint',`linear-gradient(90deg,${l})`) };
+    set('#pW',b*100,`#000,#${full}`); set('#pB',b*100,`#000,#${full}`); set('#pS',s*100,`#${fromHsv(h,0,b)},#${fromHsv(h,1,b)}`); set('#pH',h,'#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00');
+    text('#pWhy',code?'Many makes show this code on their website or on the box.':'Type six characters: 0 to 9 and A to F.'); lock($('#pUse'),code?'':'The colour code is not complete.'); $('#pUse').disabled=busy; text('#pUse',busy?'Saving':'Use this colour') };
+  const now=()=>{ code=fromHsv(h,s,b); mark() };
+  // A new hue on black or white would show nothing
+  const seen=()=>{ if(b<.05) b=1 };
+  const at=e=>{ const r=W.getBoundingClientRect(), x=(e.clientX-r.left)/r.width*2-1, y=(e.clientY-r.top)/r.height*2-1; h=(Math.atan2(y,x)*180/Math.PI+360)%360; s=Math.min(1,Math.hypot(x,y)); seen(); now() };
+  W.onpointerdown=e=>{ e.preventDefault(); W.focus({preventScroll:true}); try{ W.setPointerCapture(e.pointerId) }catch(x){} W.held=true; at(e) }; W.onpointermove=e=>{ if(W.held) at(e) }; W.onpointerup=W.onpointercancel=W.onlostpointercapture=()=>{ W.held=false };
+  W.onkeydown=e=>{ const k={ArrowLeft:[-4,0],ArrowRight:[4,0],ArrowUp:[0,.04],ArrowDown:[0,-.04]}[e.key]; if(!k) return; e.preventDefault(); h=(h+k[0]+360)%360; s=clamp(s+k[1],0,1); seen(); now() };
+  $('#pW').oninput=$('#pB').oninput=e=>{ b=e.target.value/100; now() }; $('#pS').oninput=e=>{ s=e.target.value/100; seen(); now() }; $('#pH').oninput=e=>{ h=+e.target.value; if(s<.05) s=1; seen(); now() };
+  $('#pC').oninput=e=>{ let x=e.target.value.trim().replace(/^#/,'').toLowerCase(); if(/^[0-9a-f]{3}$/.test(x)&&e.inputType=='insertFromPaste') x=[...x].map(y=>y+y).join(''); code=/^[0-9a-f]{6}$/.test(x)?x:''; if(code) [h,s,b]=toHsv(code); mark() };
+  $('#pC').onkeydown=e=>{ if(e.key=='Enter'&&code){ e.preventDefault(); $('#pUse').click() } };
+  put(); mark();
+}
 const SW=['000000','6a6a6a','ffffff','ff0000','ff7b00','eeff00','00ff80','0084ff','0800ff','9956e5','d8b2d2','bc948a','b08a5e','744242'];
 // The types of the touchscreen, roughly by use: the name, then the nearest types of Sovol's program, the best one first. That program is told only
 // a type that it knows. The printer keeps the name beside the toolhead, with the type and colour it belongs to
@@ -543,7 +587,7 @@ const typeList=()=>{ const seen={}; return [...KINDS.map(k=>{ const b=told(k[0])
 const readTypes=l=>(Array.isArray(l)?l:[]).filter(o=>o&&o.name&&o.like).map(o=>({name:cleanMaker(o.name),like:String(o.like),heat:clamp(Math.round(+o.heat)||(TEMPS[told(o.like)]||[0,220])[1],180,300)})).filter(o=>o.name);
 const cleanMaker=t=>String(t).replace(/[^A-Za-z0-9 .+-]/g,' ').replace(/\s+/g,' ').trim().slice(0,20);
 function edit(n){
-  const h=v.heads[n], is={maker:h.maker,type:h.type,c:plain(h.c),left:h.weight==null?'':String(Math.round(h.weight))}, d={...is}, locked=()=>!CAN_SAVE||v.runs; let busy=false;
+  const h=v.heads[n], is={maker:h.maker,type:h.type,c:plain(h.c),left:h.weight==null?'':String(Math.round(h.weight))}, d={...is}, locked=()=>!CAN_SAVE||v.runs; let busy=false, shown='';
   const changed=()=>['maker','type','c','left'].some(k=>d[k]!==is[k]);
   const back=()=>{ if(busy) return; if(changed()) ask(); else head(n) };
   const save=async()=>{
@@ -569,14 +613,16 @@ function edit(n){
   };
   const ask=()=>open(`${top('Save the changes?')}<p class="muted">You changed the filament of toolhead ${n}.</p><div class="two"><button class="b" data-d="no">Discard</button><button class="b main" data-d="yes">Save</button></div>`,{yes(){show();save()},no(){head(n)}},()=>show());
   const opts=(l,x)=>(l.includes(x)||!x?l:[x,...l]).map(y=>`<option ${y===x?'selected':''}>${esc(y)}</option>`).join('');
-  const mark=()=>{ if(!$('#edSave')) return; const c=changed(); $('#edSave').className='b '+(c?'main':'wait'); $('#edSave').disabled=busy; text('#edSave',busy?'Saving':'Save'); $('#edS').innerHTML=spool('#'+d.c,true); $('#edC').value='#'+d.c; dlg.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c==d.c)) };
+  const mark=()=>{ if(!$('#edSave')) return; const c=changed(); $('#edSave').className='b '+(c?'main':'wait'); $('#edSave').disabled=busy; text('#edSave',busy?'Saving':'Save'); $('#edS').innerHTML=spool('#'+d.c,true); $('#edR').hidden=locked()||!ownColours.includes(d.c); if($('#edL')) $('#edL').hidden=d.left!==''; dlg.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c==d.c)) };
+  const swatch=c=>`<button data-c="${c}" style="background:#${c}" aria-label="Colour ${c}"></button>`, mine=()=>{ if(!$('#edY')) return; shown=ownColours.join(); $('#edY').innerHTML=ownColours.map(swatch).join(''); $('#edY').hidden=$('#yT').hidden=!ownColours.length; if(locked()) $('#edY').querySelectorAll('button').forEach(b=>b.disabled=true); mark() };
   const show=()=>{ open(`<div class="dh"><svg viewBox="0 0 64 60" width="64" id="edS"></svg><h2>Edit Toolhead ${n}</h2><button class="b sq" data-d="back" aria-label="Back">${ic('x')}</button></div>
-  <div class="ed"><label for="edM">Make</label><select id="edM">${opts(makeList(),d.maker)}<option value="+">Other name</option></select><input id="edN" maxlength="20" aria-label="Name of the make" placeholder="Name of the make" hidden style="grid-column:2"><label for="edT">Type</label><select id="edT">${opts(typeList(),d.type=='N/A'?'':d.type)}</select><span>Colour</span><div class="sws">${SW.map(c=>`<button data-c="${c}" style="background:#${c}" aria-label="Colour ${c}"></button>`).join('')}</div><label for="edC">Custom colour</label><input type="color" id="edC">${s.print_ahead?`<label for="edG">Remaining, in grams</label><input type="number" id="edG" min="0" max="5000" placeholder="Optional" value="${d.left}">`:''}</div>
-  ${locked()?`<p class="why muted">${CAN_SAVE?'Pause the print to change make, type or colour.':'Change the make, type and colour on the touchscreen.'}</p>`:''}<div class="two"><button class="b" data-d="back">Back</button><button class="b" id="edSave" data-d="save">Save</button></div>`,{back,save},back);
+  <div class="ed"><label for="edM">Make</label><select id="edM">${opts(makeList(),d.maker)}<option value="+">Other name</option></select><input id="edN" maxlength="20" aria-label="Name of the make" placeholder="Name of the make" hidden style="grid-column:2"><label for="edT">Type</label><select id="edT">${opts(typeList(),d.type=='N/A'?'':d.type)}</select><span>Colour</span><div class="full"><p class="muted grp" id="yT">Your Colours</p><div class="sws" id="edY"></div><p class="muted grp">Standard Colours</p><div class="sws">${SW.map(swatch).join('')}</div><div class="cus"><button class="b" id="edC" data-d="mix">Custom Colour</button><button class="b" id="edR" data-d="drop" hidden>Remove</button></div></div>${s.print_ahead?`<label for="edG">Remaining, in grams</label><div class="full"><div class="amt"><input type="number" id="edG" inputmode="numeric" min="0" max="5000" placeholder="Not set" value="${d.left}"><button class="b" data-d="g">Clear</button></div><div class="amt">${[1000,750,500,250].map(g=>`<button class="b" data-d="g${g}">${g} g</button>`).join('')}</div><p class="muted grp" id="edL">The printer does not warn you when filament is low.</p></div>`:''}</div>
+  ${locked()?`<p class="why muted">${CAN_SAVE?'Pause the print to change make, type or colour.':'Change the make, type and colour on the touchscreen.'}</p>`:''}<div class="two"><button class="b" data-d="back">Back</button><button class="b" id="edSave" data-d="save">Save</button></div>`,{back,save,mix(){ if(!locked()&&!busy) pickColour(d.c||'32ff00',c=>{ d.c=c; show() },show) },drop(){ const c=d.c; if(busy) return; dropColour(c).then(mine,e=>{ if(online){ failed('The colour was not removed')(e); redo=show } }) },
+    ...Object.fromEntries(['',1000,750,500,250].map(g=>['g'+g,()=>{ d.left=String(g); $('#edG').value=d.left; mark() }]))},back); mine();
   if(!d.type||d.type=='N/A') $('#edT').selectedIndex=-1;
-  $('#edM').onchange=e=>{const o=e.target.value=='+';$('#edN').hidden=!o;d.maker=o?$('#edN').value:e.target.value;if(o)$('#edN').focus();mark()}; $('#edN').oninput=e=>{d.maker=e.target.value;mark()}; $('#edT').onchange=e=>{d.type=e.target.value;mark()}; $('#edC').oninput=e=>{d.c=plain(e.target.value);mark()};
-  if($('#edG')) $('#edG').oninput=e=>{d.left=e.target.value===''?'':String(clamp(Math.round(+e.target.value||0),0,5000));mark()}; dlg.querySelector('.sws').onclick=e=>{if(e.target.dataset.c){d.c=e.target.dataset.c;mark()}}; if(locked()){ ['#edM','#edT','#edC'].forEach(q=>$(q).disabled=true); dlg.querySelectorAll('[data-c]').forEach(b=>b.disabled=true) } mark() };
-  show();
+  $('#edM').onchange=e=>{const o=e.target.value=='+';$('#edN').hidden=!o;d.maker=o?$('#edN').value:e.target.value;if(o)$('#edN').focus();mark()}; $('#edN').oninput=e=>{d.maker=e.target.value;mark()}; $('#edT').onchange=e=>{d.type=e.target.value;mark()};
+  if($('#edG')) $('#edG').oninput=e=>{d.left=e.target.value===''?'':String(clamp(Math.round(+e.target.value||0),0,5000));mark()}; dlg.querySelectorAll('.sws').forEach(l=>l.onclick=e=>{if(e.target.dataset.c){d.c=e.target.dataset.c;mark()}}); if(locked()){ ['#edM','#edT','#edC'].forEach(q=>$(q).disabled=true); dlg.querySelectorAll('[data-c]').forEach(b=>b.disabled=true) } mark(); live=()=>{ if(ownColours.join()!==shown) mine() } };
+  show(); readT0();
 }
 // ---------- before a print: the file, its filaments, the toolheads ----------
 // The three steps of the touchscreen, with its rules, so that both choose the same toolheads and send the same commands.

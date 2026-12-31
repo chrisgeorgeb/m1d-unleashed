@@ -6,6 +6,11 @@ Item {
     id: work
     readonly property var o: ui.mod || ({})
     readonly property var r: o.run || null
+    // The result of an update waits while the printer works. It comes back when the work is done and its own result page is closed
+    readonly property bool worksNow: ui.full !== null || ui.fullEnd !== null || ui.work !== null || ui.busy || ui.calibrating
+    property bool aside: false
+    onWorksNowChanged: turnAside.restart()
+    Timer { id: turnAside; interval: 3000; onTriggered: work.aside = work.worksNow }       // the light alone looks like work for a second
     property string closed: ""         // the result that was closed here. It goes away without an answer from the printer too
     // Around a firmware update by Sovol: first this one makes ready, then Sovol's update runs, then the upgrades come back
     readonly property bool readies: !!r && r.kind === "ready"
@@ -27,7 +32,7 @@ Item {
         return out.join(", ")
     }
     readonly property string doAgain: !returned ? "" : ((r.measure || []).length > 0 ? "Do again on Calibrate: " + lost(r.measure) + ". " : "Your settings and calibrations are back. ") + ((r.sections || []).some(function(x) { return /simplyprint/.test(x) }) ? "Link SimplyPrint again." : "")
-    readonly property string at: r && !(readies && r.state === "done") && !(String(r.id) === closed && r.state !== "working") && !(r.state !== "working" && ui.printing) ? String(r.state) : ""        // a print that started since then is more important than the result
+    readonly property string at: r && !(readies && r.state === "done") && !(String(r.id) === closed && r.state !== "working") && !(r.state !== "working" && (ui.printing || aside && !readies)) ? String(r.state) : ""        // a print that started since then is more important than the result
     readonly property bool runs: at === "working"
     readonly property bool fine: at === "done"
     readonly property bool returns: runs && r.back === true

@@ -58,6 +58,10 @@ Heights {
         if (!working) { solid = true; levels = false }
         hill.restart()
         // First the map that the prints use now, or else the usual bed temperature
+        if (ui.printing) {
+            var used = temps.filter(function(t) { return Math.abs(t - ui.bed.target) < 1.1 && mapOf(t) })[0]
+            if (used) { temp = used; read(); return }
+        }
         // The temperature of the last visit or of the last scan
         if (temps.indexOf(ui.shapeTemp) >= 0) { temp = ui.shapeTemp; read(); return }
         var near = temps.filter(function(t) { return mapOf(t) })

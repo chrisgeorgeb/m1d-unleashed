@@ -98,7 +98,11 @@ Item {
     readonly property bool printing: phase === "printing" || phase === "paused"      // from phase alone: through "paused" it is false for a moment at each pause
     readonly property bool ready: online && (s.webhooks || {}).state === "ready"
     readonly property string message: { var m = String((s.display_status || {}).message || ""); return /^Loaded: /.test(m) ? "" : /^Printing with the head/.test(m) ? "Fetching the toolhead" : m }     // the start-up line about loaded heads is no step
-    readonly property var bed: s.heater_bed || ({ temperature: 0, target: 0 })
+    // At a print start the target is 10 degrees higher for a minute, so that the bed heats faster. The pages show the one of the file
+    readonly property var bed: {
+        var b = s.heater_bed || { temperature: 0, target: 0 }, t = Number((s["gcode_macro _BED_FULL_POWER"] || {}).real_target) || 0
+        return t > 0 && Math.abs(b.target - t - 10) < 0.6 ? Object.assign({}, b, { target: t }) : b
+    }
     // For each toolhead change the printer goes to 100% and then puts the speed back. The pages keep the speed of the print
     readonly property var speedLock: s["gcode_macro _T_INNER"] || ({})
     readonly property real speedNow: printing && Number(speedLock.speed_hold) > 0 && Number(speedLock.saved_speed_pct) > 0 ? Number(speedLock.saved_speed_pct) / 100 : (s.gcode_move || {}).speed_factor || 1
@@ -130,6 +134,7 @@ Item {
     function blower(n) { return n ? blow1 : blow0 }      // the two part fans, the same for all pages
     Blow { id: blow0 }
     Blow { id: blow1; fan: 1 }
+    readonly property bool copies: /COPY|MIRROR/.test(JSON.stringify(s.dual_carriage || ""))      // two toolheads print the same: both part fans work
     readonly property real fans: Math.max(blow0.run, blow1.run)
     readonly property bool hasQuiet: (s.head_care || {}).parked_fans != null
     // With the nozzle fans "As needed" the fans of cool heads are already slower than Quiet makes them, so its switch has no use
@@ -370,11 +375,12 @@ Item {
         asking = true
         var q = ["webhooks", "print_stats", "display_status", "virtual_sdcard=progress", "toolhead=extruder,homed_axes,axis_maximum", "axis_limit",
                  "idle_timeout=state", "gcode_move=speed_factor,gcode_position,position", "gcode_macro%20_T_INNER=speed_hold,saved_speed_pct", "extruder=temperature,target",
-                 "heater_bed=temperature,target", "nozzle_changer=current_nozzle_id,has_nozzle_attached,plan_target_id,plan_grab_target,system_state", "save_variables=variables", "print_adjust", "nozzle_fans", "offset_runs", "phase_correction=job,last_job,switch", "purge_place", "steady_zero", "test_run", "self_test", "flow_test", "align_print", "quick_light", "manual_stepper%20extruder_z_stepper=home_state", "manual_stepper%20tool_changer_stepper=home_state", "bed_check", "head_dock_check",
+                 "heater_bed=temperature,target", "gcode_macro%20_BED_FULL_POWER=real_target", "dual_carriage", "nozzle_changer=current_nozzle_id,has_nozzle_attached,plan_target_id,plan_grab_target,system_state", "save_variables=variables", "print_adjust", "nozzle_fans", "offset_runs", "phase_correction=job,last_job,switch", "purge_place", "steady_zero", "test_run", "self_test", "flow_test", "align_print", "quick_light", "manual_stepper%20extruder_z_stepper=home_state", "manual_stepper%20tool_changer_stepper=home_state", "bed_check", "head_dock_check",
                  "auxiliary_feed=switch_states,nozzle_to_channel,unloading,prefeeding,active_prefeed_channel", "gcode_macro%20_HEAD_LOADED",
                  "filament_switch_sensor%20nozzle_filament_0", "gcode_button%20nozzle_pla", "quick_home", "head_care", "head_change_speed", "head_torture_test",
                  "skip_object", "spaghetti_watch", "vibration_test", "maintenance", "print_start", "everyday_options", "print_ahead", "file_heads", "speed_limit_test", "head_limit_test", "t0_feed_watch=warning", "upgrade_backup", "cold_pull", "load_steps", "filament_steps", "gcode_macro%20_BACKUP_SPOOL", "backup_match",
                  "fan_generic%20fan0=speed,rpm,speed_factor,use_speed_factor", "fan_generic%20fan1=speed,rpm,speed_factor,use_speed_factor"]
+        if (stuckFan !== "") q.push(encodeURIComponent(stuckFan))
         if (sub === "skip") q.push("exclude_object")
         if (sub === "printstats" || sub === "stats") q.push("head_change_stats")
         if (sub === "messages") q.push("configfile=save_config_pending", "x_rotation_distance_runtime")
@@ -577,27 +583,31 @@ Item {
     function heatBeside(key) { var h = heaters[key]; return isWarm(key, h[1]) ? "" : readingOf(key) }
     readonly property var bedNow: knows && s.heater_bed ? bed.temperature : null
 
-    // Orange while it heats, green at its temperature. Green stays through small swings: on within 2 degrees, off beyond 5
+    // Orange while it heats, blue while it cools down to its temperature, green at it. Green stays through small swings:
+    // the bed is on within 1 degree and off beyond 1.5, a toolhead 3 and 4, the chamber 2 and 5
     property var atTemp: ({})             // heater: the target that it reached
     readonly property var heaters: {
         var out = { bed: [bed.temperature, bed.target], box: [chamber.current_temp, chamber.target_temp] }
         for (var n = 0; n < 7; n++) out["T" + n] = [heads[n].temperature, heads[n].target]
         return out
     }
+    function nearOf(k) { return k === "bed" ? [1, 1.5] : k === "box" ? [2, 5] : [3, 4] }
     onHeatersChanged: {
         var next = {}
         for (var k in heaters) {
             var is = heaters[k][0] || 0, to = heaters[k][1] || 0
-            if (to > 0 && Math.abs(is - to) <= (atTemp[k] === to ? 5 : 2)) next[k] = to
+            var near = nearOf(k)
+            if (to > 0 && Math.abs(is - to) <= near[atTemp[k] === to ? 1 : 0]) next[k] = to
         }
         if (JSON.stringify(next) !== JSON.stringify(atTemp)) atTemp = next
     }
     // A temperature that was just set counts at once, before the printer reports it. If the printer refuses it, the old one is back
     function aimOf(key, target) { var w = !key || wantsTick < 0 ? null : wants[key === "bed" ? "hotbed" : key === "box" ? "hotbox" : "hot" + key.charAt(1)]; return w ? w.value : target }
-    function isWarm(key, target) { target = aimOf(key, target); return target > 0 && atTemp[key] === target }
-    function cools(key, target) { var h = heaters[key]; target = aimOf(key, target); return !!h && h[0] > target + 2 }
+    function isWarm(key, target) { var aim = aimOf(key, target); return aim > 0 && (atTemp[key] === aim || (!!heaters[key] && heaters[key][1] !== aim && Math.abs(heaters[key][0] - aim) <= nearOf(key)[0])) }
+    function cools(key, target) { var h = heaters[key]; target = aimOf(key, target); return !!h && !isWarm(key, target) && h[0] > target + (target > 0 ? 0 : 2) }
+    function isCooling(key, target) { target = aimOf(key, target); return target > 0 && cools(key, target) }
     function isHeating(key, target) { target = aimOf(key, target); return target > 0 && !isWarm(key, target) && !cools(key, target) }
-    function warmth(key, target, cold) { target = aimOf(key, target); return !(target > 0) || (cools(key, target) && !isWarm(key, target)) ? cold : isWarm(key, target) ? T.ok : T.hot }
+    function warmth(key, target, cold) { target = aimOf(key, target); return !(target > 0) ? cold : isWarm(key, target) ? T.ok : cools(key, target) ? T.coolTint : T.hot }
 
     // Moving between pages
     function go(bar, tag) {
@@ -737,12 +747,20 @@ Item {
     function keep(name, value) { qmlWebSocketClient.sendGcode("SAVE_VARIABLE VARIABLE=" + name + " VALUE='\"" + value + "\"'") }
     function keepMaker(n, maker, type, colour) { keep("head_maker_t" + n, maker === "" ? "" : maker + "/" + type + "/" + plainColour(colour)) }
     function cleanMaker(text) { return String(text).replace(/[^A-Za-z0-9 .+-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 20) }
-    // Mixed colours, for the next time: the last six, the newest first
+    // Custom colours, the newest first. The Device page in the slicer uses the same list, so it is read again before each change
     property var ownColours: []
-    function addColour(c) {
-        var l = [c.toLowerCase()].concat(ownColours.filter(function(x) { return x !== c.toLowerCase() })).slice(0, 6)
-        ownColours = l; post("/server/database/item", { namespace: "m1d_screen", key: "own_colours", value: l })
+    function readColours(then) {
+        get("/server/database/item?namespace=m1d_screen&key=own_colours", function(r) {
+            var v = (r || {}).value
+            if (Array.isArray(v)) v = v.filter(function(c) { return /^#[0-9a-f]{6}$/.test(String(c)) }).slice(0, 12)
+            if (Array.isArray(v) && JSON.stringify(v) !== JSON.stringify(ownColours)) ownColours = v
+            if (then) then()
+        })
     }
+    function keepColours(l) { ownColours = l; post("/server/database/item", { namespace: "m1d_screen", key: "own_colours", value: l }) }
+    function otherColours(c) { return ownColours.filter(function(x) { return x !== c }) }
+    function addColour(c) { c = c.toLowerCase(); ownColours = [c].concat(otherColours(c)).slice(0, 12); readColours(function() { keepColours([c].concat(otherColours(c)).slice(0, 12)) }) }
+    function dropColour(c) { c = c.toLowerCase(); ownColours = otherColours(c); readColours(function() { keepColours(otherColours(c)) }) }
     // My Filaments: { id, maker, type, colour, grams (null: not known), head (-1: not in the printer) }
     property var ownSpools: []
     property bool spoolsRead: false
@@ -990,7 +1008,7 @@ Item {
         get("/server/database/item?namespace=m1d_screen&key=restarted", function(r) { var v = (r || {}).value; if (v > ui.restartedAt) ui.restartedAt = v })
         get("/server/database/item?namespace=m1d_screen&key=region", function(r) { var v = (r || {}).value; if (typeof v === "string" && T.zones.some(function(z) { return z[0] === v })) ui.region = v })
         readSpools()
-        get("/server/database/item?namespace=m1d_screen&key=own_colours", function(r) { var v = (r || {}).value; if (Array.isArray(v)) ui.ownColours = v.filter(function(c) { return /^#[0-9a-f]{6}$/.test(String(c)) }).slice(0, 6) })
+        readColours()
         get("/server/database/item?namespace=m1d_screen&key=quiet", function(r) { if ((r || {}).value === true) ui.quietKept = true })
         get("/server/database/item?namespace=m1d_screen&key=dark", function(r) { var v = (r || {}).value; if (v && v !== "light" && T.all[v]) ui.darkSet = v })
         get("/server/database/item?namespace=m1d_screen&key=colours", function(r) { var v = (r || {}).value; if (v && T.all[v]) { T.set = v; if (v !== "light") ui.darkSet = v } })
@@ -1072,7 +1090,8 @@ Item {
     Timer { id: powerTimer; interval: 25000; onTriggered: if (ui.online && ui.ready) { wait.visible = false; ask.show("The printer did not do this", "It continues to operate. Use the power switch when the printer does not move.", "OK") } }
     readonly property bool hotNozzle: heads.some(function(h) { return h.temperature > 50 })
     // A running print still uses toolhead n. Its filament can only change in a pause. While the file is not read yet, each toolhead counts
-    function inPrint(n) { return phase === "printing" && (!ahead.needs || ahead.needs[n] > 0 || n === activeHead || n === swapHead) }
+    function inPrint(n) { return phase === "printing" && (!(ahead.needs || []).length || ahead.needs[n] > 0 || n === activeHead || n === swapHead) }
+    function printHeats(n) { return inPrint(n) || (phase === "printing" && starting) }        // the start steps clean and measure with toolheads that the file does not use, too
     function editHead(n) { qmlWebSocketClient.setEditToolhead("T" + n); host.lastPageMemory(); go(3, 30) }
 
     // Settings
@@ -1145,6 +1164,7 @@ Item {
     property alias mixer: mix
     // Sovol's message boxes
     property var boxes: []
+    property string stuckFan: ""            // a window says that this fan does not turn
     function buttonsIn(o, out) {
         for (var i = 0; i < o.children.length; i++) { var c = o.children[i]; if (c.fontText !== undefined && c.clicked) out.push(c); else buttonsIn(c, out) }
         return out
@@ -1297,6 +1317,11 @@ Item {
                 var w = ui.wants[all[i]]
                 if (w.sent) continue
                 if (w.dirty) { if (now - w.touched >= w.hold) ui.launch(w); continue }
+                // In a print, a fan changes only after the moves that wait before it: some seconds. Until then the slider stays where the person set it
+                if (/^speedfan[01]$/.test(w.key)) {
+                    if (now - w.done > (Math.abs(ui.blower(Number(w.key.charAt(8))).given - w.value) < 0.006 ? 400 : 8000)) delete ui.wants[w.key]
+                    continue
+                }
                 if (w.read && String(w.read()) === String(w.value) && now - w.done > 400) delete ui.wants[w.key]
                 else if (w.own && w.read && now - w.done > (ui.running !== "" || (ui.s.idle_timeout || {}).state === "Printing" ? 90000 : 8000)) ui.refused(w, "")
                 else if (!(w.own && w.read) && now - w.done > 2500) delete ui.wants[w.key]
@@ -1347,7 +1372,7 @@ Item {
     readonly property bool hasSwap: swap.level != null
     // What the printer offers. Without a list from the printer, the standard levels count.
     // From slow to fast. "tuned" holds the values that a person set, or that the Toolchange Swap Speed Test found
-    readonly property var swapLevels: [["stock", "Standard", 15.8], ["steady", "Extra Gentle", 10.5], ["middle", "Gentle", 6.3], ["fast", "Fast", 4.6], ["tuned", "Custom", 0]]
+    readonly property var swapLevels: [["stock", "Standard", 14.3], ["steady", "Extra Gentle", 10.5], ["middle", "Gentle", 6.3], ["fast", "Fast", 4.6], ["tuned", "Custom", 0]]
     readonly property var swapChoices: {
         var have = Array.isArray(swap.levels) && swap.levels.length ? swap.levels.map(function(l) { return String(l).toLowerCase() }) : ["fast", "middle", "stock"]
         return swapLevels.filter(function(l) { return have.indexOf(l[0]) >= 0 || l[0] === "stock" })
@@ -1355,12 +1380,15 @@ Item {
     // The seconds for one toolhead change: one of T1 to T6 goes back and another one is fetched. T0 is fixed, so a change with it is shorter.
     // The printer's own figures count only T1 to T6 from version 6 of head_change_speed. Without it, the ones above count
     function swapSeconds(level) {
+        if (level === "stock") return swapLevels[0][2]
         var told = (swap.seconds_real || {})[level]
         if (told > 0) return Number(told)
         if (level === "tuned") return swap.tuned ? swapTime(swap.tuned) : null
         for (var i = 0; i < swapLevels.length; i++) if (swapLevels[i][0] === level) return swapLevels[i][2] || null
         return null
     }
+    // In words. The original speed is a whole number, so it never says too much
+    function swapSays(level) { var t = swapSeconds(level); return t === null ? "" : (level === "stock" ? Math.floor(t) : t.toFixed(1)) + " s" }
     // The same for speeds that are not in use yet. The printer gives the figures for it
     function swapTime(v) {
         var e = swap.estimate
@@ -2781,6 +2809,11 @@ Item {
         } else if (!out.length) out.push({ name: "Print start", state: "done", side: "" })
         return out.concat(lastStages)
     }
+    // Seconds of the start steps together, or 0 when they are not known
+    readonly property int startTook: {
+        if (startSteps.length && (startSeen || (!starting && startOpen === 0))) return startSteps.reduce(function(a, x) { return a + Math.max(0, x.seconds || 0) }, 0)
+        return Math.round(steps.reduce(function(a, x) { return a + (x.end ? Math.max(0, x.end - x.start) : 0) }, 0))
+    }
     // After the start the first head still heats: that is no printing yet
     readonly property string firstHeat: {
         if (!printing || starting || paused || finishing || !aheadReady || listHeats || ahead.layer > 0) return ""
@@ -3461,6 +3494,7 @@ Item {
             AlignTest { anchors.fill: parent; visible: ui.sub === "align" }
             FlowTest { anchors.fill: parent; visible: ui.sub === "flow" }      // not named Flow: QtQuick has a Flow of its own
             Skip { anchors.fill: parent; visible: ui.sub === "skip" }
+            Left { id: leftPage; anchors.fill: parent; visible: ui.sub === "left" }
             Edit { id: editPage; anchors.fill: parent; visible: ui.sub === "" && ui.page === 30 }
             Setup { anchors.fill: parent; visible: ui.sub === "" && ui.page >= 11 && ui.page <= 14 }
             Wifi { anchors.fill: parent; visible: ui.sub === "" && ui.page === 41 }
@@ -3530,7 +3564,6 @@ Item {
     Loader { anchors.fill: parent; active: ui.bedState === "calibrating"; source: active ? "BedTrain.qml" : "" }
     Loader { anchors.fill: parent; active: ui.bedAsks && ui.selfTest.active !== "object"; source: active ? "BedAsk.qml" : "" }
     Loader { anchors.fill: parent; active: ui.online && ui.dockCheck.state === "asking"; source: active ? "HeadAsk.qml" : "" }
-    Left { id: leftPage; anchors.fill: parent; visible: ui.sub === "left" }
     Overlay { anchors.fill: parent }
     // Over the page of the run
     Loader { anchors.fill: parent; active: ui.online && ui.ready && ui.selfTest.active === "object" && ui.selfTest.question != null; source: active ? "TestAsk.qml" : "" }

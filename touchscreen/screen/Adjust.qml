@@ -41,8 +41,8 @@ Item {
            value: (ui.adjust.flow || 100) / 100; script: function(v) { return "M221 S" + Math.round(v * 100) } }
     Row {
         visible: !ui.hasAdjust; y: 302; spacing: 10
-        Btn { kind: "tile"; opens: true; width: 364; height: 74; icon: "heater"; label: "Bed"; sub: ui.degrees(ui.bedNow, ui.bed.target, "bed"); heats: ui.isHeating("bed", ui.bed.target); runs: ui.isWarm("bed", ui.bed.target); subColor: ui.warmth("bed", ui.bed.target, T.muted); onTapped: ui.askBed() }
-        Btn { readonly property int n: Math.max(0, ui.activeHead); kind: "tile"; opens: true; width: 364; height: 74; icon: "thermometer"; label: "Toolhead " + n; sub: ui.heat(ui.heads[n]); heats: ui.isHeating("T" + n, ui.heads[n].target); runs: ui.isWarm("T" + n, ui.heads[n].target); subColor: ui.warmth("T" + n, ui.heads[n].target, T.muted); onTapped: ui.askHead(n) }
+        Btn { kind: "tile"; opens: true; width: 364; height: 74; icon: "heater"; label: "Bed"; sub: ui.degrees(ui.bedNow, ui.bed.target, "bed"); heats: ui.isHeating("bed", ui.bed.target); runs: ui.isWarm("bed", ui.bed.target); cools: ui.isCooling("bed", ui.bed.target); subColor: ui.warmth("bed", ui.bed.target, T.muted); onTapped: ui.askBed() }
+        Btn { readonly property int n: Math.max(0, ui.activeHead); kind: "tile"; opens: true; width: 364; height: 74; icon: "thermometer"; label: "Toolhead " + n; sub: ui.heat(ui.heads[n]); heats: ui.isHeating("T" + n, ui.heads[n].target); runs: ui.isWarm("T" + n, ui.heads[n].target); cools: ui.isCooling("T" + n, ui.heads[n].target); subColor: ui.warmth("T" + n, ui.heads[n].target, T.muted); onTapped: ui.askHead(n) }
     }
     // The ways to the other choices
     Row {

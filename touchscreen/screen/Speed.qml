@@ -9,7 +9,7 @@ Rectangle {
         { id: "middle", name: "Gentle", help: "Faster movement with gentle docking" },
         { id: "fast", name: "Fast", help: "Fast movement and fast docking" },
         { id: "tuned", name: "Custom", help: "The values from the test, or the values that you set in Advanced" }]
-    function about(id) { var t = ui.swapSeconds(id); return t === null ? "" : t.toFixed(1) + " s" }
+    function about(id) { return ui.swapSays(id) }
     // What the printer offers now
     readonly property var levels: all.filter(function(l) { return ui.swapChoices.some(function(c) { return c[0] === l.id }) && !(l.id === "stock" && ui.swap.stock_available === false) })
     function indexOf(id) { for (var i = 0; i < levels.length; i++) if (levels[i].id === id) return i; return -1 }

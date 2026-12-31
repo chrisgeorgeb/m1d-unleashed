@@ -18,15 +18,16 @@ Rectangle {
     readonly property real target: heater !== "" ? (ui.heaters[heater] || [0, 0])[1] || 0 : 0
     readonly property bool heats: heater !== "" && ui.isHeating(heater, target)
     readonly property bool runs: heater !== "" && ui.isWarm(heater, target)
-    readonly property color edge: heats ? T.hot : T.ok
+    readonly property bool cools: heater !== "" && ui.isCooling(heater, target)
+    readonly property color edge: heats ? T.hot : cools ? T.coolTint : T.ok
     height: 124; radius: 14; color: T.panel
-    border.width: heats || runs ? 1.5 : 0; border.color: Qt.rgba(edge.r, edge.g, edge.b, 0.75)
+    border.width: heats || runs || cools ? 1.5 : 0; border.color: Qt.rgba(edge.r, edge.g, edge.b, 0.75)
     Item {
         id: sign
         visible: dial.icon !== ""; x: 16; y: 11; width: 26; height: 26
         readonly property bool moves: dial.heats && dial.icon === "heater"
         HeatIcon { visible: sign.moves && sign.visible; anchors.fill: parent }
-        Image { anchors.fill: parent; source: !sign.visible || sign.moves ? "" : dial.heats || dial.runs ? "icons/" + dial.icon + (dial.heats ? "-o" : "-g") + (T.lit ? "d" : "") + ".png" : T.icon(dial.icon, ""); smooth: true; mipmap: true }
+        Image { anchors.fill: parent; source: !sign.visible || sign.moves ? "" : dial.heats || dial.runs || dial.cools ? "icons/" + dial.icon + (dial.heats ? "-o" : dial.cools ? "-b" : "-g") + (T.lit ? "d" : "") + ".png" : T.icon(dial.icon, ""); smooth: true; mipmap: true }
     }
     Txt { x: sign.visible ? 52 : 14; y: 10; width: dial.width - x - 14; size: 20; bold: 600; text: T.wideIf(dial.label, 11) }
     Txt { anchors.right: parent.right; anchors.rightMargin: 14; y: 11; size: 18; color: T.muted; text: dial.side }

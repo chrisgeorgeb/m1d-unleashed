@@ -38,9 +38,10 @@ Item {
             }
         }
     }
+    // The next layer can begin while a person touches the button. NEXT takes the first one that has not begun, a number would be refused
     Row {
         y: 376; spacing: 10
         Btn { width: 364; height: 80; label: "At the next layer"; enabled: page.usable && ui.ready; onTapped: qmlWebSocketClient.sendGcode("LAYER_PAUSE NEXT=1") }
-        Btn { width: 364; height: 80; kind: "main"; label: "Pause before layer " + page.chosen; enabled: page.usable && ui.ready; onTapped: qmlWebSocketClient.sendGcode("LAYER_PAUSE LAYER=" + page.chosen) }
+        Btn { width: 364; height: 80; kind: "main"; label: "Pause before layer " + page.chosen; enabled: page.usable && ui.ready; onTapped: qmlWebSocketClient.sendGcode(page.chosen <= page.first ? "LAYER_PAUSE NEXT=1" : "LAYER_PAUSE LAYER=" + page.chosen) }
     }
 }

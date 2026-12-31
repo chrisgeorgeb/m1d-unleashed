@@ -2,7 +2,7 @@ import QtQuick 2.12
 
 Item {
     id: page
-    readonly property bool idle: !ui.ready || ui.phase !== "printing"     // the pages open while the printer starts, too
+    readonly property bool idle: !ui.ready || ui.phase !== "printing"     // Move opens while the printer starts, too. Toolheads always opens
     readonly property var w: ui.work
     readonly property bool homing: ui.homesNow
     readonly property int warm: ui.hotNow("hotbed", ui.bed.target)
@@ -37,7 +37,7 @@ Item {
         Component.onCompleted: if (used >= 0) now = used
         y: 80; width: 239.3; height: 376; radius: 14; color: toHeads.pressed ? T.pressed : T.panel
         Txt { x: 16; y: 14; size: 23; bold: 600; text: "Toolheads" }
-        Image { visible: page.idle; anchors.right: parent.right; anchors.rightMargin: 8; y: 16; width: 26; height: 26; source: T.icon("chevron-right", ""); smooth: true; mipmap: true }
+        Image { anchors.right: parent.right; anchors.rightMargin: 8; y: 16; width: 26; height: 26; source: T.icon("chevron-right", ""); smooth: true; mipmap: true }
         Item {
             id: big
             readonly property int index: heads.now
@@ -62,7 +62,7 @@ Item {
                 LoadMark { head: cell.h; nameY: 63; beside: 21 }
             }
         }
-        MouseArea { id: toHeads; anchors.fill: parent; enabled: page.idle; onClicked: { if (ui.activeHead >= 0) ui.selected = ui.activeHead; ui.go(2, 21) } }
+        MouseArea { id: toHeads; anchors.fill: parent; onClicked: { ui.selected = heads.now; ui.go(2, 21) } }
     }
     Rectangle {
         x: 249.3; y: 80; width: 239.3; height: 242; radius: 14; opacity: page.idle ? 1 : T.faint; color: moves.pressed ? T.pressed : T.panel

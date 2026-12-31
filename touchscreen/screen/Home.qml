@@ -81,14 +81,14 @@ Item {
         readonly property real w: (738 - (n - 1) * 10) / n
         Btn {
             kind: "tile"; icon: "heater"; label: "Bed"; width: parent.w; height: 88
-            sub: ui.degrees(ui.bedNow, ui.bed.target, "bed"); subColor: ui.warmth("bed", ui.bed.target, T.muted); heats: ui.isHeating("bed", ui.bed.target); runs: ui.isWarm("bed", ui.bed.target); opens: true
+            sub: ui.degrees(ui.bedNow, ui.bed.target, "bed"); subColor: ui.warmth("bed", ui.bed.target, T.muted); heats: ui.isHeating("bed", ui.bed.target); runs: ui.isWarm("bed", ui.bed.target); cools: ui.isCooling("bed", ui.bed.target); opens: true
             onTapped: ui.askBed()
         }
         Btn {
             visible: ui.hasChamber
             kind: "tile"; icon: "box"; label: "Chamber"; width: parent.w; height: 88
             sub: ui.degrees(ui.knows ? ui.chamber.current_temp : null, ui.chamber.target_temp, "box")
-            subColor: ui.warmth("box", ui.chamber.target_temp, T.muted); heats: ui.isHeating("box", ui.chamber.target_temp); runs: ui.isWarm("box", ui.chamber.target_temp); opens: true
+            subColor: ui.warmth("box", ui.chamber.target_temp, T.muted); heats: ui.isHeating("box", ui.chamber.target_temp); runs: ui.isWarm("box", ui.chamber.target_temp); cools: ui.isCooling("box", ui.chamber.target_temp); opens: true
             onTapped: ui.askChamber()
         }
         Btn {

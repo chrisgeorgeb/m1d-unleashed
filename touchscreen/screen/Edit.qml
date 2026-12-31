@@ -89,7 +89,6 @@ Item {
             ui.kinds.keep(n, v.type, to.type, v.colour)
             if (own !== "" && sovols.indexOf(own) < 0) ui.addMaker(own)
         }
-        if (d.colour !== undefined && !(known.filament_color || []).concat(browns, ui.ownColours).some(function(x) { return edit.same("colour", x.filamentColor || x, v.colour) })) ui.addColour(v.colour)
         saver.goal = { name: String(head.name), supplier: supplier, type: to.type, colour: v.colour, size: v.size }
         saver.tries = 0
         saver.start()
@@ -158,9 +157,11 @@ Item {
         enabled: !saver.running; onTapped: edit.save(ui.leaveEdit)
     }
     Btn { visible: edit.choosing === "" && ui.spoolsRead; x: 370; width: 200; implicitWidth: 0; size: 20; icon: "disc-3"; label: "My Filaments"; enabled: !saver.running && !edit.none && !edit.held; onTapped: edit.choosing = "spool" }
-    Btn {
-        visible: edit.choosing === "colour"; anchors.right: parent.right; label: "Mix a colour"
-        onTapped: { edit.choosing = ""; ui.mixer.show(edit.is.colour, function(c) { edit.put("colour", c) }) }
+    Row {
+        visible: edit.choosing === "colour"; anchors.right: parent.right; spacing: 8
+        Btn { visible: ui.ownColours.length > 0; label: palette.removes ? "Done" : "Remove"; onTapped: palette.removes = !palette.removes }
+        // It goes into the list at once. The toolhead gets it with Save
+        Btn { icon: "plus"; label: "Custom Colour"; onTapped: { palette.removes = false; ui.mixer.show(edit.is.colour, function(c) { if (!edit.choices.some(function(x) { return edit.same("colour", x, c) })) ui.addColour(c); edit.put("colour", c); edit.choosing = "" }) } }
     }
     Row {
         visible: edit.named && ui.moreMakers; anchors.right: parent.right; spacing: 8
@@ -171,25 +172,10 @@ Item {
     }
     OwnNames { visible: edit.choosing === "ownMaker" || edit.choosing === "ownType"; width: 738; height: 456; owner: edit; which: edit.choosing === "ownMaker" ? "maker" : "type" }
     OwnType { id: ownType; visible: edit.choosing === "newType"; width: 738; height: 456; owner: edit }
-    // The colours that were mixed here before, the newest first
-    readonly property bool mixed: choosing === "colour" && ui.ownColours.length > 0
-    Txt { visible: edit.mixed; x: 4; y: 78; height: 28; size: 19; bold: 600; color: T.muted; text: "Colours that you mixed" }
-    Row {
-        visible: edit.mixed; y: 108; spacing: 10
-        Repeater {
-            model: edit.mixed ? ui.ownColours.length : 0
-            Rectangle {
-                readonly property string made: String(ui.ownColours[index] || "#ffffff")
-                readonly property bool on: made.toLowerCase() === edit.is.colour.toLowerCase()
-                width: 113; height: 70; radius: 12; color: made; border.width: on ? 4 : 1; border.color: on ? T.text : T.line
-                MouseArea { anchors.fill: parent; onClicked: { edit.put("colour", parent.made); edit.choosing = "" } }
-            }
-        }
-    }
-    Txt { visible: edit.mixed; x: 4; y: 184; height: 28; size: 19; bold: 600; color: T.muted; text: "Other colours" }
+    Colours { id: palette; visible: edit.choosing === "colour"; y: 80; width: 738; height: 376; standard: edit.choosing === "colour" ? edit.choices : []; now: edit.is.colour || ""; onChosen: edit.pick(value) }
     Pick {
-        visible: edit.choosing === "maker" || edit.choosing === "type" && !ui.moreMakers || edit.choosing === "colour"; y: edit.mixed ? 214 : 80; width: 738; height: 456 - y
-        choices: edit.choices; colours: edit.choosing === "colour"
+        visible: edit.choosing === "maker" || edit.choosing === "type" && !ui.moreMakers; y: 80; width: 738; height: 376
+        choices: edit.choices
         now: edit.now
         onChosen: edit.pick(value)
     }

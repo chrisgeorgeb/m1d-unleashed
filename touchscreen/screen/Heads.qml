@@ -5,12 +5,12 @@ Item {
     readonly property int n: ui.selected
     readonly property bool inUse: ui.activeHead === n
     readonly property bool can: ui.canMove
-    readonly property bool fixed: page.inUse && ui.measures
+    readonly property bool fixed: (page.inUse && ui.measures) || ui.printHeats(n)       // a print controls the heat of all toolheads that it uses
     readonly property bool held: n > 0 && ui.onCarriage === n
     readonly property int hot: ui.hotNow("hot" + n, ui.heads[n].target)
     readonly property string runs: ui.moveWork ? ui.moveWork.loose ? ui.operating : ui.moveWork.line || ui.moveWork.title : ""
 
-    Head { works: true; title: "Toolheads"; beside: tops; back: ui.leaveControl; note: page.held && !page.inUse ? ui.moveJob ? ui.operating : ui.phase === "printing" ? ui.moveWhy : "" : /^(Extruding|Retracting)/.test(ui.doing) ? "" : page.runs !== "" ? page.runs : ui.moveWhy.replace("Not ", "You cannot change toolheads "); noteColor: T.hot }
+    Head { works: true; title: "Toolheads"; beside: tops; back: ui.leaveControl; note: ui.ready && ui.phase === "printing" ? "" : page.held && !page.inUse ? ui.moveJob ? ui.operating : "" : /^(Extruding|Retracting)/.test(ui.doing) ? "" : page.runs !== "" ? page.runs : ui.moveWhy.replace("Not ", "You cannot change toolheads "); noteColor: T.hot }
     Why { row: tops }
     Row {
         id: tops; anchors.right: parent.right; spacing: 10
@@ -60,7 +60,7 @@ Item {
         Row {
             x: 244; y: 16; spacing: 6
             Repeater { model: [ui.hotFor(page.n) - 20, ui.hotFor(page.n)]; Btn { width: 62; size: 20; label: modelData + "\u00b0"; on: page.hot === modelData; enabled: !page.fixed; onTapped: { ui.warmed = -1; ui.setHead(page.n, modelData, 0) } } }
-            Btn { width: 62; size: 20; label: "Off"; on: page.hot === 0; onTapped: { ui.warmed = -1; ui.setHead(page.n, 0, 0) } }
+            Btn { width: 62; size: 20; label: "Off"; on: page.hot === 0; enabled: !ui.printHeats(page.n); onTapped: { ui.warmed = -1; ui.setHead(page.n, 0, 0) } }
         }
         Rectangle { x: 451; y: 16; width: 1; height: 70; color: T.line }
         Why { row: feeds }

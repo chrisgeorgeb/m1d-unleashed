@@ -3,7 +3,7 @@ import QtQuick 2.12
 
 // Every colour, and small helpers shared by every page
 QtObject {
-    readonly property string version: "63"
+    readonly property string version: "64"
 
     // Light mode, or one of the dark sets. Another one shows at once.
     property string set: "black"
@@ -53,6 +53,7 @@ QtObject {
     readonly property color updateTint: lit ? "#1f62c9" : "#3d86f0"           // an update that is available, and nothing else
     readonly property color updateTintText: lit ? "#1f62c9" : "#6fadff"
     readonly property color timeTint: pick("timeTint")     // how long something takes, in every list
+    readonly property color coolTint: lit ? "#0b67b5" : "#5cc8ff"             // hotter than its temperature, it cools down
     readonly property color dark: "#121518"         // on bright colours
     readonly property color white: "#ffffff"
     readonly property color off: "#7b8794"
@@ -285,9 +286,15 @@ QtObject {
     // fault: the job had an error
     function news(text) { return /^\s*(!!|##(?!\s*(The )?[Pp]rint (is already|already|is not|isn.t) paused))/.test(String(text || "")) }
     function fault(text) { return news(text) && (/^\s*!!/.test(text) || (note(text) === "" && !/^\s*##\s*T0 may not be laying/.test(text))) }
+    // The printer's own names of the fans
+    function fanName(n) {
+        var m = /^Nozzle_fan_([1-6])$/i.exec(n)
+        return m ? "The nozzle fan of toolhead " + m[1] : ({ extruder_fan: "The nozzle fan of toolhead 0", fan0: "The part fan of toolhead 0", fan1: "The part fan of toolheads 1 to 6", fan2: "The auxiliary fan", fan3: "The exhaust fan" })[n.toLowerCase()] || ""
+    }
     function plain(text) {
         var t = String(text || "").replace(/^\s*(!+|##)\s*/, "").trim()
         t = t.replace(/Do the short test: PHASE_CORRECTION_CALIBRATE( [A-Z]+=\w+)*/, "Do the \"Motor Noise Cancellation\" calibration").replace(/\bRestart Klipper\b/, "Restart the printer software")
+        t = t.replace(/^(?:Error: )?Fan (\w+) (?:RPM ?= ?0 but fan is running|(isn't turning))/i, function(x, n, said) { var name = fanName(n); return name === "" ? x : name + " isn't turning" + (said ? "" : " although it is switched on. Check its plug and blades.") })
         for (var i = 0; i < plainer.length; i++) { var m = plainer[i][0].exec(t); if (m) return plainer[i][1].replace("$1", m[1] || "") }
         return t.replace(/,? please wait\s*(\.\.\.|\u2026)?$/i, "").replace(/(\.\.\.|\u2026)$/, "")
     }

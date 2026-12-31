@@ -17,6 +17,7 @@ Rectangle {
     property var check: null        // one of a list of choices: true or false, with a green box for the chosen one
     property bool runs: flips === true  // a tile for something that is on: a green icon and edge
     property bool heats: false          // or for something that heats: orange
+    property bool cools: false          // or for something too hot that cools down to its temperature: blue
     property bool typed: false      // a key: it acts when pressed, so fast typing loses nothing
     property bool idle: false       // Save with nothing to save: only an edge, and a touch does nothing
     property string why: ""         // the reason while it is grey, for Why.qml
@@ -31,9 +32,9 @@ Rectangle {
     // One that is off is faint and has no edge, so that it differs from Cancel
     color: idle ? "transparent" : !enabled && !on ? (bin ? Qt.rgba(T.stop.r, T.stop.g, T.stop.b, 0.4) : kind === "tile" ? T.panel : kind === "cancel" ? "transparent" : Qt.rgba(T.button.r, T.button.g, T.button.b, 0.4)) : kind === "cancel" ? (area.pressed ? T.pressed : "transparent") : red ? (area.pressed ? T.stopDown : T.stop) : main ? (area.pressed ? T.mainDown : T.main)
                 : area.pressed || on ? T.pressed : kind === "tile" ? T.panel : T.button
-    border.width: idle ? 2 : (runs || heats) && kind === "tile" && !on ? 1.5 : (on && check === null) || (kind === "cancel" && enabled) ? 2 : 0
-    border.color: idle ? T.off : (runs || heats) && kind === "tile" && !on ? Qt.rgba(edge.r, edge.g, edge.b, 0.75) : kind === "cancel" ? T.off : enabled ? T.text : T.line
-    readonly property color edge: heats ? T.hot : T.ok
+    border.width: idle ? 2 : (runs || heats || cools) && kind === "tile" && !on ? 1.5 : (on && check === null) || (kind === "cancel" && enabled) ? 2 : 0
+    border.color: idle ? T.off : (runs || heats || cools) && kind === "tile" && !on ? Qt.rgba(edge.r, edge.g, edge.b, 0.75) : kind === "cancel" ? T.off : enabled ? T.text : T.line
+    readonly property color edge: heats ? T.hot : cools ? T.coolTint : T.ok
 
     Row {
         id: row
@@ -51,7 +52,7 @@ Rectangle {
             visible: btn.icon !== ""
             readonly property bool moves: btn.heats && btn.icon === "heater"
             HeatIcon { visible: parent.moves && parent.visible; anchors.fill: parent }
-            source: !visible || moves ? "" : btn.heats ? "icons/" + btn.icon + (T.lit ? "-od" : "-o") + ".png" : btn.runs ? "icons/" + btn.icon + (T.lit ? "-gd" : "-g") + ".png" : T.icon(btn.icon, btn.main ? "main" : btn.bin || btn.kind === "stop" && btn.enabled ? "stop" : "")
+            source: !visible || moves ? "" : btn.heats ? "icons/" + btn.icon + (T.lit ? "-od" : "-o") + ".png" : btn.cools ? "icons/" + btn.icon + (T.lit ? "-bd" : "-b") + ".png" : btn.runs ? "icons/" + btn.icon + (T.lit ? "-gd" : "-g") + ".png" : T.icon(btn.icon, btn.main ? "main" : btn.bin || btn.kind === "stop" && btn.enabled ? "stop" : "")
             opacity: btn.enabled ? 1 : 0.6
             width: visible ? btn.iconWidth : 0; height: 26
             smooth: true; mipmap: true

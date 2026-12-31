@@ -22,7 +22,7 @@ Rectangle {
     function open(l, second) { list = l; again = second === true; moved = false; unsure = again && /^Not sure/.test(String((ui.filamentSteps.last || {}).problem || "")); visible = true }
     function load() {
         visible = false
-        if (unsure && !ui.paused) ui.command("SET_FAN_SPEED FAN=fan0 SPEED=0", function() { ui.poll() })      // in a pause the fan belongs to the print
+        if (unsure && !ui.paused) ui.command("SET_FAN_SPEED FAN=fan0 SPEED=0 MAP=0", function() { ui.poll() })      // in a pause the fan belongs to the print
         ui.startJob(list, "Load")
     }
     onCanChanged: if (!can && visible) { visible = false; ui.pushLeft() }         // a print or a job started somewhere else
