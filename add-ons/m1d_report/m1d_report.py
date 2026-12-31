@@ -140,7 +140,7 @@ def base():
     state = load(STATE + 'state.json', {})
     try:
         with open(VERSION_FILE) as f:
-            m = re.search(r'^firmware_version\s*=\s*(\d+)\s*$', f.read(), re.M)
+            m = re.search(r'^firmware_version\s*=\s*(\d{1,6})(?:_\d+)*\s*$', f.read(), re.M)
     except (OSError, ValueError):
         m = None
     return {'day': today(), 'version': state.get('version') or 'by hand',

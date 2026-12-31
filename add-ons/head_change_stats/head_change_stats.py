@@ -1,8 +1,11 @@
 # Head change times of the last prints, for the Sovol M1D.
-# Version 2
+# Version 3
 #
 # Times each head change of a print, and keeps the figures of the last 20 prints over a
 # restart. It reads what Klipper already knows, sends no command and moves nothing.
+#
+# New in version 3: with Sovol's seat push at fast (HEAD_CHANGE_SPEED SEAT=SOVOL), the
+# times don't count for the average of the level fast.
 #
 # New in version 2: more totals of all prints, the filament of each head, and "real":
 # the figures of the changes that put one of T1 to T6 back and fetch another one. T0 is
@@ -350,7 +353,9 @@ class HeadChangeStats:
         whole = fetched and before[2] is not None
         if whole:
             add_time(real, seconds, before[2], head)
-        if level in LEVELS and not change['marks']:
+        slow_seat = self._status('head_change_speed').get('seat') == 'sovol'
+        if level in LEVELS and not change['marks'] and not (
+                slow_seat and level == 'fast'):
             for levels in (self.levels, self.levels_real)[:2 if whole else 1]:
                 count, old = levels.get(level, (0, None))
                 count = min(count + 1, LEVEL_KEEP)

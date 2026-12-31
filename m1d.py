@@ -1261,10 +1261,10 @@ def count_install(pkg, before, failed=False):
     if not report_choice(pkg) or (before == pkg.version and not failed):
         return
     try:
-        firmware = sovol_version()
+        firmware = re.match(r'(\d{1,6})(?:_\d+)*\Z', sovol_version())      # 187 for 187_10_1001
         write(REPORTS + 'installs.json', json.dumps(load_json(REPORTS + 'installs.json', []) + [dict(
             type='install', day=time.strftime('%Y-%m-%d', time.gmtime()), version=pkg.version,
-            firmware=firmware if re.match(r'\d{1,6}\Z', firmware) else 'unknown',
+            firmware=firmware.group(1) if firmware else 'unknown',
             what='failed' if failed else 'update' if before else 'new')]))
     except (OSError, TypeError):
         pass                            # never a reason to stop an install
@@ -1400,6 +1400,13 @@ def unpack_settings(pkg, files):
     if SCREEN_DATA + '.json' in files:
         write(YOURS + SCREEN_DATA + '.json', files[SCREEN_DATA + '.json'])
 
+def kept_choices():
+    """The files that an uninstall put aside: the choices made on the touchscreen"""
+    names = {'printer_data/config/saved_variables.cfg': 'saved_variables.cfg',
+             SCREEN_DATA + '.json': SCREEN_DATA + '.json'}
+    return {n: read(YOURS + f).encode('utf-8', 'surrogateescape')
+            for n, f in names.items() if os.path.exists(YOURS + f)}
+
 def put_back_variables(files, chosen):
     """saved_variables.cfg with our settings that an update removed, or None"""
     path, name = CONFIG + 'saved_variables.cfg', 'printer_data/config/saved_variables.cfg'
@@ -1425,6 +1432,9 @@ def put_back_choices(files):
         for key in SCREEN_CHOICES:
             if key in then and key not in now:
                 ask_moonraker(path, data=dict(namespace=SCREEN_DATA, key=key, value=then[key]))
+        # Once only: a choice that is taken back later must not return
+        if os.path.exists(YOURS + SCREEN_DATA + '.json'):
+            os.remove(YOURS + SCREEN_DATA + '.json')
     except KeyError:
         pass
     except Exception as e:
@@ -1641,7 +1651,9 @@ def cmd_install(pkg, args):
         installed=time.strftime('%Y-%m-%d %H:%M')), indent=1)
     if conf is not None:
         writes[MOONRAKER_CONF] = conf
-    variables = put_back_variables(saved[0], chosen) if saved else None
+    aside = saved[0] if saved else {} if MACRO_LINE in printer.config['Macro.cfg'] \
+        else kept_choices()
+    variables = put_back_variables(aside, chosen)
     if variables is not None:
         writes[CONFIG + 'saved_variables.cfg'] = variables
     main = printer.config['printer.cfg']
@@ -1701,8 +1713,8 @@ def cmd_install(pkg, args):
     if not set_units('m1d_update' in chosen):
         print("NOTE: after a firmware update by Sovol, the upgrades can't come back by themselves."
               " Then run this install again")
-    if saved:
-        put_back_choices(saved[0])
+    if aside:
+        put_back_choices(aside)
     if 'device_page' in pkg.add_ons:
         device_page('device_page' in chosen)
     if not args.no_screen:

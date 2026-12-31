@@ -1671,20 +1671,20 @@ Item {
     // and how long the same job took last time. It never goes up, so that it reads as a countdown.
     property var jobTimes: ({})         // { name: seconds }, from the last time that each job went well
     readonly property var firstTimes: ({ "d:Scanning the bed": 150, "d:Levelling the bed": 100, "d:Fetching T": 12, "d:Selecting T": 6, "d:Putting T back": 14, "d:Docking T": 14, "d:Extruding": 6, "d:Retracting": 6,
-        "d:Extruding after heating": 70, "d:Retracting after heating": 70, "l:Load": 85, "l:Load next": 72, "l:Load short": 45, "l:Load next short": 47, "l:Load T0": 67, "l:Unload": 130, "l:Unload next": 93, "l:Unload T0": 70, "m:Full scan of the bed": 45, "m:Levelling the bed": 60, "m:Changing to T": 8, "m:Putting T back": 14, "m:Measuring the T height": 15, "m:X Carriage Alignment": 540, "m:Input Shaping": 180, "m:Toolhead Offsets": 730, "m:Bed Sensor": 120, "m:Axis Homing": 60, "f:fans": 100 })
+        "d:Extruding after heating": 70, "d:Retracting after heating": 70, "l:Load": 85, "l:Load next": 72, "l:Load short": 45, "l:Load next short": 47, "l:Load T0": 67, "l:Unload": 130, "l:Unload next": 93, "l:Unload T0": 70, "m:Full scan of the bed": 45, "m:Levelling the bed": 60, "m:Changing to T": 8, "m:Putting T back": 14, "m:Measuring the T height": 15, "m:X Carriage Alignment": 540, "m:Input Shaping": 180, "m:Bed Sensor": 120, "m:Axis Homing": 60, "f:fans": 100 })
     // The name of this job among the times. The first homing makes the same job longer
     readonly property string timeName: {
         if (full) return full.guide || full.id === "suite" || full.id === "plan" ? "" : "f:" + full.id + ":" + full.title
         if (busy) return ""             // each head has its own time: headTime
         if (!work || shaping || shapeTail) return ""
-        if (work.outer) return work.title === "Vibration Test" ? "" : "m:" + work.title       // it homes on the way
+        if (work.outer) return work.title === "Vibration Test" ? "" : "m:" + work.title + (outer && outer.id === "tips" && tipMore > 0 ? " +" + tipMore : "")       // it homes on the way
         if (bedJob) return "d:" + bedJob.name
         if (doing !== "" && doing !== "Homing") return "d:" + doing.replace(/T\d/g, "T") + (doingHomes && doingFrom.length < 3 ? " (homes)" : "")
         // Nobody knows what an unknown job is, so its last time says nothing about this one
         if (work.loose && /^Fetching T/.test(work.title)) return "d:Fetching T"
         return homingOn || work.pull || work.loose || work.title === unknownWork ? "" : "m:" + work.title.replace(/T\d/g, "T")
     }
-    function usual(name) { return jobTimes[name] || firstTimes[name] || (/^f:/.test(name) ? firstTimes[name.split(":").slice(0, 2).join(":")] : 0) || (/ \(homes\)$/.test(name) ? (usual(name.slice(0, -8)) || -61) + 60 : 0) }
+    function usual(name) { return jobTimes[name] || (/^m:Toolhead Offsets/.test(name) ? tipAll : 0) || firstTimes[name] || (/^f:/.test(name) ? firstTimes[name.split(":").slice(0, 2).join(":")] : 0) || (/ \(homes\)$/.test(name) ? (usual(name.slice(0, -8)) || -61) + 60 : 0) }
     property string countKey: ""
     property real countBegan: 0
     property real countLeft: -1         // seconds, below 0 if not known
@@ -1861,9 +1861,13 @@ Item {
     property real outerFrom: 0
     property bool outerReads: false
     // Toolhead Offsets, seconds: the preparation, the first look at T6 and at T0, T0 to T6, the check of the results
-    readonly property var tipTimes: [124, 29, 28, 104, 90, 90, 89, 89, 88, 81, 11]
+    // These are the times at the level Fast. Each fetch of T1 to T6 is at the end of the part before it: seven fetches
+    readonly property var tipTimes: [124, 29, 28, 104, 90, 90, 89, 89, 88, 81, 11].map(function(n, i) { return n + (i === 0 || i > 2 && i < 9 ? tipMore : 0) })
+    // From version 7 of head_change_speed ("calibrating" is in its status) a calibration always uses the standard speed. Before that it used the choice
+    readonly property int tipMore: Math.round(Math.max(0, (swapSeconds(!hasSwap || swap.calibrating !== undefined ? "stock" : String(swap.level).toLowerCase()) || 4.6) - 4.6))
+    readonly property int tipAll: tipTimes.reduce(function(a, n) { return a + n }, 0)
     readonly property var tipParts: ["Prepare", "Measure T0", "Measure T1", "Measure T2", "Measure T3", "Measure T4", "Measure T5", "Measure T6"]
-    readonly property var outerWork: !outer ? null : { title: outer.name, under: "Started from another place", line: outer.line, share: outer.all > 0 ? outer.at / outer.all : -1, homing: false, art: homingOn ? "home" : outer.art, outer: true, nth: outer.nth === undefined ? -1 : outer.nth,
+    readonly property var outerWork: !outer ? null : { title: outer.name, under: "Started from another place", line: outer.line, share: outer.all > 0 ? outer.at / outer.all : -1, homing: false, art: homingOn ? "home" : outer.art, outer: true, nth: outer.nth === undefined ? -1 : outer.nth, early: outer.part === 0,
         step: "", list: (outer.parts || []).map(function(n, i) { return { name: n, state: i < outer.part ? "done" : i === outer.part ? "now" : "", side: i === outer.part ? "Now" : "" } }) }
     readonly property var outerParts: ["Homing and levelling", "Photos of T0", "Measure T0", "Photos of T1 to T6", "Measure T1 to T6"]
     function outerOf(lines, from, now) {

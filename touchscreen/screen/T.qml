@@ -3,7 +3,7 @@ import QtQuick 2.12
 
 // Every colour, and small helpers shared by every page
 QtObject {
-    readonly property string version: "60"
+    readonly property string version: "61"
 
     // Light mode, or one of the dark sets. Another one shows at once.
     property string set: "black"

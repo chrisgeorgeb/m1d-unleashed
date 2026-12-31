@@ -55,7 +55,7 @@ Item {
     readonly property var tipTimes: ui.tipTimes
     readonly property real tipLeft: {
         if (step !== 5) return 0
-        var m = again >= 0 ? Math.max(3, 95 - Math.max(0, tick - againFrom)) + tipTimes[10] : Math.max(3, tipTimes[tip] - Math.max(0, tick - tipFrom))
+        var m = again >= 0 ? Math.max(3, 95 + ui.tipMore - Math.max(0, tick - againFrom)) + tipTimes[10] : Math.max(3, tipTimes[tip] - Math.max(0, tick - tipFrom))
         for (var i = tip + 1; i < 11; i++) if (i < 3 || i === 10 || heads.indexOf(i - 3) >= 0) m += tipTimes[i]
         return m
     }

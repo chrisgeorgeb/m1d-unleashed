@@ -2,6 +2,23 @@
 
 Versions below 1.0 are betas. Version 1.0 will be the first full version. On the touchscreen, you see the words in bold.
 
+## 0.1.7 Beta
+
+### New
+
+- `HEAD_CHANGE_SPEED SEAT=SOVOL` seats the toolheads with Sovol's slower push at the Fast speed. It takes about a second more per change, and is off at first. [Seat the toolheads more slowly](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#seat-the-toolheads-more-slowly)
+
+### Better
+
+- **Calibrations change tools at Sovol's speed.** Toolhead Offsets, Input Shaping and the other measurements use Standard, whatever speed you chose. Your speed comes back when they end. [Tool change speed](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#during-a-calibration)
+
+### Fixed
+
+- **Toolhead Offsets shows a better time left.** It includes the slower tool changes, and is right in the first run too
+- The small drawing on Home shows the toolhead that is measured during Toolhead Offsets
+- Error reports also recognise a Sovol firmware number with several parts
+- If you uninstall M1D Unleashed and install it again, your touchscreen choices and filament brands come back too
+
 ## 0.1.6 Beta
 
 ### New

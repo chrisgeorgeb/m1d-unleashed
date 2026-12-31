@@ -9,6 +9,7 @@ Item {
     property string kind: "any"
     property int look: 1
     property bool going: true
+    property bool early: false           // "tips": a first look at this head, no head is measured yet
     property int nth: -1                // "tips": the head that is measured now, 0 to 6
     property real t: 0                  // seconds
     readonly property bool motor: step === "x0" || step === "x1" || step === "y"
@@ -171,8 +172,8 @@ Item {
             Rectangle { x: -7; y: -7; width: 14; height: 14; radius: 7; color: T.dark }
         }
         Row { x: 47; y: 114; spacing: 6
-            Repeater { model: 7; Rectangle { width: 24; height: 24; radius: 12; color: index < aiming.head ? T.ok : index === aiming.head ? T.hot : T.button
-                Txt { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; size: 15; bold: 600; color: index < aiming.head ? (T.lit ? T.white : T.dark) : index === aiming.head ? (T.lit ? T.white : T.dark) : T.muted; text: index } } }
+            Repeater { model: 7; Rectangle { width: 24; height: 24; radius: 12; color: index < aiming.head && !art.early ? T.ok : index === aiming.head ? T.hot : T.button
+                Txt { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; size: 15; bold: 600; color: index < aiming.head && !art.early ? (T.lit ? T.white : T.dark) : index === aiming.head ? (T.lit ? T.white : T.dark) : T.muted; text: index } } }
         }
     }
     Image { visible: art.kind === "fan"; x: 92; y: 9; width: 120; height: 120; source: visible ? T.icon("fan-big") : ""; smooth: true; mipmap: true; rotation: art.t * 300 }

@@ -110,7 +110,7 @@ Rectangle {
         Txt { visible: !job.far; y: job.hot ? 0 : 36; width: card.inner; height: 26; horizontalAlignment: words.text !== "" ? Text.AlignRight : Text.AlignLeft; size: job.hot ? 23 : 19; bold: job.hot ? 600 : 400; color: T.timeTint; text: ui.countText }
         Txt { id: words; visible: !job.far; y: 36; width: 150; height: 26; size: 19; bold: 600; text: job.w.step || "" }
         Bar { visible: job.share >= 0; y: job.far ? 62 : job.hot ? 38 : 70; width: card.inner; height: 8; color: T.line; tint: job.w.art === "cool" ? T.timeTint : T.hot; share: job.share }
-        Art { x: (card.inner - 304) / 2; visible: card.mode === "work" && job.bare; readonly property bool warms: kind === "heat" || kind === "cool"; y: job.far ? 110 : warms ? 78 : 96; scale: warms && !job.far ? 1.12 : 1; kind: job.w.art || "any"; look: job.w.homing || job.w.art === "home" ? 1 : ui.artLook; going: !job.w.still }
+        Art { x: (card.inner - 304) / 2; visible: card.mode === "work" && job.bare; readonly property bool warms: kind === "heat" || kind === "cool"; y: job.far ? 110 : warms ? 78 : 96; scale: warms && !job.far ? 1.12 : 1; kind: job.w.art || "any"; nth: job.w.nth === undefined ? -1 : job.w.nth; early: job.w.early === true; look: job.w.homing || job.w.art === "home" ? 1 : ui.artLook; going: !job.w.still }
         Steps { visible: !job.bare; y: 90; width: card.inner; list: job.list; tall: Math.min(38, 158 / Math.max(1, job.list.length)) }
     }
     Column {

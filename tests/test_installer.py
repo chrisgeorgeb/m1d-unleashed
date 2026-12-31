@@ -797,6 +797,20 @@ def t_screen():
     assert left == [root + '/opt/sovol_ui'], left
     assert not Moon.database and b.all() == clean
     assert json.load(open(b.home + STATE + 'yours/m1d_screen.json'))['colours'] == 'grey'
+def t_choices_come_back():
+    """Uninstall and install again: the choices made on the touchscreen are there, once"""
+    b = Box(); b.ok('install'); page = b.d + '/root/opt/m1d-screen/start.sh'
+    os.makedirs(os.path.dirname(page), exist_ok=True); open(page, 'w').write('x')
+    v = b.c + 'saved_variables.cfg'; own = open(v).read()
+    open(v, 'a').write("head_maker_t3 = 'Sunlu'\n")
+    Moon.database = {'colours': 'dark', 'once': 1, 'region': 'UK'}
+    b.ok('uninstall'); assert not Moon.database and open(v).read() == own
+    b.ok('install')
+    assert "head_maker_t3 = 'Sunlu'" in open(v).read()
+    assert Moon.database == {'colours': 'dark', 'region': 'UK'}, Moon.database
+    del Moon.database['region']; b.ok('install')
+    assert Moon.database == {'colours': 'dark'}, Moon.database
+    b.factory(); b.ok('install'); assert Moon.database == {'colours': 'dark'}, Moon.database
 def t_compiled():
     b = Box(); b.ok('install'); d = b.k + 'extras/__pycache__/'; os.makedirs(d)
     for n in ('quick_change', 'sovols_own'):

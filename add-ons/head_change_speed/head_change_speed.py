@@ -1,5 +1,10 @@
 # Choose how fast the Sovol M1D changes heads: fast, middle, steady, stock
 # or tuned.
+# Version 7. A calibration that fetches toolheads always uses Sovol's own
+# macros and speeds, whatever has been chosen. The chosen speed comes back when the
+# calibration ends, also after an error. Nothing about it is saved, so a restart in the
+# middle comes back with the chosen speed too. Also new, and off until it is chosen:
+# HEAD_CHANGE_SPEED SEAT=SOVOL seats a head with Sovol's slower push at fast and tuned.
 # Version 6. The status also has the seconds without T0 ("seconds_real").
 # Version 5. New level "steady", about 10 s: the same joined moves and checks
 # as fast, but every move is slower. It never waits. The status has the time of a
@@ -74,6 +79,16 @@ TUNED_LIMITS = {'travel_speed': (6000, 30000), 'swap_accel': (3000, 11000),
 BY_HAND = {'travel_speed': ('TRAVEL', 'mm/s', 60), 'swap_accel': ('ACCEL', 'mm/s2', 1),
            'dock_speed': ('DOCK', 'mm/s', 60)}
 HAND_LIMITS = {name: list(TUNED_LIMITS[name]) for name in BY_HAND}
+# "fast" and "tuned" can seat a head as slowly as Sovol does. Seconds more for a change
+# that fetches one of T1 to T6, simulated, and the average with changes to T0
+SOVOL_SEAT = 60
+SEAT_SECONDS = {'level_seconds_real': 1.0, 'level_seconds': .9}
+# Commands that measure toolheads after fetching them, Sovol's and ours. One can call
+# another one. The flow and K tests aren't here: they are prints
+CALIBRATIONS = [
+    'TOOL_LOCATE', '_TOOL_LOCATE', '_TOOL_LOCATE_XYZ', 'TOOL_X_Y_CHECK_HANDLE',
+    'TOOL_Z_OFFSET_CHECK_RETRY', 'INPUT_SHAPER', '_INPUT_SHAPER', 'AUTO_CALC_X_ROT',
+    '_AUTO_CALC_X_ROT', 'VIBRATION_TEST', 'HEAD_HEIGHT_CHECK']
 SOVOL_SELECTOR = (30., 100.)      # mm/s and mm/s^2
 CURRENT_TIME = 5.                 # longest wait for the lock motor's current
 
@@ -117,6 +132,9 @@ class HeadChangeSpeed:
         # The speeds that were set by hand. In a file of their own, because version 3
         # must still be able to read the other one
         self.hand_file = os.path.join(folder, 'head_change_by_hand.saved')
+        self.seat_file = os.path.join(folder, 'head_change_seat.saved')
+        self.slow_seat = False      # Sovol's push at "fast" and "tuned" too
+        self.chosen = None          # the level to go back to after a calibration
         self.tuned = None           # speeds of the level "tuned"
         self.is_by_hand = False     # set by hand, and not found by the test
         self.fast_speeds = None
@@ -163,6 +181,8 @@ class HeadChangeSpeed:
         self.tuned = self._read_tuned(self.tuned_file)
         self.is_by_hand = (self.tuned is not None and
                            self.tuned == self._read_tuned(self.hand_file))
+        self.slow_seat = self._read_seat()
+        self._watch_calibrations()
         level = self._read_saved()
         if level == 'tuned' and self.tuned is None:
             level = 'middle'
@@ -184,6 +204,55 @@ class HeadChangeSpeed:
             self._say_later("Head change speed is still set to %s (%s)"
                             % (NAMES[level], self._about(level)))
         self._apply(level)
+    # Calibrations
+    def _watch_calibrations(self):
+        # Once, at start-up, and in place: nothing piles up
+        handlers = self.gcode.ready_gcode_handlers
+        for name in CALIBRATIONS:
+            if name in handlers:
+                handlers[name] = self._calibration(name, handlers[name])
+    def _calibration(self, name, base):
+        def run(gcmd):
+            if self.chosen is not None:
+                # Part of a calibration that is already running
+                return base(gcmd)
+            if self.trial is not None:
+                raise gcmd.error("The head change limit test is running. Calibrate"
+                                 " when it has ended")
+            self.chosen = self.level
+            try:
+                self._begin_calibration(name, self.level)
+                return base(gcmd)
+            finally:
+                self._end_calibration()
+        return run
+    def _begin_calibration(self, name, chosen):
+        level = 'stock' if self.stock_error is None else 'middle'
+        if level != chosen:
+            self._wait_current()
+            self._apply(level)
+        logging.info("head_change_speed: %s at %s, chosen is %s", name,
+                     NAMES[level], NAMES[chosen])
+        if self.stock_error is not None and chosen != 'middle':
+            self.gcode.respond_info(
+                "Head change speed: Sovol's own macros can't be read, so this"
+                " calibration uses gentle (%s)" % (self.stock_error,))
+    def _end_calibration(self):
+        chosen, self.chosen = self.chosen, None
+        if self.printer.is_shutdown():
+            # Only a restart helps now, and that reads the saved choice
+            self.level = chosen
+            return
+        # Never hide the error that ended the calibration
+        try:
+            self._wait_current()
+        except Exception:
+            logging.exception("head_change_speed: calibration end")
+        try:
+            self._apply(chosen)
+            logging.info("head_change_speed: %s again", NAMES[chosen])
+        except Exception:
+            logging.exception("head_change_speed: calibration end")
     def _about(self, level):
         by_hand = level == 'tuned' and self.is_by_hand
         return ABOUT_HAND if by_hand else ABOUT[level]
@@ -260,6 +329,32 @@ class HeadChangeSpeed:
         except Exception:
             logging.exception("head_change_speed: can't read %s", name)
             return None
+    def _read_seat(self):
+        try:
+            with open(self.seat_file, 'r') as f:
+                return f.read(100).strip().lower() == 'sovol'
+        except FileNotFoundError:
+            return False
+        except Exception:
+            logging.exception("head_change_speed: can't read %s", self.seat_file)
+            return False
+    def _set_seat(self, gcmd, seat):
+        seat = seat.strip().lower()
+        if seat not in ('sovol', 'fast'):
+            raise gcmd.error("SEAT has to be SOVOL or FAST")
+        if self.trial is not None:
+            raise gcmd.error("The head change limit test is running. Choose the seat"
+                             " push when it has ended")
+        if not self._write_file(self.seat_file, seat + '\n'):
+            raise gcmd.error("The seat push couldn't be saved. Nothing has changed")
+        self.slow_seat = seat == 'sovol'
+        self._wait_current()
+        self._apply(self.level)
+        gcmd.respond_info(
+            "Seat push at fast and tuned is now %s" % (
+                "Sovol's: about %.1f s more for each head that is fetched"
+                % (SEAT_SECONDS['level_seconds_real'],) if self.slow_seat
+                else "the fast one"))
     # For head_limit_test.py
     def get_fast(self):
         return {name: float(self.fast_speeds[name]) for name in TUNED_LIMITS}
@@ -338,6 +433,9 @@ class HeadChangeSpeed:
             return (ESTIMATE['travel'] / speeds['travel_speed']
                     + ESTIMATE['accel'] / speeds['swap_accel']
                     + ESTIMATE['dock'] / speeds['dock_speed'])
+        if self.slow_seat:
+            # head_change_stats.py only measures "fast" with the fast push
+            seconds['fast'] = round(seconds['fast'] + SEAT_SECONDS[name], 1)
         base = round(seconds['fast'] - moving(self.fast_speeds), 3)
         seconds['tuned'] = (None if self.tuned is None else
                             round(base + moving(self.tuned), 1))
@@ -374,6 +472,8 @@ class HeadChangeSpeed:
             speeds.update(self.tuned)
         elif is_stock:
             speeds.update(STOCK_SPEEDS)
+        if self.slow_seat and self.trial is None and level in ('fast', 'tuned'):
+            speeds['seat_speed'] = min(speeds['seat_speed'], SOVOL_SEAT)
         self.speeds.variables = speeds
         state = dict(self.state.variables)
         state['check_returning'] = 0 if is_stock else self.fast_returning
@@ -392,13 +492,23 @@ class HeadChangeSpeed:
     cmd_HEAD_CHANGE_SPEED_help = ("Show or choose the head change speed:"
                                   " LEVEL=FAST, MIDDLE (gentle), STEADY, STOCK or"
                                   " TUNED. TUNED can have TRAVEL (mm/s), ACCEL"
-                                  " (mm/s2) and DOCK (mm/s)")
+                                  " (mm/s2) and DOCK (mm/s). SEAT=SOVOL or FAST")
     def cmd_HEAD_CHANGE_SPEED(self, gcmd):
-        level = gcmd.get('LEVEL', None)
+        level, seat = gcmd.get('LEVEL', None), gcmd.get('SEAT', None)
+        if seat is not None:
+            if level is not None:
+                raise gcmd.error("Choose SEAT and LEVEL one after the other")
+            self._get_by_hand(gcmd, level)
+            self._set_seat(gcmd, seat)
+            return
         if level is None:
             self._get_by_hand(gcmd, level)
-            msg = "Head change speed: %s (%s)" % (NAMES[self.level],
-                                                  self._about(self.level))
+            level = self.chosen or self.level
+            msg = "Head change speed: %s (%s)" % (NAMES[level], self._about(level))
+            if self.chosen is not None:
+                msg += "\nThe calibration that runs now uses " + NAMES[self.level]
+            if self.slow_seat:
+                msg += "\nSeat push at fast and tuned: Sovol's"
             if self.tuned is not None:
                 msg += "\nTuned speeds: " + ", ".join(
                     "%s=%g" % (param, self.tuned[name] / scale)
@@ -434,8 +544,12 @@ class HeadChangeSpeed:
                 raise gcmd.error("These speeds can't be used: %s" % (e,))
             if not is_kept:
                 raise gcmd.error("The speeds couldn't be saved. Nothing has changed")
-        eventtime = self._wait_current()
-        self._apply(level)
+        if self.chosen is not None:
+            # For after the calibration that runs now
+            eventtime, self.chosen = self.reactor.monotonic(), level
+        else:
+            eventtime = self._wait_current()
+            self._apply(level)
         self.is_saved = self._write_saved(level)
         msg = "Head change speed is now %s (%s)" % (NAMES[level], self._about(level))
         if self._is_printing(eventtime):
@@ -451,7 +565,11 @@ class HeadChangeSpeed:
             real, base_real, measured_real = self._seconds(SECONDS_REAL,
                                                            'level_seconds_real')
             estimate = dict(ESTIMATE, base=base, base_real=base_real)
-        return {'level': self.level, 'levels': self._levels(),
+        # "level" is the choice. "in_use" differs from it only while "calibrating"
+        return {'level': self.chosen or self.level, 'levels': self._levels(),
+                'in_use': self.level, 'calibrating': self.chosen is not None,
+                'seat': 'sovol' if self.slow_seat else 'fast',
+                'seat_seconds': SEAT_SECONDS['level_seconds_real'],
                 'saved': self.is_saved, 'tuned': self.tuned,
                 'tuned_from': (None if self.tuned is None else
                                'hand' if self.is_by_hand else 'test'),
