@@ -1,0 +1,32 @@
+{
+    "brim_type": "no_brim",
+    "default_acceleration": [
+        "7000"
+    ],
+    "enable_tower_interface_features": "0",
+    "from": "User",
+    "inherits": "0.20mm Standard @Sovol M1D 0.4 nozzle",
+    "inner_wall_acceleration": [
+        "7000"
+    ],
+    "name": "M1D Unleashed 0.20mm Standard",
+    "outer_wall_acceleration": [
+        "6000"
+    ],
+    "prime_tower_brim_width": "1",
+    "prime_tower_skip_points": "0",
+    "prime_volume": "15",
+    "print_settings_id": "M1D Unleashed 0.20mm Standard",
+    "slow_down_layers": "1",
+    "sparse_infill_density": "10%",
+    "sparse_infill_pattern": "crosshatch",
+    "travel_acceleration": [
+        "10000"
+    ],
+    "travel_speed": [
+        "600"
+    ],
+    "version": "2.4.0.25",
+    "wipe_tower_max_purge_speed": "150",
+    "wipe_tower_wall_type": "rectangle"
+}

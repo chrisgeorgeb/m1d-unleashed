@@ -15,7 +15,7 @@ It builds on the work of other people:
 | Sovol's changes to Klipper (`.py`) | Sovol | GPL version 3, according to most of the files that this package builds on. Not included |
 | Sovol's macros (`Macro.cfg` and others) | Sovol | Sovol says that it will open-source them, and hasn't published a licence yet. [More](#sovols-macros) |
 | Sovol's touchscreen program | Sovol | Not included |
-| Go and golang.org/x/crypto, inside the setup program | [The Go Authors](https://go.dev/LICENSE) | BSD, text in `setup/LICENSE-go.txt` and in the program under "Licences" |
+| Go and golang.org/x/crypto, inside the [setup program](https://chrisgbrown.com/m1d-unleashed/setup-program) | [The Go Authors](https://go.dev/LICENSE) | BSD, text in `setup/LICENSE-go.txt` and in the program under "Licences" |
 | acorn and puppeteer-core, only for the touchscreen test | npm, listed in `tests/touchscreen/package-lock.json` | MIT and Apache 2.0. Not included |
 | Barlow font, in the touchscreen and the Device page | The Barlow Project Authors | SIL Open Font License 1.1, text in `touchscreen/screen/fonts/` |
 | Lucide icons | Lucide contributors, partly from Feather | ISC and MIT, text in `touchscreen/screen/icons/` |

@@ -1,0 +1,34 @@
+name: Another firmware or printer report
+description: The installer refused your Sovol firmware, or you tried a part and want to say how it went
+labels: [report]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it?
+      options:
+        - The installer stopped because of my firmware
+        - It works on my printer
+        - A part works, but another value is better on my printer
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Sovol firmware
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of M1D Unleashed
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Your report
+      description: For a refused firmware, the text that the installer showed. It names the changed macros and files. For a measurement, the number and how you measured it. Leave out network addresses and serial numbers.
+    validations:
+      required: true

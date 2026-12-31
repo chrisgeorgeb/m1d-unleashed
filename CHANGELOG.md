@@ -4,12 +4,74 @@ Versions below 1.0 are betas. Version 1.0 will be the first full version. On the
 
 ## 0.1.4 Beta
 
+M1D Unleashed is a free set of upgrades for the Sovol M1D. It goes on top of Sovol's own firmware, keeps your calibration, and can be removed again.
+
+[![The new touchscreen during a print with seven toolheads](docs/pictures/printing.jpg)](https://chrisgbrown.com/m1d-unleashed/simulator/)
+
 **[Try the touchscreen in your browser](https://chrisgbrown.com/m1d-unleashed/simulator/)** · **[Project page](https://chrisgbrown.com/m1d-unleashed/)** · **[Wiki](https://chrisgbrown.com/m1d-unleashed/guides)**
+
+**This is a beta.** It has been tested on one printer so far: mine. You may find a fault that I haven't, so stay with the printer for the first few prints.
+
+### Highlights
+
+#### [New touchscreen](https://chrisgbrown.com/m1d-unleashed/new-touchscreen)
+
+- __[Clearer layout](https://chrisgbrown.com/m1d-unleashed/new-touchscreen#what-is-new)__<br>All seven toolheads are on the home page, with their filament, colour and temperature.
+- __[Step-by-step help](https://chrisgbrown.com/m1d-unleashed/filament-loading#insert-new-filament)__<br>Animations and short steps show you what to do, what the printer is doing and how long is left.
+- __[Clear messages](https://chrisgbrown.com/m1d-unleashed/clear-error-messages)__<br>If something goes wrong, the screen tells you what happened and what to do.
+- __[Print details](https://chrisgbrown.com/m1d-unleashed/finish-time-and-print-control)__<br>See the layer, the finish time, the next toolhead and the filament that is still needed.
+- __[Filament mapping](https://chrisgbrown.com/m1d-unleashed/print-setup)__<br>Compare the colours of a file with the filament you have loaded, and swap toolheads without slicing again.
+- __[My Filaments](https://chrisgbrown.com/m1d-unleashed/new-touchscreen#what-is-new)__<br>A library of your spools with their type, colour and weight.
+- __[Bed mesh in 3D](https://chrisgbrown.com/m1d-unleashed/bed-mesh-and-print-preparation#see-the-bed-in-3d)__<br>See the shape of your bed. The printer stores a mesh for each bed temperature.
+
+#### [Faster tool changes](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes)
+
+- __[Choose the speed](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#choose-the-tool-change-speed)__<br>Go from Sovol's 15.8 seconds down to 4.6, or set your own values.
+- __[Checks on the move](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#where-the-time-goes)__<br>The printer checks its sensors while the carriage moves, so it doesn't have to stop for each check.
+- __[Hours saved](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#how-it-was-timed)__<br>In a print with 800 tool changes, the fastest speed saves about two and a half hours.
+- __[Careful start](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#before-you-print-with-a-faster-speed)__<br>It starts at Sovol's speed, so you can test your printer before you turn it up.
+
+#### [Faster print start](https://chrisgbrown.com/m1d-unleashed/faster-print-start)
+
+- __[Early bed heating](https://chrisgbrown.com/m1d-unleashed/faster-print-start#the-bed-heats-while-the-printer-homes)__<br>The bed heats as soon as the print starts, while the printer homes and cleans the nozzle.
+- __[Several nozzles at once](https://chrisgbrown.com/m1d-unleashed/faster-print-start#toolheads-that-arrive-warm)__<br>The nozzles heat at the same time, so each toolhead is warm when the print needs it.
+- __[Faster homing](https://chrisgbrown.com/m1d-unleashed/faster-homing)__<br>The printer moves quickly until the nozzle is close to the bed.
+
+#### [Faster filament loading and unloading](https://chrisgbrown.com/m1d-unleashed/filament-loading)
+
+- __[Several toolheads in a row](https://chrisgbrown.com/m1d-unleashed/filament-loading#load-several-toolheads)__<br>Load or unload them one after another. Six loads take under 6 minutes with the shortcuts on, down from about 9.
+- __[Heating on the way](https://chrisgbrown.com/m1d-unleashed/filament-loading#shortcuts)__<br>The nozzle heats while the printer moves into position. With the shortcuts on, the filament moves forward at the same time.
+- __[Filament ready in the AFS](https://chrisgbrown.com/m1d-unleashed/filament-loading#shortcuts)__<br>The AFS can push new filament most of the way to the toolhead as soon as you insert it, so that the load is quicker. You switch this on in the settings.
+- __[Guide for T0](https://chrisgbrown.com/m1d-unleashed/filament-loading#load-toolhead-0)__<br>An animation shows you how. Push the filament in, and one touch on Load does the rest.
+- __[Quick Cancel](https://chrisgbrown.com/m1d-unleashed/filament-loading#load-several-toolheads)__<br>Cancel stops the load and switches the heat off straight away.
+
+#### Safer and quieter
+
+- __[Heater cutoff](https://chrisgbrown.com/m1d-unleashed/heater-safety-cutoff)__<br>Adds software limits for the bed and nozzle temperatures. Firmware 1.8.6 has a potential safety fault, because its software doesn't enforce the maximum temperatures.
+- __[Filament checks](https://chrisgbrown.com/m1d-unleashed/empty-spool-and-clog-check)__<br>The printer looks for an empty toolhead or a blocked nozzle at the start of a print, so you don't find a missing colour three hours later.
+- __[Foreign Object Detection](https://chrisgbrown.com/m1d-unleashed/foreign-object-detection)__<br>The camera looks for objects on the bed and learns from your answers. It is off at first, and has only been tested in a simulation and with photos.
+- __[Motor noise cancelling](https://chrisgbrown.com/m1d-unleashed/motor-noise-cancelling)__<br>Makes the X and Y motors quieter in slow moves, after a calibration of 5 minutes.
+
+See [all enhancements](README.md#all-enhancements), and why each of them is there.
+
+### Install
+
+You need a Sovol M1D with firmware 1.8.6. Download the setup program for Windows, Mac or Linux from the files below, and open it. It finds your printer and checks that everything fits. [Step by step, with pictures](https://chrisgbrown.com/m1d-unleashed/setup-program)
+
+### Good to know
+
+- You install it at your own risk. Sovol doesn't support it, and it could affect your warranty
+- Some parts have only been tested in a simulation. The [status list](https://chrisgbrown.com/m1d-unleashed/status-and-settings#status-of-each-upgrade) shows which, and these are the [known limits](https://chrisgbrown.com/m1d-unleashed/known-limits)
+- A firmware update from Sovol removes it. It [can go back on](https://chrisgbrown.com/m1d-unleashed/firmware-updates) once it supports the new firmware
+
+### Found a fault?
+
+[Tell me what happened](SUPPORT.md), and it can be fixed for everyone.
 
 ### New
 
-- **Self-Test checks the whole printer.** Boards, sensors, cameras, fans, axes and heaters, one after another.
-- **Cold Pull cleans a partly blocked nozzle.** The printer cools the filament in the nozzle and pulls it out with the dirt.
+- **Self-Test checks the whole printer.** Boards, sensors, cameras, fans, axes and heaters, one after another. [Self-Test](https://chrisgbrown.com/m1d-unleashed/self-test)
+- **Cold Pull cleans a partly blocked nozzle.** The printer cools the filament in the nozzle and pulls it out with the dirt. [Cold Pull](https://chrisgbrown.com/m1d-unleashed/cold-pull)
 
 ### Better
 
@@ -18,22 +80,22 @@ Versions below 1.0 are betas. Version 1.0 will be the first full version. On the
 
 ### Fixed
 
-- **A mistyped macro no longer counts as an error.** Only real errors of the printer are noted, and older wrong entries go out.
+- **A mistyped macro no longer counts as an error.** Only real errors of the printer are noted, and older wrong entries go out. [Error notes](https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports)
 - Long titles no longer run under the buttons beside them, and pictures of files load more reliably
 
 ## 0.1.3 Beta
 
 ### New
 
-- **34 filament types, and you can add your own.** In groups and with a search, and you can add makes too. A type of your own has its own loading temperature.
+- **34 filament types, and you can add your own.** In groups and with a search, and you can add makes too. A type of your own has its own loading temperature. [Filament types](https://chrisgbrown.com/m1d-unleashed/filament-loading#filament-types-and-makes)
 - **Last results of each calibration and test.** Each page also says what it is for and how long it takes
-- **Snooze for maintenance reminders.** For 1 day, 3 days, 1 week or 1 month.
+- **Snooze for maintenance reminders.** For 1 day, 3 days, 1 week or 1 month. [Maintenance](https://chrisgbrown.com/m1d-unleashed/maintenance-reminders)
 
 ### Better
 
-- **Toolhead Change Test with your own number of changes.** You also find it under Calibrate and in the Printing settings.
-- The Machine Capability Test is now called Toolchange Swap Speed Test.
-- Backup Spool tells types such as PLA and PLA Matte apart.
+- **Toolhead Change Test with your own number of changes.** You also find it under Calibrate and in the Printing settings. [Toolhead Change Test](https://chrisgbrown.com/m1d-unleashed/toolhead-change-test)
+- The Machine Capability Test is now called Toolchange Swap Speed Test. [Toolchange Swap Speed Test](https://chrisgbrown.com/m1d-unleashed/toolchange-swap-speed-test)
+- Backup Spool tells types such as PLA and PLA Matte apart. [Backup spool](https://chrisgbrown.com/m1d-unleashed/backup-spool)
 
 ### Fixed
 
@@ -44,16 +106,16 @@ Versions below 1.0 are betas. Version 1.0 will be the first full version. On the
 
 ### New
 
-- **Device page for SovolSlicer.** The camera, the print and all seven toolheads in the slicer, with the controls you use most.
-- **A notice when there is a new version.** A blue dot on Settings, and one message while the printer is idle.
+- **Device page for SovolSlicer.** The camera, the print and all seven toolheads in the slicer, with the controls you use most. [Device page](https://chrisgbrown.com/m1d-unleashed/device-page)
+- **A notice when there is a new version.** A blue dot on Settings, and one message while the printer is idle. [Updates](https://chrisgbrown.com/m1d-unleashed/update-from-touchscreen)
 
 ### Better
 
-- **One page for all updates.** Sovol's firmware and M1D Unleashed are together on Firmware Updates.
-- **Clearer Print Stats and Printer Stats.** Your last 10 prints with their time and filament, in metres and grams.
-- Clearer setup program: you can see at once which boxes are ticked, and it says in plain words what you agree to.
+- **One page for all updates.** Sovol's firmware and M1D Unleashed are together on Firmware Updates. [Updates](https://chrisgbrown.com/m1d-unleashed/update-from-touchscreen)
+- **Clearer Print Stats and Printer Stats.** Your last 10 prints with their time and filament, in metres and grams. [Print Stats](https://chrisgbrown.com/m1d-unleashed/print-stats)
+- Clearer setup program: you can see at once which boxes are ticked, and it says in plain words what you agree to. [Setup program](https://chrisgbrown.com/m1d-unleashed/setup-program)
 - 30 makes of filament to choose from, the most common ones first
-- The vibration test compares the damping too, and looks at X and Y together.
+- The vibration test compares the damping too, and looks at X and Y together. [Input shaping](https://chrisgbrown.com/m1d-unleashed/input-shaper-vibration-test)
 
 ### Fixed
 
@@ -71,8 +133,24 @@ Versions below 1.0 are betas. Version 1.0 will be the first full version. On the
 
 First version, for Sovol firmware 1.8.6.
 
-- A new touchscreen
-- Faster tool changes, loading, homing and print start
-- Checks for filament, blocked nozzles, heaters and objects on the bed
-- Motor noise cancelling and a backup spool for multicolour prints
-- Updates from the touchscreen, settings backup and a full uninstall
+### New
+
+- A completely new touchscreen
+- Faster tool changes, with a choice of speed
+- Quicker filament loading, several toolheads in a row
+- Quicker homing and print start
+- Checks for an empty toolhead, a blocked nozzle and an empty spool
+- Foreign Object Detection that learns from your answers. Off at first
+- Software limits for the bed and nozzle temperatures
+- Backup spool that also works in multicolour prints
+- Motor noise cancelling for X and Y
+- Tests for the tool changes, the vibration and the fans
+- Updates from the touchscreen
+- Settings backup on the printer and on a USB stick
+- Comes back by itself after a firmware update by Sovol
+- Notes about errors and usage, if you agree. They stay on your printer
+- Backup of your files at the first install, and a full uninstall
+- Setup program for Windows, Mac and Linux
+- Draft slicer profiles for SovolSlicer
+
+The [status list](https://chrisgbrown.com/m1d-unleashed/status-and-settings#status-of-each-upgrade) shows how each part was tested.

@@ -1,0 +1,8 @@
+{
+    "from": "User",
+    "inherits": "Sovol M1D 0.4 nozzle",
+    "machine_tool_change_time": "4",
+    "name": "M1D Unleashed 0.4 nozzle",
+    "printer_settings_id": "M1D Unleashed 0.4 nozzle",
+    "version": "2.4.0.25"
+}

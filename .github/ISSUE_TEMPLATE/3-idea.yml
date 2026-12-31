@@ -1,0 +1,21 @@
+name: Idea
+description: Something the printer should do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do better or faster?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should the printer do?
+    validations:
+      required: true
+  - type: textarea
+    id: known
+    attributes:
+      label: Do you know an add-on or macro that does this?
+      description: A link and its licence, if you know them.

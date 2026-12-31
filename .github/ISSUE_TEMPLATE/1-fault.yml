@@ -1,0 +1,50 @@
+name: Something is wrong
+description: The installer, an add-on or a touchscreen page does the wrong thing
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If the printer isn't safe, switch it off first. `python3 m1d.py uninstall --restart` brings Sovol's files back.
+        **Take out what is private** before you post: network addresses, Wi-Fi names, serial numbers, passwords and keys. Don't attach `moonraker.conf`, `user_info.ini` or a full backup.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: T3 was docked, then ...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do before it?
+      description: The buttons, commands or the kind of print, in order.
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: Output of `python3 m1d.py check`
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Sovol firmware
+      placeholder: '186'
+    validations:
+      required: true
+  - type: dropdown
+    id: without
+    attributes:
+      label: Does it also happen with Sovol's own files?
+      options: [I don't know, 'Yes', 'No']
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: The lines of klippy.log around the fault
+      description: About 50 lines before the error are enough.
+      render: text
