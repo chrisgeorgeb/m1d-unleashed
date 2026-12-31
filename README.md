@@ -87,6 +87,13 @@ Download the setup program for your computer and open it. It finds your printer,
 | Linux PC | [Download for Linux](../../releases/latest/download/M1D-Unleashed-Setup-linux-x86_64.tar.gz) |
 | Raspberry Pi | [Download for Raspberry Pi](../../releases/latest/download/M1D-Unleashed-Setup-linux-arm64.tar.gz) |
 
+**Windows and Mac show a warning the first time you open it.** They do this because the program isn't signed with a paid certificate. Only carry on if you downloaded it with one of these links. You can also [check the download](https://chrisgbrown.com/m1d-unleashed/setup-program#check-the-download) first.
+
+- **Windows:** click **More info**, then **Run anyway**
+- **Mac:** click **Done**, then go to **System Settings > Privacy & Security** and click **Open Anyway**
+
+[How to open it, step by step](https://chrisgbrown.com/m1d-unleashed/setup-program#open-it)
+
 ### With one command
 
 [Log in to the printer over SSH](https://chrisgbrown.com/m1d-unleashed/install#with-one-command) as the user `sovol`, and run:
