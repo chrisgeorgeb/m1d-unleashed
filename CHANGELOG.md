@@ -100,7 +100,7 @@ M1D Unleashed is a free set of upgrades for the Sovol M1D. It goes on top of Sov
 
 #### [Faster tool changes](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes)
 
-- __[Choose the speed](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#choose-the-tool-change-speed)__<br>Go from Sovol's 14.3 seconds down to 4.6, or set your own values.
+- __[Choose the speed](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#choose-the-tool-change-speed)__<br>Go from Sovol's 14 seconds down to 4.6, or set your own values.
 - __[Checks on the move](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#where-the-time-goes)__<br>The printer checks its sensors while the carriage moves, so it doesn't have to stop for each check.
 - __[Hours saved](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#how-it-was-timed)__<br>In a print with 800 tool changes, the fastest speed saves about two hours.
 - __[Careful start](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#before-you-print-with-a-faster-speed)__<br>It starts at Sovol's speed, so you can test your printer before you turn it up.
