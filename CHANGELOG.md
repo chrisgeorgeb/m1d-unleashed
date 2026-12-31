@@ -2,6 +2,25 @@
 
 Versions below 1.0 are betas. Version 1.0 will be the first full version. On the touchscreen, you see the words in bold.
 
+## 0.1.4 Beta
+
+**[Try the touchscreen in your browser](https://chrisgbrown.com/m1d-unleashed/simulator/)** · **[Project page](https://chrisgbrown.com/m1d-unleashed/)** · **[Wiki](https://chrisgbrown.com/m1d-unleashed/guides)**
+
+### New
+
+- **Self-Test checks the whole printer.** Boards, sensors, cameras, fans, axes and heaters, one after another.
+- **Cold Pull cleans a partly blocked nozzle.** The printer cools the filament in the nozzle and pulls it out with the dirt.
+
+### Better
+
+- **Larger buttons for filament types and test lengths**
+- After an interrupted update, Firmware Updates shows Install Again
+
+### Fixed
+
+- **A mistyped macro no longer counts as an error.** Only real errors of the printer are noted, and older wrong entries go out.
+- Long titles no longer run under the buttons beside them, and pictures of files load more reliably
+
 ## 0.1.3 Beta
 
 ### New

@@ -128,8 +128,8 @@ Item {
                 readonly property bool tall: page.prints.length === 1 && !page.more
                 readonly property int part: tall ? 170 : page.more ? 76 : 84
                 width: 738; height: tall ? 262 : page.more ? 92 : 104; radius: 14; color: T.panel
-                Image { id: shot; x: 14 + (last.part - width) / 2; anchors.verticalCenter: parent.verticalCenter; width: last.part; height: last.part; fillMode: Image.PreserveAspectFit; asynchronous: true; smooth: true; sourceSize.height: 300; source: last.p.job ? ui.jobPicture(last.p.job) : "" }
-                Image { visible: shot.status !== Image.Ready; anchors.centerIn: shot; width: 56; height: 56; source: T.icon("box-m"); smooth: true; mipmap: true }
+                Image { id: shot; onStatusChanged: if (status === Image.Error) ui.forgetPicture(source); x: 14 + (last.part - width) / 2; anchors.verticalCenter: parent.verticalCenter; width: last.part; height: last.part; fillMode: Image.PreserveAspectFit; asynchronous: true; smooth: true; sourceSize.height: 300; source: last.p.job ? ui.jobPicture(last.p.job) : "" }
+                Image { visible: shot.status === Image.Null || shot.status === Image.Error; anchors.centerIn: shot; width: 56; height: 56; source: T.icon("box-m"); smooth: true; mipmap: true }
                 Column {
                     x: 28 + last.part; anchors.verticalCenter: parent.verticalCenter; width: 710 - x; spacing: last.tall ? 10 : 0
                     Txt { width: parent.width; height: 26; size: 19; color: T.muted; text: "Last Print" + (last.p.at > 0 ? "    " + page.dated(last.p.at) : "") }

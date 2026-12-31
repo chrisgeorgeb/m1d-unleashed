@@ -62,7 +62,7 @@ Item {
             Image { id: picture; anchors.centerIn: parent; width: 260; height: parent.height - 12; fillMode: Image.PreserveAspectFit; asynchronous: true; smooth: true; mipmap: true
                 source: page.over ? page.over.picture || "" : page.file !== "" && !big ? page.file : ui.picture
                 property bool big: false        // the large one can't be read, so use Sovol's copy
-                onStatusChanged: if (status === Image.Error && !big) big = true }
+                onStatusChanged: if (status === Image.Error) { ui.forgetPicture(source); if (!big) big = true } }
         }
         Txt { id: name; x: 16; y: lineCount > 1 ? 208 : 236; width: 268; size: 21; bold: 600; wrapMode: Text.Wrap; maximumLineCount: 2; lineHeight: 1; text: page.over ? page.over.name : ui.fileName }
         Txt { x: 16; y: 266; width: 150; height: 44; size: 34; bold: 600; text: page.share + "%" }

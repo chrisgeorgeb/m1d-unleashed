@@ -2,7 +2,8 @@
 """Makes M1D Unleashed Setup for Windows, Mac and Linux. Needs Go and git.
     python3 build.py               all programs, in out/. The Mac program only on a Mac
     python3 build.py windows       one of them: windows, linux or mac
-    python3 build.py package       only package.tar.gz, from the files that are committed"""
+    python3 build.py package       only package.tar.gz, from the files that are committed
+The names have no version, so that a link to the newest release always works."""
 import json, os, plistlib, re, shutil, subprocess, sys, tarfile
 HERE = os.path.dirname(os.path.abspath(__file__)) + '/'
 REPO = os.path.dirname(HERE[:-1])
@@ -43,7 +44,7 @@ def windows(version):
                     'LegalCopyright': 'M1D Unleashed contributors, GNU GPL version 3'}}}}}}, f)
     run('go', 'run', WINRES, 'make', '--in', OUT + 'winres.json', '--out', HERE + 'rsrc', '--arch', 'amd64')
     try:
-        go('windows', 'amd64', OUT + 'M1D-Unleashed-Setup-%s.exe' % version, '-H=windowsgui')
+        go('windows', 'amd64', OUT + 'M1D-Unleashed-Setup.exe', '-H=windowsgui')
     finally:
         os.remove(HERE + 'rsrc_windows_amd64.syso')
         os.remove(OUT + 'winres.json')
@@ -51,7 +52,7 @@ def windows(version):
 def linux(version):
     for machine, name in (('amd64', 'x86_64'), ('arm64', 'arm64')):
         go('linux', machine, OUT + 'm1d-unleashed-setup')
-        with tarfile.open(OUT + 'M1D-Unleashed-Setup-%s-linux-%s.tar.gz' % (version, name), 'w:gz') as t:
+        with tarfile.open(OUT + 'M1D-Unleashed-Setup-linux-%s.tar.gz' % name, 'w:gz') as t:
             for f, to in ((OUT + 'm1d-unleashed-setup', 'm1d-unleashed-setup'), (REPO + '/LICENSE', 'LICENSE'),
                           (HERE + 'LICENSE-go.txt', 'LICENSE-go.txt')):
                 t.add(f, 'm1d-unleashed-setup/' + to, filter=owner)
@@ -86,7 +87,7 @@ def mac(version):
     run('codesign', '--force', '--sign', '-', OUT + NAME + '.app')
     run('codesign', '--verify', '--strict', OUT + NAME + '.app')
     run('ditto', '-c', '-k', '--keepParent', OUT + NAME + '.app',
-        OUT + 'M1D-Unleashed-Setup-%s-mac.zip' % version)
+        OUT + 'M1D-Unleashed-Setup-mac.zip')
     for machine in ('amd64', 'arm64'):
         os.remove(OUT + machine)
 

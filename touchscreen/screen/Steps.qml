@@ -7,16 +7,17 @@ Column {
     property int tall: 56
     property int size: 21
     // Long titles of tests and calibrations are shorter here: the list is narrow
-    readonly property var briefly: ({ "Motor Noise Cancellation": "Motor Noise", "Toolhead Change Test": "Toolhead Change", "Filament Selector Test": "Filament Selector", "X Carriage Alignment": "X Carriage" })
+    readonly property var briefly: ({ "Object Detection Test": "Object Detection", "Axis Movement Test": "Axis Movement", "Motor Noise Cancellation": "Motor Noise", "Toolhead Change Test": "Toolhead Change", "Filament Selector Test": "Filament Selector", "X Carriage Alignment": "X Carriage" })
     function named(o) { return briefly[o.name] || T.action(o.name) }
     function beside(o) { return !o.side || o.side === "Now" ? "" : o.side }
     function said(o) { return T.wideIf(named(o), beside(o) !== "" ? 20 : 27) }
     // One size for all names: the longest one sets it
     FontMetrics { id: big; font.family: ui.fontName(600); font.pixelSize: steps.size }
     readonly property int same: {
-        var least = 1
+        // Room for "Passed" beside each name from the start, so that the size stays the same during a run
+        var least = 1, some = list.some(function(x) { return x && beside(x) !== "" })
         for (var i = 0; i < list.length; i++) if (list[i]) {
-            var b = beside(list[i]), room = width - 35 - (b !== "" ? big.advanceWidth(b) * (size - 2) / size + 9 : 0)
+            var b = beside(list[i]), room = width - 35 - (some ? Math.max(big.advanceWidth(b), big.advanceWidth("Passed")) * (size - 2) / size + 9 : 0)
             least = Math.min(least, room / Math.max(1, big.advanceWidth(said(list[i]))))
         }
         return Math.max(15, Math.floor(size * least))

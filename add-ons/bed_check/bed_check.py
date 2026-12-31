@@ -1,4 +1,4 @@
-# Is the bed clear? Sovol M1D, version 6.
+# Is the bed clear? Sovol M1D, version 7.
 #
 # Replaces Sovol's foreign object detection. Before a print it takes one photo with the
 # printer's light on. A small network marks the plate and what lies on it. At first it
@@ -490,9 +490,9 @@ class BedCheck:
                 or self._already_done(self.reactor.monotonic())):
             return
         while self.busy and not self.printer.is_shutdown():
-            if self.training is not None:       # a print start ends the training
-                self.leave = True
+            self.leave = True       # ends the training, or a test by another part
             self.reactor.pause(self.reactor.monotonic() + .1)
+        self.leave = False
         self.busy = True
         try:
             before = None       # the look that showed something, until it is taken off
@@ -729,6 +729,8 @@ KEEP = 40               # spots of each answer: the ones that look most like a t
 PULL = .1               # holds the 33 numbers near the ones that came with the model
 FIRST = 10              # clear answers before it learns from things too
 THING = .1              # their weight. One wrong thing must not spoil the model
+MISSED = .5             # the weight of a thing that a person put there for a test
+SOME = 3                # clear answers before it learns from such a thing
 # Where the plate is in the photo at some heights, in pixels of 960x540. Only used to
 # find the height if Z isn't homed. The camera sits in the same place in every M1D.
 PLATE = {
@@ -776,7 +778,8 @@ class Bed:
                 # Numbers from another model would mean nothing to this one
                 if np.array_equal(f['first'], self.first):
                     self.last = f['last']
-                    self.examples = [(f['x%d' % i], int(t))
+                    tested = f['tested'] if 'tested' in f else f['things'] * 0
+                    self.examples = [(f['x%d' % i], 2 if tested[i] else int(t))
                                      for i, t in enumerate(f['things'])]
         except (OSError, ValueError, KeyError, zipfile.BadZipFile):
             pass
@@ -960,12 +963,31 @@ class Bed:
             gone = self._gone(tiny, tiny2, area & area2)
             if gone is not None:
                 self.examples.append((self._spots(cells, gone, 3), 1))
+        return self._keep()
+
+    def missed(self, full, empty):
+        # A test: a person put a thing on the empty bed and the guess was wrong. Only the
+        # thing is learned, after SOME clear answers. PLACED is False if the
+        # two photos show no clear difference: then nothing is learned
+        cells, area, tiny = self._open(full)
+        _, area2, tiny2 = self._open(empty)
+        gone = self._gone(tiny, tiny2, area & area2)
+        if gone is None:
+            return {'placed': False, 'examples': len(self.examples)}
+        self.examples.append((self._spots(cells, gone, 3), 2))
+        res = self._keep()
+        clear = sum(1 for x, t in self.examples if not t)
+        return dict(res, placed=True, used=clear >= SOME)
+
+    def _keep(self):
         self.examples = self.examples[-ANSWERS:]
         self._fit()
         os.makedirs(self.data, exist_ok=True)
         with open(self._file() + ".new", 'wb') as f:
             np.savez(f, first=self.first, last=self.last,
-                     things=np.array([t for x, t in self.examples], np.int64),
+                     things=np.array([int(t > 0) for x, t in self.examples],
+                                     np.int64),
+                     tested=np.array([t == 2 for x, t in self.examples]),
                      **{'x%d' % i: x for i, (x, t) in enumerate(self.examples)})
             f.flush()
             os.fsync(f.fileno())
@@ -983,9 +1005,9 @@ class Bed:
         # Logistic regression, solved exactly. The numbers that came with the model count
         # as much as all answers, so that it doesn't forget what a thing looks like
         clear = sum(1 for x, t in self.examples if not t)
-        examples = [e for e in self.examples if not e[1] or clear >= FIRST]
+        examples = [e for e in self.examples if clear >= (0, FIRST, SOME)[e[1]]]
         self.last = self.first
-        if not clear:
+        if not examples:
             return
         scale = 1. / (np.vstack([self.things, self.empty]).std(0) + .05)
         scale[-1] = 1.
@@ -999,8 +1021,8 @@ class Bed:
                 spots = spots.astype(np.float64)
                 best = np.argsort(-(spots @ last))[:3 if thing else 12]
                 x.append(spots[best])
-                y.append(np.full(len(best), float(thing)))
-                much.append(np.full(len(best), share * (THING if thing else 1.)
+                y.append(np.full(len(best), float(thing > 0)))
+                much.append(np.full(len(best), share * (1., THING, MISSED)[thing]
                                     / len(best)))
             xx = np.vstack(x) * scale
             yy, mm = np.concatenate(y), np.concatenate(much)
@@ -1037,7 +1059,7 @@ def main():
         try:
             if bed is None:
                 bed = Bed(*sys.argv[2:5])
-            if job[0] not in ('take', 'look', 'zoom', 'learn', 'forget'):
+            if job[0] not in ('take', 'look', 'zoom', 'learn', 'missed', 'forget'):
                 raise ValueError("unknown job")
             res = getattr(bed, job[0])(*job[1:])
         except (ValueError, OSError) as e:

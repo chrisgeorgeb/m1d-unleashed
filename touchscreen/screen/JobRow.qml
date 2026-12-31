@@ -8,7 +8,7 @@ Rectangle {
     property bool on: false
     readonly property var j: o || ({ id: "", name: "", icon: "", seconds: 0, due: "", bad: "", last: "", off: "", help: "", when: "" })
     signal flipped()
-    width: 726; height: says.height + 18; radius: 14; color: area.pressed ? T.pressed : T.panel
+    width: 726; height: Math.max(70, Math.max(says.height, times.height) + 18); radius: 14; color: area.pressed ? T.pressed : T.panel
     Rectangle {
         visible: row.ticks; opacity: row.j.off ? T.faint : 1; x: 20; anchors.verticalCenter: parent.verticalCenter; width: 28; height: 28; radius: 6; color: row.on ? T.ok : "transparent"; border.width: row.on ? 0 : 2; border.color: T.muted
         Image { visible: row.on; anchors.centerIn: parent; width: 20; height: 20; source: T.lit ? "icons/check.png" : "icons/check-d.png"; smooth: true; mipmap: true }
@@ -23,8 +23,9 @@ Rectangle {
         Txt { visible: text !== ""; width: parent.width; size: 19; color: row.j.bad ? T.bad : row.j.off ? T.muted : T.hot; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: row.state1 }
     }
     Column {
+        id: times
         anchors.right: parent.right; anchors.rightMargin: 46; anchors.verticalCenter: parent.verticalCenter; width: 150
-        Txt { width: parent.width; horizontalAlignment: Text.AlignRight; size: 20; bold: 600; color: T.timeTint; text: T.time(row.j.seconds) }
+        Txt { width: parent.width; horizontalAlignment: Text.AlignRight; size: 20; bold: 600; color: T.timeTint; text: jobs.lasts(row.j.seconds) }
         Txt { visible: text !== "" && !row.j.bad; width: parent.width; horizontalAlignment: Text.AlignRight; size: 18; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: row.j.good ? T.ok : T.muted; text: row.j.when || "" }
     }
     Image { anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24; source: T.icon("chevron-right-m"); smooth: true; mipmap: true }

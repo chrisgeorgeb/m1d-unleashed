@@ -28,9 +28,10 @@ Item {
     // The best value that passed, and the one that failed
     function best(kind) { var v = null; steps.forEach(function(x) { if (x.setting === kind && x.passed) v = x.value }); return v }
     function worst(kind) { var v = null; steps.forEach(function(x) { if (x.setting === kind && !x.passed) v = x.value }); return v }
-    Head { title: "Toolchange Swap Speed Test"; back: page.came ? function() { page.came = false; page.explain = true } : ui.back; noteColor: ui.noStart !== "" ? T.hot : T.muted; note: page.on ? "" : ui.noStart || "Finds the fastest safe speed for toolhead changes" }
+    Head { title: "Toolchange Swap Speed Test"; beside: page.on ? null : tops; back: page.came ? function() { page.came = false; page.explain = true } : ui.back; noteColor: ui.noStart !== "" ? T.hot : T.muted; note: page.on ? "" : ui.noStart || "Finds the fastest safe speed for toolhead changes" }
     EStop { visible: page.on; anchors.right: parent.right; height: 70 }
     Row {
+        id: tops
         anchors.right: parent.right; anchors.rightMargin: page.on ? 224 : 0; spacing: 10
         Btn { visible: !page.on && page.any && !page.explain && !page.came; width: 70; icon: "info"; onTapped: page.explain = true }
         Btn { visible: !page.on && page.t.can_continue === true; label: "Continue"; enabled: start.enabled; onTapped: page.send(" CONTINUE=1") }

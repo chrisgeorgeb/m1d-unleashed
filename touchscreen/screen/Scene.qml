@@ -13,7 +13,7 @@ Item {
     property int head: -1           // "in": the toolhead whose filament shows, if no job says it
     property real t: 0              // seconds
     readonly property var files: ({ x0: "Noise", x1: "Noise", y: "Noise", home: "Home", sensor: "Sensor", shake: "Shake", ruler: "Ruler", tips: "Tips", scan: "Scan",
-        heads: "Heads", fan: "Fan", camera: "Camera", selector: "Selector", brush: "Brush", wipe: "Wipe", get: "Get", bed: "Bed", warm: "Warm", "in": "Feed", out: "Feed", clean: "Clean", push: "Push", cold: "Cold", pull: "Pull", feeder: "Feeder", lines: "Lines" })
+        heads: "Heads", fan: "Fan", camera: "Camera", selector: "Selector", brush: "Brush", wipe: "Wipe", get: "Get", bed: "Bed", warm: "Warm", "in": "Feed", out: "Feed", clean: "Clean", push: "Push", cold: "Cold", pull: "Pull", feeder: "Feeder", lines: "Lines", system: "Boards" })
     // The head that the printer really changes to, -1: not known. "job": a load or an unload, all in one picture
     readonly property int target: {
         if (ui.busy) return ui.jobHead

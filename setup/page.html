@@ -85,7 +85,7 @@ async function check() {
     s.installed ? null : el("p", {}, "The screen goes dark for a moment at the end. Later versions then install by themselves when the printer is idle. You can switch that off on the screen, under Settings, System."),
     el("label", { className: "tick" }, errors, el("span", {}, "Error reports", el("br"), el("span", { className: "muted" }, "What failed, in which part of the software, and the versions. This helps to correct faults."))),
     el("label", { className: "tick" }, usage, el("span", {}, "Usage counts", el("br"), el("span", { className: "muted" }, "Each install, and once a week which parts are on and how many prints."))),
-    el("p", { className: "muted", style: "margin:10px 0 0 36px" }, "No file names, pictures, names, network addresses or log text. This version sends nothing: the reports stay on the printer and are deleted after 14 days. Take a tick out if you don't want them. ", el("a", { href: "https://github.com/chrisgeorgeb/m1d-unleashed/blob/main/enhancements/error-and-usage-reports.md", target: "_blank", rel: "noreferrer" }, "What is in them")),
+    el("p", { className: "muted", style: "margin:10px 0 0 36px" }, "No file names, pictures, names, network addresses or log text. This version sends nothing: the reports stay on the printer and are deleted after 14 days. Take a tick out if you don't want them. ", el("a", { href: "https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports", target: "_blank", rel: "noreferrer" }, "What is in them")),
     el("label", { className: "tick" }, agree, el("span", {}, "I install this at my own risk. It changes the software on my printer and can affect the warranty. M1D Unleashed is not made or supported by Sovol.")),
     details("Show all details", s.text), row(go, ...more, button("Close", quit)))
 }
@@ -114,7 +114,7 @@ function follow(job) {
 }
 const failed = { install: "The installation stopped", remove: "The upgrades could not be removed", backup: "The backup stopped" }
 const worked = { install: "The upgrades are on", remove: "The upgrades are off", backup: "Your settings are backed up" }
-const next = { install: ["Now do the ", el("a", { href: "https://github.com/chrisgeorgeb/m1d-unleashed/blob/main/docs/install.md#first-tests", target: "_blank", rel: "noreferrer" }, "first tests"), " with an empty bed. Stay beside the printer for the first print."], remove: ["The printer has Sovol's own software and screen again."], backup: ["The backup is on the printer. To keep a copy, open the printer's web page, go to Machine, and download m1d-settings-backup.tar.gz."] }
+const next = { install: ["Now do the ", el("a", { href: "https://chrisgbrown.com/m1d-unleashed/install#first-tests", target: "_blank", rel: "noreferrer" }, "first tests"), " with an empty bed. Stay beside the printer for the first print."], remove: ["The printer has Sovol's own software and screen again."], backup: ["The backup is on the printer. To keep a copy, open the printer's web page, go to Machine, and download m1d-settings-backup.tar.gz."] }
 function done(job, p) {
   const text = p.lines.join("\n"), notes = p.lines.filter(x => x.startsWith("NOTE: "))
   if (!p.ok) return show(3, el("h2", {}, failed[job]), error(reason(text) || "Something went wrong."), details("Show all details", text), row(button("Check the printer", check, true), button("Close", quit)))

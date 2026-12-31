@@ -17,7 +17,7 @@ Item {
     readonly property bool every: picks.length === main.filter(function(x) { return x.join }).length
     onVisibleChanged: if (!visible && ui.sub === "tools") { touched = null; list.to(0) }
     function flip(id) { var l = ids.slice(), i = l.indexOf(id); if (i >= 0) l.splice(i, 1); else l.push(id); touched = l }
-    Head { title: page.cal ? "Calibrate" : "Self-Test"; note: ui.whyNot !== "" ? ui.noStart : page.picks.length ? "About " + T.time(jobs.total(page.picks)) : ""; noteColor: ui.whyNot !== "" ? T.hot : T.timeTint; beside: tops; back: ui.back }
+    Head { title: page.cal ? "Calibrate" : "Self-Test"; note: ui.whyNot !== "" ? ui.noStart : page.picks.length ? "About " + jobs.lasts(jobs.total(page.picks)) : ""; noteColor: ui.whyNot !== "" ? T.hot : T.timeTint; beside: tops; back: ui.back }
     Row {
         id: tops; anchors.right: parent.right; spacing: 10
         Btn { visible: page.main.length > 1; label: page.every ? "Select none" : "Select all"; onTapped: page.touched = page.every ? [] : page.main.map(function(x) { return x.id }) }
@@ -28,7 +28,7 @@ Item {
         y: 80; width: 738; height: 376; length: col.height
         Column {
             id: col; spacing: 8
-            Group { text: page.cal ? "The printer measures a value and uses it" : "Tests that the moving parts work. Do this after a repair or a fault." }
+            Group { text: page.cal ? "The printer measures a value and uses it" : "Tests that find a fault. No test changes a setting." }
             Group { visible: page.late.length > 0; text: "Due" }
             Repeater { model: page.late.length; JobRow { o: page.late[index]; on: page.ids.indexOf(j.id) >= 0; onFlipped: page.flip(j.id) } }
             Group { visible: page.late.length > 0 && page.fine.length > 0; text: "Not due" }

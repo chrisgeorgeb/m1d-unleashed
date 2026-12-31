@@ -128,7 +128,7 @@ def t_before_ready():
     s.state = State('ready'); s.write(stats); s.look(); assert faults() == [], faults()
     s.write(button); s.look(); assert len(faults()) == 1, faults(); private(s)
 def t_messages():
-    b, s = printer('errors')
+    b, s = printer('errors'); s.begins()
     for l, cause, head in (('!! Failed to grab nozzle T3 after retries', 'pick_up', 3), ("!! T5 couldn't be put back in its dock. Check", 'put_back', 5),
                            ("// Feeder 2's filament is stuck. Check for", 'clog', 2), ('!! secret-model.gcode hunter2 at 10.0.0.4', 'unknown', None),
                            ('// AuxFeed Load Failed - /home/x', 'load', None), ('!! Channel 1 Filament Broken', 'runout', 1)):
@@ -137,6 +137,17 @@ def t_messages():
     n = s.waits()
     for l in ('// Homing', 'ok T:20', '!! Must home axis first: 1 2 3', '!! Unknown command:"SECRET"', 'echo: secret', '', None): s.line(l)
     assert s.waits() == n; private(s)
+def t_typed_wrong():
+    """A command that somebody typed wrong is no error of the printer"""
+    b, s = printer('errors'); wrong = "!! Error evaluating 'gcode_macro X:gcode': secret"
+    for l in (wrong, '!! HEAD_LIMIT_TEST needs BED=EMPTY', "!! Option 'secret' is needed"): s.line(l)
+    assert s.waits() == [], s.waits()
+    s.line('!! Failed to grab nozzle T3 after retries'); assert [r['cause'] for r in s.waits()] == ['pick_up'], s.waits()
+    s.begins(); s.line(wrong); assert [(r['cause'], r['printing']) for r in s.waits()] == [('pick_up', False), ('unknown', True)], s.waits()
+    s.ends('complete'); s.line(wrong.replace('X', 'Y')); assert len(s.waits()) == 2
+    # What an older version counted goes out, and the real errors stay
+    old = dict(s.waits()[1], printing=False, version='0.1.1'); keep = [dict(old, printing=True), dict(old, cause='heater'), dict(old, version='0.1.4')]
+    json.dump([old, dict(old, version='0.1.2')] + keep, open(s.folder + 'queue.json', 'w')); s.look(); assert s.waits() == keep, s.waits(); private(s)
 def t_stop():
     b, s = printer(); s.begins(); s.line('!! Lost communication with MCU \'secret\''); s.stop_with("Lost communication with MCU 'secret'"); s.look(); s.look()
     r = [x for x in s.waits() if x['type'] == 'error']; assert len(r) == 1 and r[0]['count'] == 1 and r[0]['cause'] == 'board_lost' and r[0]['printing'], r

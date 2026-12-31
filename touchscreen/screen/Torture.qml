@@ -63,11 +63,11 @@ Item {
             spacing: 8
             Repeater {
                 model: page.usual
-                Btn { width: [78, 80, 94, 100][index]; height: 64; label: modelData + ""; sub: T.time(page.lasts(modelData)); subColor: T.timeTint; on: page.count === modelData; onTapped: page.count = modelData }
+                Btn { width: [78, 80, 94, 100][index]; height: 70; label: modelData + ""; sub: T.time(page.lasts(modelData)); subColor: T.timeTint; on: page.count === modelData; onTapped: page.count = modelData }
             }
             Btn {
                 readonly property bool own: page.usual.indexOf(page.count) < 0
-                width: 84; height: 64; label: own ? page.count + "" : "Custom"; sub: own ? T.time(page.lasts(page.count)) : ""; subColor: T.timeTint; on: own
+                width: 84; height: 70; label: own ? page.count + "" : "Custom"; sub: own ? T.time(page.lasts(page.count)) : ""; subColor: T.timeTint; on: own
                 onTapped: ui.askChanges(own ? page.count : 0, page.most, page.lasts, function(v) { page.count = v })
             }
         }

@@ -281,7 +281,7 @@ Item {
     }
     // The file
     Image { id: thumb; y: 78; width: 84; height: 56; source: setup.picture; fillMode: Image.PreserveAspectFit; asynchronous: true; cache: false }
-    Image { visible: thumb.status !== Image.Ready; anchors.centerIn: thumb; width: 48; height: 48; source: ui.fileIcon(setup.job.name); smooth: true; mipmap: true }
+    Image { visible: thumb.status === Image.Null || thumb.status === Image.Error; anchors.centerIn: thumb; width: 48; height: 48; source: ui.fileIcon(setup.job.name); smooth: true; mipmap: true }
     Txt { x: 96; y: 78; width: 446; height: setup.line ? 28 : 56; size: 21; bold: 500; wrapMode: setup.line ? Text.NoWrap : Text.Wrap; maximumLineCount: setup.line ? 1 : 2; lineHeight: 0.95; text: ui.shortName(setup.job.name).replace(/_/g, " ").replace(/^flow ?rate( \S+)?$/i, "Flow Rate") }
     Row {
         anchors.right: parent.right; anchors.rightMargin: 4; y: 78; height: setup.line ? 28 : 56; spacing: 18

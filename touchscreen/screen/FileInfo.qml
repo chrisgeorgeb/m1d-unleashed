@@ -39,7 +39,7 @@ Item {
     Rectangle {
         y: 82; width: 330; height: 374; radius: 14; color: T.panel
         Image { id: thumb; x: 10; y: 10; width: 310; height: 354; source: info.page.large; fillMode: Image.PreserveAspectFit; smooth: true; asynchronous: true; cache: false }
-        Image { visible: thumb.status !== Image.Ready; anchors.centerIn: parent; width: 120; height: 120; source: ui.fileIcon(info.job.name); smooth: true; mipmap: true }
+        Image { visible: thumb.status === Image.Null || thumb.status === Image.Error; anchors.centerIn: parent; width: 120; height: 120; source: ui.fileIcon(info.job.name); smooth: true; mipmap: true }
     }
     Txt { x: 346; y: 82; width: 390; height: 60; size: 23; bold: 600; wrapMode: Text.Wrap; maximumLineCount: 2; lineHeight: 0.95; text: ui.shortName(info.job.name).replace(/_/g, " ").replace(/^flow ?rate( \S+)?$/i, "Flow Rate") }
     Rectangle {

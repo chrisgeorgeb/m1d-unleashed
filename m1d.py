@@ -1518,7 +1518,7 @@ def cmd_check(pkg, args):
 
 RISK = ("M1D Unleashed is an independent project, and Sovol does not support it. You use it at\n"
         "your own risk: it can affect your Sovol warranty, and the author is not responsible for\n"
-        "any damage.\n")
+        "any damage. Automatic updates are enabled by default and can be changed in the settings.\n")
 
 def cmd_install(pkg, args):
     check_idle()

@@ -58,16 +58,17 @@ Item {
         return out
     }
     // The groups on the page: 34 names are too many for one list
-    readonly property var groups: ["PLA", "PETG", "TPU", "ABS and ASA", "Nylon and PC", "Support"]
+    readonly property var groups: ["PLA", "PETG and PET", "TPU", "ABS and ASA", "Nylon and PC", "Support", "Other"]
     function groupOf(t) {
         var p = plain(t)
         if (ownOf(t)) return "Your Types"
         if (/support|^pva|^bvoh|^hips/.test(p)) return "Support"
         if (/^pla/.test(p)) return "PLA"
-        if (/^(petg|pctg)/.test(p)) return "PETG"
+        if (/^(pet|pctg)/.test(p)) return "PETG and PET"
         if (/^tp[uea]/.test(p)) return "TPU"
         if (/^(abs|asa)/.test(p)) return "ABS and ASA"
-        return "Nylon and PC"
+        if (/^(pa|pc|ppa|nylon)/.test(p)) return "Nylon and PC"
+        return "Other"
     }
     function named(name) { return find(list("Generic"), name) || name }
     function typeOf(n, info) {

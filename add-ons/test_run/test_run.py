@@ -1,20 +1,24 @@
-# Runs several tests of the Sovol M1D one after another. Version 2
+# Runs several tests of the Sovol M1D one after another. Version 3
 #
 #   TEST_RUN                             all tests that this printer has
-#   TEST_RUN TESTS=fans,camera,selector,heads,shake,noise     only these
+#   TEST_RUN TESTS=system,travel,heads     only these
 #   TEST_RUN_STOP                        ends the run, or a test that was started alone
 #
 # The tests are the ones that are already there: this file only starts them, waits for
 # each result and keeps one list. The run goes on without the screen. If a test fails,
 # the next one starts. A failed head change test ends the run, because a head can be out
-# of its dock. If the camera sees something on the bed, nothing moves above it.
+# of its dock. If the object of the object detection test may still be on the bed,
+# nothing moves above it and nothing heats.
 #
 # TEST_RUN_STOP waits in the queue of commands while a test runs that keeps the queue
-# (camera, selector, shake, noise). The web call test_run/stop (Moonraker: POST
+# (all but fans and heads). The web call test_run/stop (Moonraker: POST
 # /printer/test_run/stop) doesn't wait there.
 #
 # Version 2: motor noise cancelling (noise) can run too, the fan test waits for cool heads,
 # and the status keeps the last result of each test (last), not only of the last run.
+#
+# Version 3: the tests of self_test (object, system, spin, travel, height,
+# heaters). They replace the test "camera" of version 2.
 #
 # This file is an addition. It changes none of Sovol's files. It is only loaded if the
 # configuration has a [test_run] section (see test_run.cfg).
@@ -24,21 +28,32 @@ import json, logging, os, time
 
 # id, title, help, the command, the object it needs, moves, seconds
 TESTS = [
+    # First, because a person must put an object on the bed and take it off
+    ('object', "Object detection", "The camera must see an object on the bed.",
+     'SELF_TEST TEST=object', 'self_test', True, 60),
+    ('system', "System", "Boards, sensors, storage, network, camera and light.",
+     'SELF_TEST TEST=system', 'self_test', False, 40),
+    ('spin', "Fans", "Each fan must turn at the right speed.",
+     'SELF_TEST TEST=spin', 'self_test', False, 45),
     ('fans', "Nozzle fans", "How slow each fan can run. Needs cold heads.",
      'NOZZLE_FAN_TEST', 'nozzle_fans', False, 120),
-    ('camera', "Bed camera", "Looks if the bed is empty.",
-     'BED_CHECK_TEST', 'bed_check', False, 60),
+    ('travel', "Axes", "X, Y and Z travel their full length.",
+     'SELF_TEST TEST=travel', 'self_test', True, 150),
+    ('height', "Bed sensor", "Measures one point ten times.",
+     'SELF_TEST TEST=height', 'self_test', True, 60),
     ('selector', "Filament selector", "Looks for lost steps of the selector.",
      'SELECTOR_TEST', 'quick_change', False, 120),
     ('heads', "Head changes", "42 changes, each one checked.",
      'HEAD_TORTURE_TEST COUNT=42', 'head_torture_test', True, 300),
+    # Last, because the nozzles are hot after it
+    ('heaters', "Heaters", "Each nozzle and the bed must heat fast enough.",
+     'SELF_TEST TEST=heaters', 'self_test', False, 300),
     ('shake', "Vibration", "Measures T0 and one other head. Loud.",
      'VIBRATION_TEST', 'vibration_test', True, 540),
     ('noise', "Motor noise cancelling", "Measures the motors and uses the result. Loud.",
      'PHASE_CORRECTION_CALIBRATE QUICK=1', 'phase_correction', True, 270),
 ]
 CHANGES, HOMING_TIME = 42, 45.
-CAMERA_HEIGHT = 60.          # mm. From here the camera sees the whole bed
 FANS_TIMEOUT = 1800.
 COOL, COOL_TIMEOUT = 55., 1800.   # the fan test refuses heads above 60
 ENDED = ('passed', 'check', 'failed', 'stopped', 'left')
@@ -85,7 +100,10 @@ class TestRun:
         obj = self._object(name)
         return {} if obj is None else obj.get_status(self.reactor.monotonic())
     def _tests(self):
-        return [t for t in TESTS if self._object(t[4]) is not None]
+        own = self._object('self_test')
+        own = own.tests() if own is not None else {}
+        return [t for t in TESTS if (t[0] in own if t[4] == 'self_test'
+                                     else self._object(t[4]) is not None)]
     def _seconds(self, test):
         if test[0] == 'heads':
             each = self._status('head_torture_test').get('seconds_per_change')
@@ -112,10 +130,12 @@ class TestRun:
             return "another test is running"
         if self._status('bed_check').get('state', 'idle') != 'idle':
             return "the bed check is at work"
+        if self._status('self_test').get('active'):
+            return "another test is running"
         return None
     # Commands
     cmd_TEST_RUN_help = ("Run several tests one after another. The bed must be"
-                         " empty. TESTS=fans,camera,selector,heads,shake,noise chooses")
+                         " empty. TESTS=system,travel,heads chooses")
     def cmd_TEST_RUN(self, gcmd):
         if self.running:
             raise gcmd.error("The tests are already running")
@@ -149,7 +169,7 @@ class TestRun:
         found = self.running
         self.stopping = self.running
         for stop in (self._stop_heads, self._stop_fans, self._stop_shake,
-                     self._stop_noise):
+                     self._stop_noise, self._stop_self):
             try:
                 found = stop() or found
             except Exception:
@@ -184,22 +204,28 @@ class TestRun:
             return False
         test.stop_request = True
         return True
+    def _stop_self(self):
+        test = self._object('self_test')
+        return test is not None and test.stop()
     # The run. It goes on beside the queue of commands, as the head change test does
     def _run(self, tests):
-        on_bed = False
+        on_bed = False      # the object of the object detection test may still be there
         try:
             if [t for t in tests if t[0] in ('fans', 'heads')]:
                 # Both need cold heads
                 self._script("TURN_OFF_HEATERS")
             for test, entry in zip(tests, self.run):
                 self._check_free()
-                if on_bed and test[5]:
-                    self._set(entry, 'left', "The camera saw something on the bed")
+                if on_bed and (test[5] or test[0] == 'heaters'):
+                    self._set(entry, 'left', "An object can still be on the bed")
                     continue
                 self.at, self.since = test[0], self.reactor.monotonic()
                 self._set(entry, 'running', '')
                 try:
-                    state, text = getattr(self, '_test_' + test[0])(test[3])
+                    if test[4] == 'self_test':
+                        state, text = self._test_self(test[0], test[3])
+                    else:
+                        state, text = getattr(self, '_test_' + test[0])(test[3])
                 except self.printer.command_error as e:
                     state, text = 'failed', first_line(e)
                     if self.stopping:
@@ -209,7 +235,10 @@ class TestRun:
                                   "the printer stopped")
                 self.at = None
                 self._set(entry, state, text)
-                on_bed = on_bed or (test[0] == 'camera' and state == 'failed')
+                if test[0] == 'object':
+                    on_bed = not self._object('self_test').bed_empty
+                    if state == 'stopped' and text == "You stopped it":
+                        raise End(None, '', BY_HAND)    # Cancel on its page
                 if test[0] == 'heads' and state == 'failed':
                     raise End(None, '', "the head change test failed")
         except End as e:
@@ -308,34 +337,17 @@ class TestRun:
         if "failed" in text or "measured nothing" in text:
             return 'failed', text
         return 'check', text or "The fan test gave no result"
-    def _test_camera(self, command):
-        head = self._status('toolhead')
-        if (all([a in head.get('homed_axes', '') for a in 'xyz'])
-            and head['position'][2] < CAMERA_HEIGHT - 2.):
-            # Only ever up: nobody knows yet what is on the bed
-            self._script("G90\nG1 Z%.0f F600\nM400" % (CAMERA_HEIGHT,))
-        status = self._status('bed_check')
-        before = status.get('last_test') or {}
-        if 'last_test' in status and 'z' in head.get('homed_axes', ''):
-            # From higher up it looks, goes to 60 mm in steps and comes back
-            command += " MOVE=1"
-        heard = self._script(command)
-        result = self._status('bed_check').get('last_test')
-        if result and result.get('number') != before.get('number'):
-            ok, text = result.get('ok'), first_line(result.get('text') or "")
-            if ok is None:
-                return 'check', first_line(result.get('reason') or text
-                                           or "The camera gave no result")
-            return ('passed', "The bed is empty") if ok else ('failed', text)
-        # An older bed check only says it in the console
-        said = heard.split("Bed check test: ")
-        said = first_line(said[1]).split(". ")[0] if len(said) > 1 else ""
-        if said.lower().startswith("clear"):
-            return 'passed', "The bed is empty"
-        if "THINGS" in said:
-            n = said.split()[0]
-            return 'failed', "%s thing%s on the bed" % (n, "" if n == '1' else "s")
-        return 'check', said or "The camera gave no result"
+    def _test_self(self, name, command):
+        # self_test keeps the lines of each result. Here only the main one
+        test = self._object('self_test')
+        before = test.results.get(name)
+        self._script(command)
+        while test.active == name:      # the object test goes on beside the command
+            self.reactor.pause(self.reactor.monotonic() + .2)
+        result = test.results.get(name)
+        if result is None or result is before:
+            return 'failed', "It gave no result"
+        return result['state'], result['text']
     def _test_selector(self, command):
         heard = self._script(command)
         for line in heard.split('\n'):
@@ -444,6 +456,10 @@ class TestRun:
                 if t[0] == self.at:
                     own = (self._status('head_torture_test').get('seconds_left')
                            if t[0] == 'heads' else None)
+                    if t[4] == 'self_test':
+                        need = max(need, need * (1. - self._status('self_test')
+                                                 .get('part', 0.))
+                                   + eventtime - self.since)
                     left += max(5., need - (eventtime - self.since)
                                 if own is None else own + HOMING_TIME / 2.)
                 elif states.get(t[0]) == 'waiting' and not self.stopping:

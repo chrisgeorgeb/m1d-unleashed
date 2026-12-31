@@ -19,7 +19,7 @@ Rectangle {
     Rectangle { x: 500; width: 2; height: parent.height; color: T.bg }
     Txt { id: aim; x: 18; y: 240; width: 468; size: 21; bold: 500; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: T.wide(about.what) }
     Txt { x: 18; y: aim.y + aim.height + 8; width: 468; size: 19; color: T.muted; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: T.wide(about.when) }
-    Item { id: under; x: 18; y: 300; width: 468; height: 66 }
+    Item { id: under; x: 18; y: 296; width: 468; height: 70 }
     Column {
         x: 520; y: 22; spacing: 20
         Repeater {

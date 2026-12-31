@@ -64,7 +64,7 @@ Rectangle {
                 text: btn.label
                 size: btn.size
                 bold: btn.kind === "tile" ? 500 : 600
-                horizontalAlignment: Text.AlignHCenter; lineHeight: lineCount > 1 ? 0.88 : 1       // two lines: a "\n" in the label
+                horizontalAlignment: btn.kind === "tile" ? Text.AlignLeft : Text.AlignHCenter; lineHeight: lineCount > 1 ? 0.88 : 1       // two lines: a "\n" in the label
                 color: !btn.enabled || btn.idle ? T.muted : btn.main ? T.mainText : btn.red ? T.white : T.text
             }
             Txt { visible: btn.sub !== ""; text: btn.sub; size: 19; color: btn.subColor; width: btn.time !== "" ? btn.width - 148 : implicitWidth; wrapMode: btn.time !== "" ? Text.WordWrap : Text.NoWrap; maximumLineCount: btn.time !== "" ? 2 : 1 }

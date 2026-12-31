@@ -1,6 +1,6 @@
 import QtQuick 2.12
 
-// One bar of a result: from the left, or from the middle to both sides. The white line is the value before
+// One bar of a result: from the left, or from the middle to both sides. The thin line is the value before
 Rectangle {
     id: bar
     property real share: 0          // 0 to 1, or -1 to 1 with wide

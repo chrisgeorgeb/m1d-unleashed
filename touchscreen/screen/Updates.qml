@@ -31,6 +31,8 @@ Item {
     // first: both are new, but ours is not for the new firmware by Sovol. Ours can go on now
     readonly property string state: fresh ? ours && fits ? "both" : modFresh ? "first" : ours ? "wait" : "hand" : modFresh ? "mod" : ""
     readonly property bool modNew: state === "mod" || state === "first" || state === "both" && ui.modFits !== m.installed
+    // The version on the printer again: an update stopped before it was complete, for example at a power cut
+    readonly property bool again: (state === "mod" || state === "first") && String(m.newest) === String(m.installed)
     // Why an update cannot start now. The screen knows most reasons, the part that installs knows the others. An answer from before this page was open does not count,
     // and a light or a fan makes the printer "operate" for a second: that needs two answers. Without an update there is nothing to forbid
     property bool told: false
@@ -50,7 +52,7 @@ Item {
     readonly property bool asks: looking || m.checking === true
     // A new version of M1D Unleashed that needs other firmware than the printer has or Sovol offers
     readonly property bool other: !modFresh && !byHand && !!m.newest && ui.newer(m.newest, m.installed) && !m.run && state !== "both"
-    readonly property var says: ({
+    readonly property var says: again ? ["The last update stopped before it was complete. Your settings and calibrations stay.", "The Sovol firmware does not change.", "Install Again"] : ({
         both: ["Updating installs the new Sovol firmware and then reinstalls M1D Unleashed and your backed up settings.", "The original screen shows for some minutes.", "Backup and Upgrade"],
         wait: ["We recommend that you wait until M1D Unleashed is ready. This page then shows both updates.", "M1D Unleashed goes away if you update now.", "Update Sovol Only"],
         mod: ["Updating installs the new M1D Unleashed. Your settings and calibrations stay.", m.autoNote ? "Not installed automatically: " + m.autoNote : "The Sovol firmware does not change.", "Update"],
@@ -64,7 +66,7 @@ Item {
     function update() {
         var was = state, ours = was === "mod" || was === "first", still = function() { return page.state === was && page.why === "" }
         var go = was === "hand" ? (canKeep ? keep : ui.installUpdate) : ours ? function() { page.send("/server/m1d_update/install", { version: page.m.newest }) } : function() { page.send("/server/m1d_update/firmware", { to: ui.modFirm }) }
-        ask.sure(was === "wait" ? "Update without M1D Unleashed?" : ours ? "Update M1D Unleashed?" : was === "hand" && !canKeep ? "Install the firmware update?" : "Backup and upgrade?",
+        ask.sure(was === "wait" ? "Update without M1D Unleashed?" : ours ? (again ? "Install M1D Unleashed again?" : "Update M1D Unleashed?") : was === "hand" && !canKeep ? "Install the firmware update?" : "Backup and upgrade?",
             (was === "wait" ? "\u2022 The printer first makes a backup of your settings.\n\u2022 The upgrades and pages of M1D Unleashed go away.\n\u2022 You print with the original software and screen.\n\u2022 M1D Unleashed comes back automatically with your settings when it is ready. There is no date yet.\n"
             : was === "hand" ? (canKeep ? "\u2022 The printer first makes a backup of your settings.\n" : "") + "\u2022 The upgrades and pages of M1D Unleashed go away.\n\u2022 They do not come back automatically on this printer. Install them again from a computer.\n" : "") + (ours ? "The printer software and this screen restart. If the new version does not start, the old version comes back.\n" : "") + "Do not switch the printer off, and do not start a print.", ours || was === "hand" && !canKeep ? "Start" : "Back up and start", "Cancel", go, still)
     }
@@ -92,7 +94,7 @@ Item {
     onOfferedChanged: ui.seeMod(offered)
     Timer { id: limit; interval: 20000; onTriggered: page.looking = false }
     Connections { target: qmlWebSocketClient; ignoreUnknownSignals: true; onOtaNewVersionCheckResult: page.looking = false }
-    Head { title: page.reading === "mod" ? "New in M1D Unleashed " + page.named(page.m.newest) : page.reading !== "" ? "New in Sovol Firmware " + page.next : "Firmware Updates"; back: function() { if (page.reading !== "") page.reading = ""; else ui.back() }; noteColor: page.reading === "" && page.why !== "" ? T.hot : T.muted; note: page.reading !== "" ? page.reading === "mod" && page.beta(page.m.newest) ? "Beta: tested on one printer so far, so you may find faults" : "" : page.why || (page.asks && page.count === 0 ? "Looking for updates" : page.count === 2 ? "2 updates are available" : page.count === 1 ? "1 update is available" : page.sure ? "No updates are available" : ui.printing ? "The printer looks for updates after the print" : "") }
+    Head { title: page.reading === "mod" ? "New in M1D Unleashed " + page.named(page.m.newest) : page.reading !== "" ? "New in Sovol Firmware " + page.next : "Firmware Updates"; back: function() { if (page.reading !== "") page.reading = ""; else ui.back() }; noteColor: page.reading === "" && page.why !== "" ? T.hot : T.muted; note: page.reading !== "" ? page.reading === "mod" && page.beta(page.m.newest) ? "Beta: tested on one printer so far, so you may find faults" : "" : page.why || (page.asks && page.count === 0 ? "Looking for updates" : page.count === 2 ? "2 updates are available" : page.count === 1 && page.again ? "Install this version again" : page.count === 1 ? "1 update is available" : page.sure ? "No updates are available" : ui.printing ? "The printer looks for updates after the print" : "") }
     Btn { visible: page.reading === ""; anchors.right: parent.right; icon: "refresh-cw"; label: page.asks ? "Checking" : "Check again"; enabled: !page.asks; onTapped: page.look() }
     Repeater {
         model: 2
@@ -112,7 +114,7 @@ Item {
             Txt { x: 82; y: 10; width: 470; height: 34; size: 24; bold: 600; text: (row.sovol ? "Sovol Firmware" : "M1D Unleashed") + (row.fresh ? " Version " + (row.sovol ? page.next : page.named(page.state === "both" ? ui.modFits : page.m.newest)) : row.installed !== "" ? " Version " + (row.sovol ? row.installed : page.named(row.installed)) : "") }
             Txt {
                 x: 82; y: 44; width: row.fresh ? 470 : 636; height: 26; size: 19; color: row.bad ? T.hot : row.good ? T.ok : row.fresh ? T.updateTintText : T.muted
-                text: row.bad ? "Does not support Sovol firmware " + page.next + " yet" : row.fresh ? "Update available. On the printer: " + (row.installed || "not known") : row.sovol ? (ui.printing ? "Not checked during a print" : "Up to date") : page.byHand ? "Installed by hand. Install it one time from a computer to update it here" : page.state === "both" ? "Up to date. Supports Sovol firmware " + page.next : row.known ? "Up to date" : page.m.checking === true ? "Looking for a new version" : page.m.problem ? String(page.m.problem) : page.m.none === true ? "No new version is published yet" : page.other ? "Version " + page.m.newest + " needs other Sovol firmware" : "Touch Check again to look for a new version"
+                text: row.bad ? "Does not support Sovol firmware " + page.next + " yet" : row.fresh && !row.sovol && page.again ? "The last update is not complete" : row.fresh ? "Update available. On the printer: " + (row.installed || "not known") : row.sovol ? (ui.printing ? "Not checked during a print" : "Up to date") : page.byHand ? "Installed by hand. Install it one time from a computer to update it here" : page.state === "both" ? "Up to date. Supports Sovol firmware " + page.next : row.known ? "Up to date" : page.m.checking === true ? "Looking for a new version" : page.m.problem ? String(page.m.problem) : page.m.none === true ? "No new version is published yet" : page.other ? "Version " + page.m.newest + " needs other Sovol firmware" : "Touch Check again to look for a new version"
             }
             Btn { visible: row.fresh && (row.sovol ? String(page.o.description_1 || page.o.description_0 || "") !== "" : (page.m.changes || []).length > 0); anchors.right: parent.right; anchors.rightMargin: 14; y: 14; height: 54; label: "What is new"; onTapped: page.reading = row.sovol ? "sovol" : "mod" }
         }

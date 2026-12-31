@@ -12,22 +12,24 @@ Item {
     readonly property var shown: choices.filter(function(t) { return ui.kinds.groupOf(t) === page.group })
     property bool open: true            // false when the page of the toolhead shows: then it forgets the group
     onOpenChanged: if (!open) picked = ""
-    Column {
-        spacing: 6
+    // Two columns, so that each one is large enough for a finger
+    readonly property int lines: Math.max(1, Math.ceil(groups.length / 2))
+    Grid {
+        columns: 2; spacing: 8
         Repeater {
             model: page.groups
-            Btn { width: 206; height: (376 - (page.groups.length - 1) * 6) / page.groups.length; kind: "tile"; size: 20; label: modelData; on: modelData === page.group; onTapped: page.picked = modelData }
+            Btn { width: 132; height: Math.min(120, (376 - (page.lines - 1) * 8) / page.lines); kind: "tile"; size: 20; label: modelData.replace(" and ", "\nand "); on: modelData === page.group; onTapped: page.picked = modelData }
         }
     }
     Rectangle {
-        x: 216; width: 522; height: 376; radius: 14; color: T.panel
+        x: 282; width: 456; height: 376; radius: 14; color: T.panel
         Scroll {
-            x: 10; y: 10; width: 508; height: 356; length: grid.height
+            x: 10; y: 10; width: 442; height: 356; length: grid.height
             Grid {
                 id: grid; columns: 2; spacing: 8
                 Repeater {
                     model: page.shown
-                    Btn { readonly property bool mine: String(modelData).toLowerCase() === page.now.toLowerCase(); width: 244; height: 52; label: modelData; on: mine; check: mine; onTapped: page.chosen(modelData) }
+                    Btn { readonly property bool mine: String(modelData).toLowerCase() === page.now.toLowerCase(); width: 211; height: 70; label: modelData; on: mine; check: mine; onTapped: page.chosen(modelData) }
                 }
             }
         }

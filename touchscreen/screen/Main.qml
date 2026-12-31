@@ -370,7 +370,7 @@ Item {
         asking = true
         var q = ["webhooks", "print_stats", "display_status", "virtual_sdcard=progress", "toolhead=extruder,homed_axes,axis_maximum",
                  "idle_timeout=state", "gcode_move=speed_factor,gcode_position,position", "gcode_macro%20_T_INNER=speed_hold,saved_speed_pct", "extruder=temperature,target",
-                 "heater_bed=temperature,target", "nozzle_changer=current_nozzle_id,has_nozzle_attached,plan_target_id,plan_grab_target,system_state", "save_variables=variables", "print_adjust", "nozzle_fans", "phase_correction=job,last_job,switch", "purge_place", "steady_zero", "test_run", "flow_test", "quick_light", "manual_stepper%20extruder_z_stepper=home_state", "manual_stepper%20tool_changer_stepper=home_state", "bed_check", "head_dock_check",
+                 "heater_bed=temperature,target", "nozzle_changer=current_nozzle_id,has_nozzle_attached,plan_target_id,plan_grab_target,system_state", "save_variables=variables", "print_adjust", "nozzle_fans", "phase_correction=job,last_job,switch", "purge_place", "steady_zero", "test_run", "self_test", "flow_test", "quick_light", "manual_stepper%20extruder_z_stepper=home_state", "manual_stepper%20tool_changer_stepper=home_state", "bed_check", "head_dock_check",
                  "auxiliary_feed=switch_states,nozzle_to_channel,unloading,prefeeding,active_prefeed_channel", "gcode_macro%20_HEAD_LOADED",
                  "filament_switch_sensor%20nozzle_filament_0", "gcode_button%20nozzle_pla", "quick_home", "head_care", "head_change_speed", "head_torture_test",
                  "skip_object", "spaghetti_watch", "vibration_test", "maintenance", "print_start", "everyday_options", "print_ahead", "file_heads", "speed_limit_test", "head_limit_test", "t0_feed_watch=warning", "upgrade_backup", "cold_pull", "load_steps", "filament_steps", "gcode_macro%20_BACKUP_SPOOL", "backup_match",
@@ -1902,7 +1902,21 @@ Item {
     function noteOuter(o, from) {
         var k = o ? outerSteps[o.id] : null, now = Date.now() / 1000
         if (!k || now - from < k[1] || printing) return
-        outerDone = { step: k[0], from: from, to: now }; dateOuter()
+        // The last step was reached: only then is a restart of the printer software the normal end. undefined: this job has no steps that tell it
+        outerDone = { step: k[0], id: o.id, from: from, to: now, full: o.id === "motors" ? o.at >= 8 : o.id === "tips" ? o.part >= 7 : undefined }; dateOuter()
+    }
+    // Did it end without a problem? The save of a result restarts the printer software too, so a restart alone is no problem
+    function outerGood(d, lines) {
+        var cut = false, asked = false, told = false, bad = false
+        lines.forEach(function(l) {
+            var t = String(l.message)
+            if (!(l.time > d.from)) return
+            if (l.type === "command") { if (!cut && /^\s*(FIRMWARE_)?RESTART\b/i.test(t)) asked = true; return }
+            if (T.news(t) || /Klipper state: Shutdown/i.test(t)) bad = true
+            if (/Klipper state: Disconnect/i.test(t)) cut = true
+            if (!cut && /Recommended shaper_type_y/i.test(t)) told = true
+        })
+        return !bad && !asked && !(cut && (d.full === false || d.id === "axes" || d.id === "shaper" && !told))
     }
     function dateOuter() {
         var d = outerDone
@@ -1910,7 +1924,7 @@ Item {
         get("/server/gcode_store?count=200", function(r) {
             if (!r || !r.gcode_store || ui.outerDone !== d) return
             ui.outerDone = null
-            if (!r.gcode_store.some(function(l) { return l.time > d.from && l.type !== "command" && (T.news(l.message) || /Klipper state: Shutdown/i.test(String(l.message))) })) ui.noteCalibrated([d.step])
+            if (ui.outerGood(d, r.gcode_store)) ui.noteCalibrated([d.step])
         })
     }
     Timer { interval: 2000; repeat: true; running: ui.outerDone !== null; onTriggered: if (Date.now() / 1000 - ui.outerDone.to > 300) ui.outerDone = null; else ui.dateOuter() }
@@ -2789,17 +2803,30 @@ Item {
     readonly property bool hasSuite: s.test_run != null
     readonly property var suite: s.test_run || ({})
     readonly property int suiteAt: { var l = suite.run || []; for (var i = 0; i < l.length; i++) if (l[i].state === "running") return i; return -1 }
-    readonly property var suiteNames: ({ fans: "Nozzle Fan Speed", noise: "Motor Noise Cancellation", heads: "Toolhead Change Test", shake: "Input Shaping", selector: "Filament Selector Test" })      // where our words differ from the add-on's
+    // Only the test with toolhead changes has the emergency stop
+    readonly property bool suiteMoves: suiteAt >= 0 && suite.run[suiteAt].id === "heads"
+    readonly property var suiteNames: ({ fans: "Nozzle Fan Speed", noise: "Motor Noise Cancellation", heads: "Toolhead Change Test", shake: "Input Shaping", selector: "Filament Selector Test", object: "Object Detection Test", system: "System Test", spin: "Fan Test", travel: "Axis Movement Test", height: "Bed Sensor Test", heaters: "Heater Test" })      // where our words differ from the add-on's
+    // self_test: { active, line, part, steps, question, results }. Its tests run as a part of test_run
+    readonly property var selfTest: s.self_test || ({})
+    // The parts of the System Test, while it runs. Alone, it has them as its list. In a run of several tests the list stays as it is, and the picture shows them: { name, state: running, waiting or the result }
+    readonly property var partNames: ["Boards", "Sensors", "Storage and Network", "Camera and Light"]
+    // The printer sends no parts just before and just after the test. The list stays then, so that the page does not jump
+    readonly property bool systemAlone: jobs.plan ? jobs.plan.ids.length === 1 && jobs.plan.ids[0] === "system" : suite.running === true && suite.run.length === 1 && suite.run[0].id === "system"
+    property var lastParts: []
+    onSystemAloneChanged: lastParts = []
+    onSelfTestChanged: if (selfTest.active === "system" && selfTest.steps && selfTest.steps.length) lastParts = selfTest.steps
+    readonly property var testParts: (selfTest.active && selfTest.steps && selfTest.steps.length ? selfTest.steps : !systemAlone ? [] : lastParts.length ? lastParts : partNames.map(function(n) { return { name: n, state: "waiting" } })).map(function(x) { return partLine(x) })
+    function partLine(x) { return { name: x.name, state: x.state === "running" ? "now" : x.state === "passed" ? "done" : "", side: { check: "Look", failed: "Failed" }[x.state] || "", tint: x.state === "failed" ? T.bad : x.state === "check" ? T.hot : "" } }
     function suiteTest(id) { var o = (suite.tests || []).filter(function(x) { return x.id === id })[0]; return o ? Object.assign({}, o, { title: suiteNames[id] || o.title }) : { title: "", seconds: 0, moves: true } }
     readonly property real suiteShare: {
         var l = suite.run || [], all = 0, done = 0
-        for (var i = 0; i < l.length; i++) { var n = suiteTest(l[i].id).seconds; all += n; if (l[i].state === "running") done += trialOne && trialOne.percent > 0 ? n * trialOne.percent / 100 : 0; else if (l[i].state !== "waiting") done += n }
+        for (var i = 0; i < l.length; i++) { var n = suiteTest(l[i].id).seconds; all += n; if (l[i].state === "running") done += selfTest.active ? n * (selfTest.part || 0) : trialOne && trialOne.percent > 0 ? n * trialOne.percent / 100 : 0; else if (l[i].state !== "waiting") done += n }
         return all ? Math.min(1, done / all) : 0
     }
     readonly property var trial: {
         if (!suite.running || !online || !ready) return trialOne
         var o = trialOne, now = suiteAt < 0 ? null : suite.run[suiteAt], d = now ? suiteTest(now.id) : { title: "Getting ready", moves: true }
-        return { id: "suite", name: d.title, page: "check", moves: d.moves, percent: 100 * suiteShare, left: suite.seconds_left || 0, line: o ? o.line : job ? job.part || job.line : now && now.text ? now.text : "Getting ready", next: o ? o.next : -1,
+        return { id: "suite", name: d.title, page: "check", moves: d.moves, percent: 100 * suiteShare, left: suite.seconds_left || 0, line: selfTest.active && selfTest.line ? selfTest.line : o ? o.line : job ? job.part || job.line : now && now.text ? now.text : "Getting ready", next: o ? o.next : -1,
                  count: now ? "Test " + (suiteAt + 1) + " of " + suite.run.length : "", figures: o ? o.figures : [], stop: "TEST_RUN_STOP", stopping: !!suite.stopping, after: "Stopping", ask: "The present test ends as soon as it can. The tests after it do not start." }
     }
     // What the last run found
@@ -2827,9 +2854,9 @@ Item {
                 : l.result === "not_taken" ? "The filament is still in the toolhead. Toolhead 0 is cold now. Unload it."
                 : T.wide(l.problem || "The cold pull did not work") }
     }
-    function startCold(n) {
+    function startCold(n, type) {
         coldAsked = true; coldLimit.restart()
-        command("COLD_PULL HEAD=" + n + " TYPE=" + String(heads[n].kind || "PLA").toUpperCase(), function(ok, why) { ui.poll(); if (ok || !ui.coldAsked) return; ui.coldAsked = false; ask.show("The cold pull did not start", why || "Try again.", "OK") })
+        command("COLD_PULL HEAD=" + n + " TYPE=" + type, function(ok, why) { ui.poll(); if (ok || !ui.coldAsked) return; ui.coldAsked = false; ask.show("The cold pull did not start", why || "Try again.", "OK") })
     }
     Timer { id: coldLimit; interval: 20000; onTriggered: ui.coldAsked = false }
     function askStopCold() {
@@ -2865,8 +2892,8 @@ Item {
             list: g.steps.map(function(n, i) { return { name: n, state: i + 1 < g.step ? "done" : i + 1 === g.step ? "now" : "", side: "" } }), figures: [], risky: false, stopping: cancelled, after: "It stops after this step", buttons: cancelled ? [] : g.buttons || [], press: guideAnswer, cancel: askGuide } }
         if (printing) return null
         if (trial) { var t = trial, suited = t.id === "suite"; return { id: t.id, title: suited ? "Self-Test" : t.name, line: (suited && suiteAt >= 0 && t.name !== t.line ? t.name + ": " + t.line.charAt(0).toLowerCase() + t.line.slice(1) : t.line).replace(/: t(\d)/, ": T$1"), step: t.count, percent: t.percent, left: t.left > 0 ? t.left : leftOf(t.percent / 100), art: homingNow ? "x0" : trialArt, still: false,
-            list: suited ? suiteList : t.id === "shake" ? shakeSteps : [],
-            figures: suited ? [] : t.figures, risky: ["torture", "fastest", "limit"].indexOf(t.id) >= 0 || (suited && trialArt === "heads"), stopping: t.stopping, after: t.after,
+            list: suited ? (suite.run.length > 1 ? suiteList : testParts) : t.id === "shake" ? shakeSteps : [],
+            figures: suited ? [] : t.figures, risky: ["torture", "fastest", "limit"].indexOf(t.id) >= 0 || (suited && suiteMoves), stopping: t.stopping, after: t.after,
             cancel: t.stop || suite.stops_any ? askStopTrial : askHalt } }
         if (job) return { id: "job", title: noiseName(job.line === "Saving" && longSeen ? longSeen : job), line: homingOn ? "Homing first" : job.part ? (/^Check/.test(job.line) ? "Checking: " : "") + job.part : job.line, step: job.steps > 1 ? "Part " + job.step + " of " + job.steps : "", percent: job.share == null ? -1 : 100 * job.share, left: job.seconds_left || 0,
             art: job.picture || (homingOn || homingNow ? "home" : "x1"), still: !job.picture && !homingOn && !homingNow, list: jobList(job), figures: [], risky: false, stopping: !!job.stopping, after: "Stopping", cancel: job.stop ? askStopJobOf : askHalt }
@@ -2933,7 +2960,7 @@ Item {
     function workLeftOf(share) { var gone = clockNow - workBegan; return share > 0.08 && workBegan > 0 && gone > 10 ? gone * (1 - share) / share : 0 }
     function about(n) { return !(n > 0) ? "" : "About " + (n < 90 ? T.shortTime(Math.max(5, Math.round(n / 5) * 5)) : T.time(n)) + " left" }
     // The moving picture for a test that has no figures to show
-    readonly property string trialArt: { if (!trial) return ""; var id = trial.id === "suite" ? (suiteAt < 0 ? "" : suite.run[suiteAt].id) : trial.id; return { torture: "heads", heads: "heads", fastest: "heads", shake: "shake", fans: "fan", camera: "camera", selector: "selector", noise: "x1" }[id] || "any" }
+    readonly property string trialArt: { if (!trial) return ""; var id = trial.id === "suite" ? (suiteAt < 0 ? "" : suite.run[suiteAt].id) : trial.id; return { torture: "heads", heads: "heads", fastest: "heads", shake: "shake", fans: "fan", camera: "camera", selector: "selector", noise: "x1", object: "camera", system: "system", spin: "fan", travel: "home", height: "sensor", heaters: "warm" }[id] || "any" }
     readonly property var trialOne: {
         if (!online || !ready) return null
         var t, first = homingNow ? "Homing first" : ""
@@ -3175,7 +3202,16 @@ Item {
     function shortName(path) { var n = nameOf(path), t = n.replace(/^Sovol M1D_/i, "").replace(/_[A-Za-z][A-Za-z0-9+-]*_0\.\d+_(?:\d+d)?(?:\d+h)?(?:\d+m)?(?:\d+s)?(?:_.*)?$/, ""); return t.replace(/[_\s]+/g, "") === "" ? n : t }
     function fileIcon(path) { var k = testKind(path); return T.icon(k === "flow" ? "droplet-m" : k === "k" ? "gauge-m" : "box-m") }     // in place of a picture
     function howEnded(job) { return job.status === "completed" ? "Complete" : job.status === "cancelled" ? "Cancelled" : "Error" }
+    property var pictureKept: ({})      // file and its size: the address that was used first. A second address for the same picture would load it again, and the page would show the sign of a file meanwhile
     function jobPicture(job) {
+        var key = String(job.filename || "") + "|" + ((job.metadata || {}).size || ""), k = pictureKept[key]
+        if (k && job.exists !== false) return k
+        k = pictureOf(job)
+        if (k !== "") pictureKept[key] = k
+        return k
+    }
+    function forgetPicture(url) { for (var k in pictureKept) if (pictureKept[k] === String(url)) delete pictureKept[k] }      // it did not load: another address can be better later
+    function pictureOf(job) {
         // The same picture as on Files. Else the tallest one of Moonraker, and of two with the same height the narrow one:
         // SovolSlicer also puts a 400 x 300 picture in the file, and that is the 300 x 300 one, pulled wide
         var f = fileOf(job.filename), p = f ? String(f.png_path || "") : ""
@@ -3397,7 +3433,10 @@ Item {
     readonly property bool bedOn: shown("bedlook", (bedCheck.learning || {}).mode !== undefined && bedCheck.learning.mode !== "off" ? "On" : "Off") === "On"
     readonly property string bedState: online && ready && hasBedCheck ? String(bedCheck.state || "") : ""
     property bool bedAsks: false        // the question stays while the camera looks again after "Done"
-    onBedStateChanged: bedAsks = bedState === "asking" || bedState === "looking" && bedAsks
+    // Not the question of the Object Detection Test, which is a "step" and has its own page. A new question can follow another one without a change of the state
+    // All three from one answer of the printer: bedState could still be the one before
+    readonly property string bedTurn: { var b = s.bed_check || {}; return !online || !ready || !(Number(b.version) >= 2) ? "||" : [b.state || "", b.kind || "", b.question || ""].join("|") }
+    onBedTurnChanged: { var t = bedTurn.split("|"); bedAsks = t[1] !== "step" && (t[0] === "asking" || t[0] === "looking" && bedAsks) }
     property bool bedIntro: false
     onHasBedCheckChanged: if (!hasBedCheck) bedIntro = false
     function setBedCheck(on) { want("bedlook", "Foreign Object Detection", on ? "On" : "Off", "FOREIGN_OBJECT_DETECTION ENABLE=" + (on ? 1 : 0)) }
@@ -3417,10 +3456,12 @@ Item {
     // Each page exists only while it is needed
     Loader { anchors.fill: parent; active: ui.bedIntro; source: active ? "BedIntro.qml" : "" }
     Loader { anchors.fill: parent; active: ui.bedState === "calibrating"; source: active ? "BedTrain.qml" : "" }
-    Loader { anchors.fill: parent; active: ui.bedAsks; source: active ? "BedAsk.qml" : "" }
+    Loader { anchors.fill: parent; active: ui.bedAsks && ui.selfTest.active !== "object"; source: active ? "BedAsk.qml" : "" }
     Loader { anchors.fill: parent; active: ui.online && ui.dockCheck.state === "asking"; source: active ? "HeadAsk.qml" : "" }
     Left { id: leftPage; anchors.fill: parent; visible: ui.sub === "left" }
     Overlay { anchors.fill: parent }
+    // Over the page of the run
+    Loader { anchors.fill: parent; active: ui.online && ui.ready && ui.selfTest.active === "object" && ui.selfTest.question != null; source: active ? "TestAsk.qml" : "" }
     MeshFull { id: fullMesh; anchors.fill: parent }
     PickHead { id: picker; anchors.fill: parent }
     PickColour { id: colourPicker; anchors.fill: parent }

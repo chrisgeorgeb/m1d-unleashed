@@ -1,6 +1,6 @@
 // M1D Unleashed Setup: installs the package without a command line.
 //
-// It does what docs/install.md tells you to type: it signs in to the printer over SSH, copies
+// It does what the install guide tells you to type: it signs in to the printer over SSH, copies
 // the package that is inside this program, and runs the package's own installer, m1d.py.
 // m1d.py decides everything about the printer: if the package fits, if a print is running, and
 // what to put back after a fault.

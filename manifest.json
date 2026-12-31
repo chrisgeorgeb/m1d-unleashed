@@ -1,5 +1,5 @@
 {
- "version": "0.1.3",
+ "version": "0.1.4",
  "order": [
   "bed_power",
   "optional_fans",
@@ -39,11 +39,13 @@
   "head_limit_test",
   "head_dock_check",
   "filament_steps",
+  "cold_pull",
   "print_adjust",
   "purge_place",
   "nozzle_fans",
   "quick_light",
   "flow_test",
+  "self_test",
   "test_run",
   "simplyprint_reason",
   "light_config",
@@ -67,7 +69,7 @@
     "bed_power.cfg"
    ],
    "sha256": {
-    "bed_power.cfg": "783e3502b188993df1ef43a821ae3d804fa2f2b086157f7fc2e2938b89c28e94"
+    "bed_power.cfg": "205cc7a7fa62c27bb2590c9900162360c8ae77e82703c77f7abc3d117ecd11b1"
    }
   },
   "optional_fans": {
@@ -77,7 +79,7 @@
     "optional_fans.cfg"
    ],
    "sha256": {
-    "optional_fans.cfg": "63cc6a24249b1aab8a1b29eea067161c8860812d65947f1df8fec934108d30c9"
+    "optional_fans.cfg": "04fc149b990b460362f108785360113acdb319e1ba5a5269886d62d14176f5b3"
    }
   },
   "filament_check": {
@@ -87,7 +89,7 @@
     "filament_check.cfg"
    ],
    "sha256": {
-    "filament_check.cfg": "67221597d2993d31abe0acaa0861e2060cd9b2f40674f26ce1feb64896a4f22f"
+    "filament_check.cfg": "2d1f2b16d741057a652a38b63dcbe83a5130e6852fa34ce6cd60076d0be00a52"
    }
   },
   "flow_check": {
@@ -97,7 +99,7 @@
     "flow_check.cfg"
    ],
    "sha256": {
-    "flow_check.cfg": "3e0f87770736a95c72db4d037789f13e7651a140de8568c8b1ab98f92ad8f057"
+    "flow_check.cfg": "dcaa308bbd1dace71184a399bc7820d31f7db5ee119d091393914c5bf6117ca2"
    }
   },
   "faster_swap": {
@@ -107,7 +109,7 @@
     "faster_swap.cfg"
    ],
    "sha256": {
-    "faster_swap.cfg": "b815942854b38c8b33b8a022d3581561dfbe3b5d5602378418b66028afb660cd"
+    "faster_swap.cfg": "85e1dac7760387d94e91b32f9e2b34b7ba495a0006df613ffc07976d0c0018bb"
    }
   },
   "quick_change": {
@@ -118,7 +120,7 @@
     "quick_change.py"
    ],
    "sha256": {
-    "quick_change.cfg": "a565d224ce87c6906e96e6a7d647bc67e784d52212101414f697cfbafe673993",
+    "quick_change.cfg": "3bab8b04291e555aedbc478de55e9c2d2323ec2c0fc829ca4098024948ea36d8",
     "quick_change.py": "0f392dacea84de690796899d5d12bf530c690bed7f09f8ac8b5d1849a96ed22a"
    }
   },
@@ -132,7 +134,7 @@
     "heads_loaded"
    ],
    "sha256": {
-    "load_preheat.cfg": "7cabb0048e6c79017d12a828ed6a0af5919c6530d9c0a0eca8ecd6e9e65219f1"
+    "load_preheat.cfg": "17beb059a03b33830cbcc417626f46f5c6685edc9166f4555d02a88e7c25b3e2"
    }
   },
   "warm_first_head": {
@@ -142,7 +144,7 @@
     "warm_first_head.cfg"
    ],
    "sha256": {
-    "warm_first_head.cfg": "50bd13bac4dbe822a29e3e1a0ec40afe6d94f95534524d37fde4aeaa8d811d60"
+    "warm_first_head.cfg": "fbba44c54600d97cb07d56a8cc8f484db7474439c009fead26db2ef4acec38cc"
    }
   },
   "heater_limits": {
@@ -153,7 +155,7 @@
     "heater_limits.py"
    ],
    "sha256": {
-    "heater_limits.cfg": "d58a67686a08c1149dc49d1d590e9e694f89cd6645f4e7b8ece0481fcac76ccb",
+    "heater_limits.cfg": "24c93e2e551aaa33456b417a0ce931cd9f34d32676da346265768569608eb453",
     "heater_limits.py": "ca198aee65d509cf5860231fd7820b94664c15a68b9a70e913a16b5635b509cf"
    }
   },
@@ -165,7 +167,7 @@
     "steady_zero.py"
    ],
    "sha256": {
-    "steady_zero.cfg": "eb61244621b26a5444b2c8b256917389fe64fc654d440b0563f22112fea675b2",
+    "steady_zero.cfg": "8923386fd41a4755e9ac483d4f7b04cf93ae5959cb21d3768f624328b38ec4dc",
     "steady_zero.py": "acc25ebf4093dff5aaf8d5283b8891f448c1b735fd463ea16cd58a06434c6621"
    }
   },
@@ -177,7 +179,7 @@
     "head_care.py"
    ],
    "sha256": {
-    "head_care.cfg": "c201083a2c8e39836259036ab69f03f4c23deb5f9505118af0d4661052280958",
+    "head_care.cfg": "8461da1ed8d0237dbe336634e6d5179eff23013817f1e86091c829a525a0c3dc",
     "head_care.py": "319d07081b9af9c4c57efdbf09c776daf082a2334f0eed15291f676bc2ae7a5e"
    }
   },
@@ -189,7 +191,7 @@
     "cold_check.py"
    ],
    "sha256": {
-    "cold_check.cfg": "82ed6ec1c1ce574211bfa8fd2004aadea7e8187ba6584f31dd9481c6a99654a3",
+    "cold_check.cfg": "e22ab18b7cc0dfc003dc80eeacdab1fb8b5925035048cd9cd21e505c73103b3f",
     "cold_check.py": "e0f1cc649ec9c3d180b97a920ca4bf3a1b7a35498bf2152b2bd45d862b162632"
    }
   },
@@ -200,7 +202,7 @@
     "head_height_check.cfg"
    ],
    "sha256": {
-    "head_height_check.cfg": "1232f6c17fc9ffdc796af284e01680a1a639b5e4982f005cf179c2a6675216a1"
+    "head_height_check.cfg": "ca301746881146c28d42089d218e513543b5838095fcb5f07d269c5f8d320192"
    }
   },
   "t0_feed_watch": {
@@ -211,7 +213,7 @@
     "t0_feed_watch.py"
    ],
    "sha256": {
-    "t0_feed_watch.cfg": "f24234bbb6653a601dd91077def4c899c23e2ac43774b6c47b652da213dbde8b",
+    "t0_feed_watch.cfg": "182e6b2b3d378c6f44a0144e8937ec37b6839b8b0428f27f75078a32140f3836",
     "t0_feed_watch.py": "ad69e1ce80348d4b850038cd0c55ae94930ef3cd9dc09da86d06473c0888dd89"
    }
   },
@@ -223,7 +225,7 @@
     "plain_messages.py"
    ],
    "sha256": {
-    "plain_messages.cfg": "758cfe21e57fddc0dc9a19507d846c38858f9e9026deadf217751cc0036a0cc3",
+    "plain_messages.cfg": "883bc148308441bee19752e639dde53083580c3f2eea1862e1ce9a234609a87f",
     "plain_messages.py": "141dfb1b6ad593734fab5a40b6112dcf53f365f0cda267e81a4f91eb0a139c16"
    }
   },
@@ -238,7 +240,7 @@
     "motor_time.saved"
    ],
    "sha256": {
-    "quick_home.cfg": "960fb0ce240392801d188a8a313465e07c9f0716220fd393727864c73e69ae69",
+    "quick_home.cfg": "6de9eca5087f4fdd5026f87734277af1ecb3aa8e2475b5d57b0b88d4191caeaf",
     "quick_home.py": "c1e004378daebd9fc1951db68fd2b086abadddf7b2e1c7282948f9af118d0d6b"
    }
   },
@@ -249,7 +251,7 @@
     "stay_cold.cfg"
    ],
    "sha256": {
-    "stay_cold.cfg": "9b985da516bbe1342b64b6ca1979e7e287fe1689f95e94c26d471dc11a0741bd"
+    "stay_cold.cfg": "0cb2edecee292bb3f7aaefe241b7c0901651eb3cf87f290f0bfae0e4e49ab95b"
    }
   },
   "quiet_filament_check": {
@@ -259,7 +261,7 @@
     "quiet_filament_check.cfg"
    ],
    "sha256": {
-    "quiet_filament_check.cfg": "27fa2a6babdfb951e77eb2317aa98c5b851fec9fe87e28e02d41dc56f9c94db2"
+    "quiet_filament_check.cfg": "6e5a301bf13163060525209a3a77d5685e27563059155251a69eedab7d62cfb2"
    }
   },
   "print_guard": {
@@ -270,7 +272,7 @@
     "print_guard.py"
    ],
    "sha256": {
-    "print_guard.cfg": "5540ea1193e1cca7e2da3c67251143c57d7a4810a94298df6ef31ee56d6c5e13",
+    "print_guard.cfg": "188fb08e02e077bd7110d6746d6590716f5fee18486c5ceacde15fce597fe820",
     "print_guard.py": "50ad7593cf4562675aada393a7dd7fd6a7ff6c49665c13148b9bbe04e1325d9c"
    }
   },
@@ -282,7 +284,7 @@
     "skip_object.py"
    ],
    "sha256": {
-    "skip_object.cfg": "750080423d7fc7dd6139510c208f5f4b1f1321613e11f87fe170a7a59e124875",
+    "skip_object.cfg": "b5767a3ea58fbe9907bc42bfa89c82edf19ddaca8a1912c838041d8bc268f618",
     "skip_object.py": "3b280d765e8a41fd9416e835773f7c08818c54b3d6dfb1b3c3ddfc217b05228f"
    }
   },
@@ -294,7 +296,7 @@
     "home_again.py"
    ],
    "sha256": {
-    "home_again.cfg": "5ae2e5b7ed65322eaac5c590b176cfd2973784aeea30431392b2666bbf7e2b04",
+    "home_again.cfg": "8d59d3da390a7940363ebaad6a21c22d9a444544b13091a0186657700ed975a2",
     "home_again.py": "0f3c58825efedd04728f5f27e56b019137b9ad850d1159179dddb7d057aaf41c"
    }
   },
@@ -306,7 +308,7 @@
     "save_wait.py"
    ],
    "sha256": {
-    "save_wait.cfg": "af8c92ef1f1b5edf4187d582c884cf106a4b3b9e3ce7f6c7ae96ec3571d8ea64",
+    "save_wait.cfg": "8b520462cacfad559a965cf65b4709c500d96c5d6224f6e4b5ec1b411b11f9ca",
     "save_wait.py": "b6c34b2a942e674087e267139d4cec4486abaaf8b9c246546d5b2d8dfbe8227f"
    }
   },
@@ -318,7 +320,7 @@
     "normal_priority.py"
    ],
    "sha256": {
-    "normal_priority.cfg": "1308821ba8b41bdfcf1c5185ec61ccda7b44040f54d84bc21476820b0ec3256b",
+    "normal_priority.cfg": "82283d9039fd92335373e5f98ae8262b3fdcfdf05fcdc5f767644008ab1fb150",
     "normal_priority.py": "40722f53024b6d74f511cc03216aad3348ab6ac09fce0145dc6a24a1115d275f"
    }
   },
@@ -330,7 +332,7 @@
     "ready_pause.py"
    ],
    "sha256": {
-    "ready_pause.cfg": "05b4eef6809122f17736b462ec6bac68d025fbc57d9f8ce1f03d7a24d32b2a6a",
+    "ready_pause.cfg": "b764a5c6dace64370270f1c704fc646f28712b1715386f17e48b809be255f4a4",
     "ready_pause.py": "45fd2f7218235d6cdecc51b956aca67cc4815ecd2fb0c8b09e03d31580a6b953"
    }
   },
@@ -342,7 +344,7 @@
     "links_first.py"
    ],
    "sha256": {
-    "links_first.cfg": "466453e3553793d687d07a4ab4fbae14105211ad8d17af4f24d2251c8a080179",
+    "links_first.cfg": "d37e31afa8920fa2e3860ce33644241ceb91aae6f53cc26ca6184eaaab8bed1c",
     "links_first.py": "a02dc5f85fa6401e348adadeea47a69b2e707796ff61ac03bf4d6f4a1776eda4"
    }
   },
@@ -360,8 +362,8 @@
     "../bed_check/answers.npz"
    ],
    "sha256": {
-    "bed_check.cfg": "3ff2516863f86e0bfcf442c1800b8568a70038d4991795ea4066b5d8bf5de5a5",
-    "bed_check.py": "e5b68e5427d29b95f5f7bd980201ace69747c2ccf5dc40841782094876f0d48d",
+    "bed_check.cfg": "e12007808644ad06c7823ed13096894eb5d910a3df8e0a73412227929cce21bd",
+    "bed_check.py": "c7e24a8be5279151fae3ffa539570e95827d6d6ff466259f465ed2587568b8b6",
     "bed_check_model.onnx": "a8b7fad7a4a885e60a3c3005a62b99c1261d09803a3491e0571f9f00f7204bbb",
     "bed_check_start.npz": "b9c56c30f9098814676dae8bbe4cd110b49df8c546baa955809c99815b3da019"
    },
@@ -377,7 +379,7 @@
     "one_job.py"
    ],
    "sha256": {
-    "one_job.cfg": "c8bddb5dc39a175f63082e0e1aaf85802839408456116446edb7aded85342269",
+    "one_job.cfg": "63a9ece40a8e846e95c68de1293904b56c03a07ac670a64a2d49f0836767e61a",
     "one_job.py": "12b8e050454f2dfff322210d94cb831091417230b8baf57591f8476003b01914"
    }
   },
@@ -392,7 +394,7 @@
     "m1d-settings-backup.tar.gz"
    ],
    "sha256": {
-    "upgrade_backup.cfg": "11e748b33426ab8213ee8dd7533322886a25212a4e8ea9fe824b8e1e04737a5c",
+    "upgrade_backup.cfg": "18c16075c7e62e4a986f8e148c8e1f8113af8abcaa2596e33f4454abbf47f645",
     "upgrade_backup.py": "497d47a02fb8208e50b92301c8edadb2235dc60955bcb619d9ec23ca5c3fdca9"
    }
   },
@@ -456,7 +458,7 @@
     "head_change_tuned.saved"
    ],
    "sha256": {
-    "head_change_speed.cfg": "b81652c7447854289545e8465ae84ad53361c6d8e5398933ae8d55bc54ebc12a",
+    "head_change_speed.cfg": "c8579de0597fc15fb6cabeb8b64ce698247c6ff3dcc9c3b3d1d376acb842be8b",
     "head_change_speed.py": "276fd9258dc4286a0d73fcaa0ab91344c02eda336948c4a70bb769dfbd5bf0c6"
    }
   },
@@ -606,7 +608,7 @@
    },
    "old_name": "phase_correction",
    "sha256": {
-    "noise_cancelling.cfg": "b6b06fc344848eaf18b43319e60e51f43a4e7b107dbcb23b517c9d0195a005c4"
+    "noise_cancelling.cfg": "5ff1a228a435497ac5f9032c93af15ed9c86efdf658a7607c3a006ff0a0c2c1a"
    }
   },
   "head_torture_test": {
@@ -620,7 +622,7 @@
     "head_torture_test.saved"
    ],
    "sha256": {
-    "head_torture_test.cfg": "14dfec0c9bcbb9854b5c9265a0c120a157f30a84febf2c0c807734979e27f888",
+    "head_torture_test.cfg": "a38f557f128bb9df5f57596bcede934c8c9654893a4811b3397d81a2959c5173",
     "head_torture_test.py": "3c7f7cebb8f902fd626aee750c589554a3e629da157334d7866b5eea14bad5ab"
    },
    "uses": []
@@ -636,7 +638,7 @@
     "head_change_stats.saved"
    ],
    "sha256": {
-    "head_change_stats.cfg": "3317c628c3f2f801746fa5cf53bf609686ccd035a2773841c654e03b234cecaf",
+    "head_change_stats.cfg": "54ce2690e7e0df54f21ad4c7b8fd5b3bd93c07fc19cdf0e8c3592c8594ebf601",
     "head_change_stats.py": "b821ab26adb4446023278ed75e82a3b6ebf304f4ccaf883c4c255677fce15ab7"
    },
    "uses": []
@@ -649,7 +651,7 @@
     "file_heads.py"
    ],
    "sha256": {
-    "file_heads.cfg": "3adcc60e4c44924debde6c60e90922e936ce7775e437d8332657bfc72ed3d91c",
+    "file_heads.cfg": "6d5d1cceafca6583a483b113510f1b8498193ae069a1f2a3ea1cadd894f0df32",
     "file_heads.py": "06ba7416012ff387568feb785c2c28fc8ddce5b674871adc2cddedc3e1a1e242"
    },
    "uses": []
@@ -668,7 +670,7 @@
     "head_limit_test.saved"
    ],
    "sha256": {
-    "head_limit_test.cfg": "8c43cd150ad43f505656fabf5c69d776f0714ea26e719464eff51ecf99d5757d",
+    "head_limit_test.cfg": "5ecaf1bcd77723725612975cfac613362e9e069b2fdf9efa6da2297c6b7fc494",
     "head_limit_test.py": "6ba7b7e1bd1bce9bd7f6266a40dcfa006a8169fdd710cb3e6293a4099e42b334"
    },
    "uses": []
@@ -684,7 +686,7 @@
     "head_dock_check.saved"
    ],
    "sha256": {
-    "head_dock_check.cfg": "5dc7375afcbf5d27287489ae1e756da832e5cb1a871b6f1fef7eaad4b964ed4d",
+    "head_dock_check.cfg": "62fbed939819d35d2943f9e41c138c564908369080995909a1b40204da777154",
     "head_dock_check.py": "ba936ca982556718e161491b7bcba7e0650b530fbea3da7fbdf9c045aae25592"
    },
    "uses": [
@@ -703,7 +705,7 @@
     "filament_steps.saved"
    ],
    "sha256": {
-    "filament_steps.cfg": "125b456adc02ac380a030104c15c173bbe6941448ee8eafbf4d67bc53ca8b071",
+    "filament_steps.cfg": "ae5209ddbf40d8167ea3dc0b5f28b7eb8721ddb6de5cd2b8e00ebc1fc6136345",
     "filament_steps.py": "d1b55783e6fa9d1cddf164d1d784a07f1210118a2a06786e16839900b2b3edaa"
    },
    "uses": [
@@ -711,6 +713,22 @@
     "extras/force_move.py",
     "extras/motion_queuing.py"
    ]
+  },
+  "cold_pull": {
+   "title": "Guided cold pull, to clean a nozzle",
+   "kind": "option",
+   "files": [
+    "cold_pull.cfg",
+    "cold_pull.py"
+   ],
+   "requires": [
+    "filament_steps"
+   ],
+   "sha256": {
+    "cold_pull.cfg": "25e7b0d2b81bbf606645c19d62d838fad4425f5e0f3084e8482a544d85ea3dd7",
+    "cold_pull.py": "d20288ec3d13ef4b52af112628cc8b633208185968e6db4c9c1419e5281b776b"
+   },
+   "uses": []
   },
   "print_adjust": {
    "title": "Nozzle height, steady flow, push out more",
@@ -720,7 +738,7 @@
     "print_adjust.py"
    ],
    "sha256": {
-    "print_adjust.cfg": "d08a401b281def961b36d181a71e8c000caee8f6cbdf15f376b3cf729dad1064",
+    "print_adjust.cfg": "54d3a39698c9343dd28b8bdf69cdd951e9c63f1da127f17fd08f32b8ae7fefe0",
     "print_adjust.py": "f874963dd4ed9c4969f190a2082723e82577d51b194e47336f93d44cdf59de76"
    },
    "uses": [
@@ -738,7 +756,7 @@
     "purge_place.saved"
    ],
    "sha256": {
-    "purge_place.cfg": "b40215cf9604c7a9cff25f961fa39c195631394c12ab4586620c37eb991e21a4",
+    "purge_place.cfg": "196984a153f9ba7b34ac85066d957ed67e7d945e64265ce59d13cb988464b745",
     "purge_place.py": "c28e421009b0c8175177eeff2504786ee9759240287ec389d457a9b7ca13d65c"
    },
    "uses": [
@@ -757,7 +775,7 @@
     "nozzle_fans.saved"
    ],
    "sha256": {
-    "nozzle_fans.cfg": "b9ac6074a8f6764e061b4ad1bcddbc57fece23c4ad2279a557a17446ed029eb8",
+    "nozzle_fans.cfg": "352a636feb397fe7ae3707d75069e70badaadc4052bd0920d12e8587f6d75d49",
     "nozzle_fans.py": "aa8674474fec86b6a9a7ddb4b83ca5ef32ec95dcb5dfcc4e0e2c9d4cbb7554dd"
    },
    "uses": []
@@ -770,7 +788,7 @@
     "quick_light.py"
    ],
    "sha256": {
-    "quick_light.cfg": "7e29c61172665418bb7ee39223712690fd850541c78eddde7900907eccce96ab",
+    "quick_light.cfg": "99a856e1147433946a85d8754f4f5f9d603777fc64343037ead8ca79ad2ee952",
     "quick_light.py": "1265c0154dab9a6aba53ba97e13685fa752d355a75dce41458d8c880d90d4e04"
    },
    "uses": [
@@ -790,8 +808,24 @@
     "../gcodes/m1d-k-test.gcode"
    ],
    "sha256": {
-    "flow_test.cfg": "05258385579d66d117b562842a3f9bd31cfc9ab8321030d4b42ddd340e1918c0",
+    "flow_test.cfg": "ba9740e67a22448fe58b3cb7d89d1f65d5c176e403d7f10db6bb5743f2098a05",
     "flow_test.py": "5a7845cb9dedb3ffbfd9db4dd6e80a660fa2454ac45d9db696ab4d1a1436090d"
+   },
+   "uses": []
+  },
+  "self_test": {
+   "title": "Self-tests that show if the printer is healthy",
+   "kind": "option",
+   "files": [
+    "self_test.cfg",
+    "self_test.py"
+   ],
+   "forget": [
+    "self_test.saved"
+   ],
+   "sha256": {
+    "self_test.cfg": "a7293c93a4b1d25a69b27c6d173c14345f7ebe25e30699f9d74ad943ace460d9",
+    "self_test.py": "837fbb3dec227046ed9ca94f6a768785cde8d7247f6959e633bf3f8787d091a5"
    },
    "uses": []
   },
@@ -806,8 +840,8 @@
     "test_run.saved"
    ],
    "sha256": {
-    "test_run.cfg": "df2a689972062eed0e1b3b46fe2aabad7295bf295a57ccba5010f20ebe4dfa61",
-    "test_run.py": "bf2be602e5eee0680891db482334124c46111e6e21548bd4dc92c12e867117f7"
+    "test_run.cfg": "b149101d2e247093cbef673086ba124226afc9c90092639c8a717c61869e4978",
+    "test_run.py": "337d937bc2f5d0170428cee416bc7fde3027502e4b3f4c75865ce2c86263d277"
    },
    "uses": []
   },
@@ -839,7 +873,7 @@
     "light_config.py"
    ],
    "sha256": {
-    "light_config.cfg": "78b9e7251727020f5e14159df3fe95e3264be921278ce26b3eecd140ef2a3af7",
+    "light_config.cfg": "2d1c1dd57a3fd6515add377af47a23002347644d83bb70069c0ffe75e256fb2a",
     "light_config.py": "daadd668419523f66e9110d8c25af439f4e30675615bd0f327d334a90f9e29fb"
    },
    "uses": []
@@ -852,7 +886,7 @@
     "blend_lift.py"
    ],
    "sha256": {
-    "blend_lift.cfg": "a7c5cb26c65cfce1a57afcd1c065090d2bb84509cd11f59f850918053eea3721",
+    "blend_lift.cfg": "de293362048441d62347534def8124b95767cb88955d07a746d70c2d07fb4dfb",
     "blend_lift.py": "4c18cdb8d81c5e42b746886d190e08834cf849d6cac6026a4babdac6c9ac9b93"
    },
    "uses": []
@@ -876,7 +910,7 @@
     "vibration_test.saved"
    ],
    "sha256": {
-    "vibration_test.cfg": "354c9ef439597a13f884c6a5f67385a1f50f6efba7b7069f7b7cb0e1dfccc991",
+    "vibration_test.cfg": "ef68420038481be2af2dab90b9f7445815384c0ee51c314bf8c49215dd67e3da",
     "vibration_test.py": "c63b2385fe772af5021739b03419c0d674049901dd08f574544c464c93f28016"
    },
    "uses": [
@@ -897,7 +931,7 @@
     "spaghetti_watch.saved"
    ],
    "sha256": {
-    "spaghetti_watch.cfg": "09bcf60bf105b4baafd783f04b14b29e00156f6065a1eee0b185dc38760aaeb9",
+    "spaghetti_watch.cfg": "f7b37d3fa2760b628d06b06eff6f46733f01798e7aaf531f135dd0c42d6a2bf4",
     "spaghetti_watch.py": "03c928b0219074072262ada2bf83b7f80109d7f306ad85c524399509ad1303cb"
    },
    "uses": [
@@ -916,7 +950,7 @@
     "print_ahead.saved"
    ],
    "sha256": {
-    "print_ahead.cfg": "f1b41dc63359e08d167cd21fa208a1d1ac515d6f40f4831f28534881aa2b3e18",
+    "print_ahead.cfg": "b291cd53a75724a14ef3bb042db96f8d9d6f18e321f0cb5d1dead2c28150b4aa",
     "print_ahead.py": "a0a06dad072c8cc44a347d184662889838627254c80d927d4f7d0cec94d9d735"
    },
    "uses": []
@@ -932,7 +966,7 @@
     "everyday_options.saved"
    ],
    "sha256": {
-    "everyday_options.cfg": "0d5dadc2863819d161963e0ba29452aa7fbb60a3ec670607e603a4177b2e0c59",
+    "everyday_options.cfg": "c5020b1d85af65372c749510e7d2ae02d0f58940132fcc45a827b591da22476b",
     "everyday_options.py": "aee7dcbef67ff66d5f74f9647c389555284b1d2d1bd88499f01f9eaa197874a5"
    },
    "uses": [
@@ -950,7 +984,7 @@
     "speed_limit_test.saved"
    ],
    "sha256": {
-    "speed_limit_test.cfg": "253cf72b0f4b91115ac663712ae2fc98329df787727bfc3eed71c9df63b31695",
+    "speed_limit_test.cfg": "43a7b3b4b33ca88d7350ef110dfab7f4133ffa82dbb9cd1dcaad2c736cba9a1a",
     "speed_limit_test.py": "c951d4c998d7d4138092f1f6c88b708b9f43c41314f078808ea5d2ae8cd38c7b"
    },
    "uses": []
@@ -966,7 +1000,7 @@
     "maintenance.saved"
    ],
    "sha256": {
-    "maintenance.cfg": "4e6549608833bc276505871c9fd78bb75d9342cb35a2f5e8916f97518d6e6748",
+    "maintenance.cfg": "81497c5d8d9671a90022acb7fce391358cb34df33883ddaaf10a2aee798a32b6",
     "maintenance.py": "37ef7826aebf16be616fda91695b66ade4c6febe279d9c5ae78c232cbbdb022e"
    },
    "uses": []
@@ -985,7 +1019,7 @@
     "print_start.saved"
    ],
    "sha256": {
-    "print_start.cfg": "62bf026baa739215a9b641b06074bbc038eddc0f6bc8e80298d0fda191baf9d7",
+    "print_start.cfg": "19afeb2fa9b8d6aaca73de891411247f2d09301cfc86bccd5cdcf56865be0796",
     "print_start.py": "46078c307b799cb32306aa53c6ef9ae6580e839a1c9c9f5f05e7fc6c529a0b82"
    },
    "uses": [
@@ -1010,7 +1044,7 @@
     "backup_spool_route"
    ],
    "sha256": {
-    "backup_match.cfg": "3ce8afb84e7114112ded5435fe42cabc3735f980ed5abda32efcfccdce85fc1f",
+    "backup_match.cfg": "c8bc58f6a744d965946020d2d9f7216c1d979a19912f9ca14a7b49f2ca0f0e6e",
     "backup_match.py": "13ccf40816696023662112d6516566e049bb336eae4818a1c988e39956e2eaca"
    }
   },
@@ -1038,7 +1072,7 @@
     ]
    },
    "sha256": {
-    "m1d_report.py": "0cb5f650e31536057a5ab5c190b756dab951a6d1941ecb2bc51b515a649f8c7a"
+    "m1d_report.py": "b70168d0181c3f00d63be892891c8455a9f5314f0296d9c3ff3447e88b1d8285"
    }
   }
  },

@@ -8,7 +8,13 @@ Item {
     property int n: -1
     function able(i) { return ((c.can || [])[i] || {}).ok === true && refused(i) === "" && known(i) }
     // As Sovol's program knows the type. HIPS told as ASA is a different material: no values for it
-    function kind(i) { var h = ui.heads[i], f = /^[A-Z]+/i.exec(h.type), k = /^[A-Z]+/i.exec(h.kind); return String(f && k && f[0] !== k[0] && ui.kinds.entry(h.type) !== null ? h.type : h.kind || "").toUpperCase() }
+    function kind(i) { var h = ui.heads[i], f = /^[A-Z]+/i.exec(h.type), k = /^[A-Z]+/i.exec(h.kind); return named(String(f && k && f[0] !== k[0] && ui.kinds.entry(h.type) !== null ? h.type : h.kind || "").toUpperCase()) }
+    // The printer's own rule: PLA-CF and PLA-SILK are pulled like PLA, but PET-CF is not like PETG
+    function named(t) {
+        var l = Object.keys(c.filaments || {}).concat(Object.keys(c.not_with || {})).sort(function(a, b) { return b.length - a.length })
+        for (var i = 0; i < l.length; i++) if (t.indexOf(l[i]) === 0 && !/[A-Z]/.test(t.charAt(l[i].length))) return l[i]
+        return t
+    }
     function known(i) { return !!(c.filaments || {})[kind(i)] }
     function refused(i) { return String((c.not_with || {})[kind(i)] || "") }
     function reason(i) {
@@ -57,6 +63,6 @@ Item {
         id: go
         anchors.right: parent.right; y: 376; width: 430; height: 80; size: 24; kind: "main"; label: ui.coldAsked ? "Starting" : page.n < 0 ? "Start" : "Start with toolhead " + page.n
         why: ui.whyNot !== "" ? ui.whyNot : page.n < 0 ? "No toolhead is ready. Touch one to see why" : ""
-        enabled: why === "" && !ui.coldAsked; onTapped: ui.startCold(page.n)
+        enabled: why === "" && !ui.coldAsked; onTapped: ui.startCold(page.n, page.kind(page.n))
     }
 }

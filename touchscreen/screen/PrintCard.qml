@@ -34,9 +34,9 @@ Rectangle {
         x: 14; y: 14; width: card.inner; height: 112
         Rectangle {
             width: 116; height: 112; radius: 12; color: T.bg
-            Image { id: thumb; anchors.fill: parent; anchors.margins: 6; fillMode: Image.PreserveAspectFit; asynchronous: true; smooth: true; sourceSize.width: 208; sourceSize.height: 200
+            Image { id: thumb; onStatusChanged: if (status === Image.Error) ui.forgetPicture(source); anchors.fill: parent; anchors.margins: 6; fillMode: Image.PreserveAspectFit; asynchronous: true; smooth: true; sourceSize.width: 208; sourceSize.height: 200
                 source: card.mode === "print" ? ui.picture : card.mode === "ended" ? card.over.picture || "" : "" }
-            Image { visible: thumb.status !== Image.Ready; anchors.centerIn: parent; width: 52; height: 52; source: ui.fileIcon(card.mode === "print" ? ui.file : card.mode === "ended" ? card.over.file : ""); smooth: true; mipmap: true }
+            Image { visible: thumb.status === Image.Null || thumb.status === Image.Error; anchors.centerIn: parent; width: 52; height: 52; source: ui.fileIcon(card.mode === "print" ? ui.file : card.mode === "ended" ? card.over.file : ""); smooth: true; mipmap: true }
         }
         Column {
             visible: card.live; x: 130; y: card.knows ? 10 : 42; width: card.inner - 130

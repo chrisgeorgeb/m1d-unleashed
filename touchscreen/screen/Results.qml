@@ -59,7 +59,7 @@ Item {
                                 }
                             }
                         }
-                        Txt { x: row.bar ? 490 : 390; width: row.bar ? 80 : 312 - (modelData.note ? 130 : 0); height: modelData.before ? 32 : page.curve.length ? 46 : page.tight ? 54 : 60; horizontalAlignment: row.bar ? Text.AlignLeft : Text.AlignRight; bold: 600; text: modelData.value || "" }
+                        Txt { x: row.bar ? 490 : 390; width: row.bar ? 80 : 312 - (modelData.note ? 130 : 0); height: modelData.before ? 32 : page.curve.length ? 46 : page.tight ? 54 : 60; horizontalAlignment: row.bar ? Text.AlignLeft : Text.AlignRight; bold: 600; color: !row.bar && modelData.tint && !modelData.note ? modelData.tint : T.text; text: modelData.value || "" }
                         Txt { visible: !!modelData.note; anchors.right: parent.right; width: 130; height: 60; horizontalAlignment: Text.AlignRight; size: 19; bold: 600; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15; color: modelData.tint || T.muted; text: modelData.note || "" }
                     }
                 }

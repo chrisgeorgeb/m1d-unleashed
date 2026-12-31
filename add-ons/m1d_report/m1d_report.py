@@ -1,4 +1,4 @@
-# Error reports and usage counts of M1D Unleashed. Version 1
+# Error reports and usage counts of M1D Unleashed. Version 2
 #
 # NOTHING IS SENT. ENDPOINT below is empty. The reports
 # wait on the printer, where you can read them, and are deleted after 14 days.
@@ -97,6 +97,11 @@ FIELDS = {
                   complete=count, cancelled=count, failed=count, changes=none_or(count),
                   retries=none_or(count), hours=either('0', '1-9', '10-49', '50 or more')),
 }
+
+# Until version 0.1.3 a command that was typed wrong counted as an error
+def typed_wrong(r):
+    return (r['type'] == 'error' and r['cause'] == 'unknown' and not r['printing']
+            and r['version'] in ('0.1.0', '0.1.1', '0.1.2', '0.1.3'))
 
 def fits(report):
     """Is this a report with exactly the fields above, and only values that they take"""
@@ -278,7 +283,8 @@ class M1dReport:
         yes = chosen()
         first = time.strftime('%Y-%m-%d', time.gmtime(time.time() - KEEP_DAYS * DAY))
         return [r for r in load('queue.json', [])
-                if fits(r) and r['day'] >= first and yes['errors' if r['type'] == 'error' else 'usage']]
+                if fits(r) and not typed_wrong(r) and r['day'] >= first
+                and yes['errors' if r['type'] == 'error' else 'usage']]
     def _error(self, cause, head=None, step=None, error=None, where=(), times=1):
         if cause and chosen()['errors']:
             self._add('error', cause=cause, head=head, step=step, error=error,
@@ -288,7 +294,10 @@ class M1dReport:
         try:
             for l in str(line).split('\n'):
                 cause, head = cause_of(l)
-                if cause != 'unknown' or l.startswith('!!') and not ANSWERS.search(l):
+                # Without a print, a message that fits no cause is the answer to a command that
+                # somebody typed wrong
+                if cause != 'unknown' or (self.printing and l.startswith('!!')
+                                          and not ANSWERS.search(l)):
                     self._message(cause, head)
         except Exception:
             logging.exception("m1d_report")

@@ -97,8 +97,8 @@ jobs:
         run: |
           cd setup/out
           gh release download "v$v" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir ..
-          python3 ../add_sums.py ../SHA256SUMS "m1d-unleashed-$v.tar.gz" M1D-Unleashed-Setup-*
-          gh release upload "v$v" --repo "$GITHUB_REPOSITORY" M1D-Unleashed-Setup-*
+          python3 ../add_sums.py ../SHA256SUMS "m1d-unleashed-$v.tar.gz" M1D-Unleashed-Setup*
+          gh release upload "v$v" --repo "$GITHUB_REPOSITORY" M1D-Unleashed-Setup*
           gh release upload "v$v" --repo "$GITHUB_REPOSITORY" --clobber ../SHA256SUMS
           gh release view "v$v" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort | tee /dev/stderr | wc -l | grep -qx ' *7'
       - name: Say it when the draft is not complete
