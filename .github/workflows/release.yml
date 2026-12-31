@@ -69,7 +69,7 @@ jobs:
           # Below 1.0 it is a beta. Never use --prerelease: printers only look at the latest full release
           case "$v" in 0.*) beta=" Beta";; *) beta="";; esac
           gh release create "v$v" "m1d-unleashed-$v.tar.gz" firmware.json SHA256SUMS \
-            --draft --target "$GITHUB_SHA" --title "M1D Unleashed $v$beta" --notes-file notes.md
+            --draft --target "$GITHUB_SHA" --title "NOT READY, DO NOT PUBLISH: M1D Unleashed $v$beta" --notes-file notes.md
     outputs:
       version: ${{ steps.pack.outputs.version }}
   setup:
@@ -101,6 +101,9 @@ jobs:
           gh release upload "v$v" --repo "$GITHUB_REPOSITORY" M1D-Unleashed-Setup*
           gh release upload "v$v" --repo "$GITHUB_REPOSITORY" --clobber ../SHA256SUMS
           gh release view "v$v" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort | tee /dev/stderr | wc -l | grep -qx ' *7'
+          # Only now all files are there. Publishing locks them, so the title says until here not to do it
+          case "$v" in 0.*) beta=" Beta";; *) beta="";; esac
+          gh release edit "v$v" --repo "$GITHUB_REPOSITORY" --title "M1D Unleashed $v$beta"
       - name: Say it when the draft is not complete
         if: ${{ !success() }}
         run: echo "**Do not publish this draft.** The setup programs for Windows, Mac and Linux are not in it." >> "$GITHUB_STEP_SUMMARY"

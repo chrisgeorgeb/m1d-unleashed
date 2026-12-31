@@ -102,5 +102,5 @@ To test with the real files of a printer too:
 
 1. Set the version in `manifest.json`, and write what changed in `CHANGELOG.md`, grouped as **New**, **Better** and **Fixed**. Each line starts with a few words in bold, and can go on with an explanation, links and pictures. The release page shows all of it. The touchscreen shows only the words in bold: 1 to 5 lines of up to 60 characters. Versions below 1.0 get the word Beta in the title.
 2. On GitHub, open [Actions](../../../actions/workflows/release.yml), **Release**, and choose **Run workflow**. It runs the tests, packs the files, unpacks and tests them again, and makes a **draft** release with the package, the setup programs and `SHA256SUMS`.
-3. Read the draft. It must have 7 files. If something is wrong, correct it in the repository and run the workflow again: it replaces the draft.
+3. Read the draft. Its title starts with NOT READY until all 7 files are there. If something is wrong, correct it in the repository and run the workflow again: it replaces the draft.
 4. Publish the draft by hand. That makes the tag, and GitHub then locks the files. A correction needs a new version. Don't mark it as a pre-release, because printers only look for the latest full release.

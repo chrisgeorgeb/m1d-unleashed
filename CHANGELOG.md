@@ -2,7 +2,7 @@
 
 Versions below 1.0 are betas. Version 1.0 will be the first full version. On the touchscreen, you see the words in bold.
 
-## 0.1.4 Beta
+## 0.1.5 Beta
 
 M1D Unleashed is a free set of upgrades for the Sovol M1D. It goes on top of Sovol's own firmware, keeps your calibration, and can be removed again.
 
@@ -67,6 +67,13 @@ You need a Sovol M1D with firmware 1.8.6. Download the setup program for Windows
 ### Found a fault?
 
 [Tell me what happened](SUPPORT.md), and it can be fixed for everyone.
+
+### New
+
+- **Setup programs for Windows, Mac and Linux.** Download the one for your computer from the files below. [Setup program](https://chrisgbrown.com/m1d-unleashed/setup-program)
+- **Self-Test and Cold Pull, from version 0.1.4.** They check the whole printer, and clean a partly blocked nozzle. [Self-Test](https://chrisgbrown.com/m1d-unleashed/self-test), [Cold Pull](https://chrisgbrown.com/m1d-unleashed/cold-pull)
+
+## 0.1.4 Beta
 
 ### New
 
