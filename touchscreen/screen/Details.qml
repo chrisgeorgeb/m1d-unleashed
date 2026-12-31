@@ -151,7 +151,7 @@ Item {
                     ["Filament used", page.filament],
                     ["Bed", ui.degrees(ui.bedNow, ui.bed.target, "bed"), "bed"]
                 ] : [
-                    ["Layer", ui.starting || (ui.layerShort === "" && ui.aheadReady && ui.ahead.layers > 0) ? "Not started" : ui.layerShort || "Not known"],
+                    [ui.layerWord, ui.starting || (ui.layerShort === "" && ui.aheadReady && ui.ahead.layers > 0) ? "Not started" : ui.layerShort || "Not known"],
                     ["Running for", T.time(ui.elapsed)],
                     [ui.finishDay === "" || ui.paused ? "Finishes at" : "Ends " + ui.finishDay, ui.finish]
                 ].concat(ui.aheadReady && !ui.oneHead ? [

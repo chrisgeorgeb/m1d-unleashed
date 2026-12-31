@@ -70,7 +70,14 @@ I get frustrated by bad UI, so I thought I would create the version of the softw
 
 ## Testing
 
-Torture testing in progress, to be updated.
+Tested on one Sovol M1D with firmware 1.8.6:
+
+- **Toolhead changes:** more than 3,000 at Fast, in prints and tests, with no second try. The average is 4.6 s. Changes to and from T0 are not counted.
+- **Endurance:** 500 changes in a row passed, with T0 included. After them, the printer was 0.05 mm off when it homed again.
+- **Self-Test:** the System, Fan, Axis Movement, Bed Sensor and Filament Selector tests passed.
+- **Calibration:** all seven calibrations ran to the end.
+
+The [status list](https://chrisgbrown.com/m1d-unleashed/status-and-settings#status-of-each-upgrade) shows which features have only been tested in a simulation.
 
 ## Install
 
@@ -161,7 +168,7 @@ A few things stay as Sovol has them until you switch them on: the [tool change s
 |---|---|---|
 | [Print in three steps](https://chrisgbrown.com/m1d-unleashed/print-setup) | Shows the file, compares its colours with the filament you have loaded, and lets you swap toolheads | With seven toolheads it is easy to print with the wrong colour |
 | [Finish time and adjustments](https://chrisgbrown.com/m1d-unleashed/finish-time-and-print-control) | Shows when the print will finish and how much filament each spool still needs. Pause at a layer, or change nozzle height and flow | The usual estimate ignores the tool changes |
-| [Device page for the slicer](https://chrisgbrown.com/m1d-unleashed/device-page) | Shows the camera, the print and all seven toolheads in SovolSlicer. You can check the filaments and start a print from it | Mainsail is made for every printer, not for seven toolheads |
+| [Device page for the slicer](https://chrisgbrown.com/m1d-unleashed/device-page) | Shows the camera, the print and all seven toolheads in SovolSlicer. You can check the filaments and start a print from it. It fits a phone too | Mainsail is made for every printer, not for seven toolheads |
 | [Skip objects](https://chrisgbrown.com/m1d-unleashed/skip-object) | Tap a failed object on a map of the bed, and the rest carries on | One failed part doesn't waste the whole plate |
 | [Missing toolhead](https://chrisgbrown.com/m1d-unleashed/missing-toolhead) | Waits for a toolhead that isn't in its dock, or carries on if the print doesn't need it | Sovol's software stops every multicolour print, even if that toolhead isn't used |
 | [Spaghetti detection](https://chrisgbrown.com/m1d-unleashed/spaghetti-detection) | Uses Sovol's camera check, but remembers your setting and wants several pictures to agree | Fewer false alarms |
@@ -175,6 +182,8 @@ A few things stay as Sovol has them until you switch them on: the [tool change s
 |---|---|---|
 | [First layer height check](https://chrisgbrown.com/m1d-unleashed/first-layer-height-check) | Spots a dirty nozzle when the printer sets its height, then cleans it and measures again | A speck of plastic on one nozzle makes every first layer too high |
 | [Flow and pressure advance](https://chrisgbrown.com/m1d-unleashed/flow-and-pressure-advance-calibration) | Prints a small test straight from the touchscreen, and gives you the number for your slicer | You don't have to slice a test for each filament |
+| [Toolhead Offsets](https://chrisgbrown.com/m1d-unleashed/toolhead-offsets) | Measures each nozzle 1, 3 or 5 times and compares the runs | One bit of plastic on a nozzle no longer shifts a colour unnoticed |
+| [Toolhead Alignment Test](https://chrisgbrown.com/m1d-unleashed/toolhead-alignment-test) | Prints scales with each toolhead, asks which lines meet, and corrects the offsets if you agree | You see in plastic if the colours line up |
 | [Input shaping](https://chrisgbrown.com/m1d-unleashed/input-shaper-vibration-test) | Measures vibration from 5 to 100 Hz, and lets you compare and go back | Sovol's test only looks from 35 to 45 Hz |
 | [Self-Test](https://chrisgbrown.com/m1d-unleashed/self-test) | Checks boards, sensors, cameras, fans, axes and heaters one after another | You find the part that needs a look |
 | [Toolhead Change Test](https://chrisgbrown.com/m1d-unleashed/toolhead-change-test) | Changes tools in a mixed order, as often as you like, and shows a result for each one | Try a faster speed before you trust it with a print |

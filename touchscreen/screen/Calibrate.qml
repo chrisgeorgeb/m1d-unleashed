@@ -4,7 +4,7 @@ import QtQuick 2.12
 Item {
     id: page
     readonly property var sovol: ui.calibration
-    readonly property bool on: !!sovol && sovol.start_calibration
+    readonly property bool on: !!sovol && sovol.start_calibration || jobs.runsOn          // jobs.runsOn: Toolhead Offsets in several runs
     readonly property bool known: !!(qmlWebSocketParseProfiles.parseDeviceStatesProfile() || {}).probe_is_calibrated
     // Sovol's number, name, minutes, what it does, and its step in Sovol's list
     readonly property var all: [
@@ -31,7 +31,7 @@ Item {
     readonly property bool canSkip: { if (!on || skipped.length || at < 0) return false; return at < list.length - 1 }
     Timer { interval: 1000; repeat: true; running: page.on; onTriggered: { page.tick = Date.now() / 1000; page.follow(); page.most = Math.max(page.most, page.far()) } }
     onOnChanged: {
-        if (on) { took = ({}); skipped = []; began = 0; most = 0; return }
+        if (on) { took = ({}); skipped = []; began = 0; most = 0; if (jobs.runsOn) { chosen = [4]; next(5) } return }
         // Sovol ends its work first and tells it then: finished() still needs the list
         Qt.callLater(clear)
     }
@@ -51,15 +51,25 @@ Item {
     property int first: 6           // the toolhead of T1 to T6 that it looks at first: T6, or a different one if T6 is disabled
     property real seen: 0           // the time of the last line that was read
     readonly property var heads: [0, 1, 2, 3, 4, 5, 6].filter(function(n) { return n === 0 || ui.active(n) || !ui.knows })
-    readonly property int head: step !== 5 ? -1 : again >= 0 ? again : tip === 1 ? first : tip === 2 ? 0 : tip >= 3 && tip < 10 ? tip - 3 : -1
+    readonly property int head: step !== 5 ? -1 : byPart ? runHead : again >= 0 ? again : tip === 1 ? first : tip === 2 ? 0 : tip >= 3 && tip < 10 ? tip - 3 : -1
     // After Axis Homing or X Carriage Alignment in the same run the preparation is short
     readonly property bool tipSoon: picks.indexOf(1) >= 0 || picks.indexOf(3) >= 0
     readonly property var tipTimes: ui.tipTimes.map(function(n, i) { return n - (i === 0 && page.tipSoon ? ui.tipHomes : 0) })
+    // Several runs: the part of the printer says which run and which toolhead it is. In the first one its lines say it, as before
+    readonly property var many: ui.offsetRuns || ({})
+    readonly property int runsAll: step !== 5 ? 1 : many.state === "measuring" ? many.runs : jobs.runsOn ? ui.runsWanted : 1
+    readonly property int runNow: runsAll > 1 && many.state === "measuring" ? many.run : 1
+    // After "Measure again" only the marked toolheads get new runs, and toolhead 0 before them
+    readonly property bool redo: runsAll > 1 && jobs.redo.length > 0
+    readonly property bool byPart: runNow > 1 || redo          // the part names the toolhead. In the first run its lines do
+    readonly property int runHead: byPart ? many.toolhead : -1
+    readonly property var runHeads: redo ? [0].concat(jobs.redo.filter(function(n) { return n > 0 })) : heads
     readonly property real tipLeft: {
         if (step !== 5) return 0
+        if (byPart) return Math.max(5, ((runsAll - runNow + 1) * runHeads.length - Math.max(0, runHeads.indexOf(runHead))) * ui.runHeadTime)
         var m = again >= 0 ? Math.max(3, 95 + ui.tipMore - Math.max(0, tick - againFrom)) + tipTimes[10] : Math.max(3, tipTimes[tip] - Math.max(0, tick - tipFrom))
         for (var i = tip + 1; i < 11; i++) if (i < 3 || i === 10 || heads.indexOf(i - 3) >= 0) m += tipTimes[i]
-        return m
+        return m + (runsAll - 1) * heads.length * ui.runHeadTime
     }
     function tipTo(n, time) { if (n > tip) { tip = n; tipFrom = time } }
     function readTip(l) {
@@ -82,7 +92,7 @@ Item {
         if (ui.homeBegan < began) return ui.planHome("").map(function(id) { return { name: ui.homeNames[id], state: "", side: "" } })
         return ui.homeList.map(function(x, i, l) { return i === l.length - 1 ? { name: x.name, state: "now", side: "Now" } : x })
     }
-    readonly property var tipParts: [{ name: "Prepare", state: tip < 3 ? "now" : "done", side: "" }].concat(heads.map(function(n) {
+    readonly property var tipParts: byPart ? runHeads.map(function(n) { return { name: "Toolhead " + n, state: runHead === n ? "now" : n < runHead ? "done" : "", side: "" } }) : [{ name: "Prepare", state: tip < 3 ? "now" : "done", side: "" }].concat(heads.map(function(n) {
         return { name: "Toolhead " + n, state: again === n || (again < 0 && tip === n + 3) ? "now" : tip > n + 3 ? "done" : "", side: again === n ? "Again" : "" } }))
     // The parts of the step that runs. They always say the same as the line above the picture
     readonly property var parts: step === 5 ? tipParts : step === 4 ? ui.outerParts.map(function(n, i) { return { name: n, state: i < motorPart ? "done" : i === motorPart ? "now" : "", side: "" } }) : step === 2 ? homeParts : []
@@ -112,7 +122,7 @@ Item {
             page.said = now; page.share = part
         })
     }
-    readonly property string words: ui.homingOn ? ui.homingSays : step === 5 ? (again >= 0 ? "Measuring T" + again + " again" : tip === 10 ? "Checking the results" : tip >= 3 ? "Measuring T" + head : tip > 0 ? "First look at T" + head : ui.levelling ? "Levelling the bed" : "Getting ready")
+    readonly property string words: ui.homingOn ? ui.homingSays : step === 5 ? (byPart ? runHead < 0 ? "Getting ready" : "Measuring T" + runHead : again >= 0 ? "Measuring T" + again + " again" : tip === 10 ? "Checking the results" : tip >= 3 ? "Measuring T" + head : tip > 0 ? "First look at T" + head : ui.levelling ? "Levelling the bed" : "Getting ready")
         : step === 2 ? (ui.homeBegan < began ? "Getting ready" : "Finishing") : said !== "" ? said : ui.message !== "" && ui.message !== "Measuring vibration" && !ui.homingNow ? ui.message : step < 0 ? "Getting ready" : cur ? cur[3] : ""
     // Sovol's flow looks at its list of choices before every step, so taking out what is left
     // makes it finish after this one, and save
@@ -149,7 +159,7 @@ Item {
     // For the full screen page
     readonly property var now: !on ? null : { id: "calibration", title: "Calibration", line: cur ? cur[1] + (words !== "" && words !== cur[3] ? ": " + words.charAt(0).toLowerCase() + words.slice(1).replace(/^t(\d)/, "T$1") : "") : "Getting ready", step: at < 0 ? "" : "Step " + (at + 1) + " of " + list.length,
         percent: Math.min(99, most), parts: parts, again: again >= 0,
-        left: at < 0 ? 0 : remaining, art: ui.homingOn ? "home" : step === 5 && head < 0 ? (tip === 0 && ui.levelling ? "bed" : "any") : { 0: "sensor", 2: "home", 3: "shake", 4: "ruler", 5: "tips", 6: "scan" }[step] || "home", nth: head, still: false, list: steps(), figures: [], risky: false, stopping: skipped.length > 0, after: "Stops after this step",
+        left: at < 0 ? 0 : remaining, art: ui.homingOn ? "home" : step === 5 && head < 0 ? (tip === 0 && ui.levelling ? "bed" : "any") : { 0: "sensor", 2: "home", 3: "shake", 4: "ruler", 5: "tips", 6: "scan" }[step] || "home", nth: head, still: false, run: page.runNow, runs: page.runsAll, list: steps(), figures: [], risky: false, stopping: skipped.length > 0, after: "Stops after this step",
         cancel: canSkip ? askSkip : skipped.length ? null : ui.askHalt }
     onNowChanged: ui.calNow = now
     function far() {
@@ -164,6 +174,8 @@ Item {
         })
     }
     // Starts these numbers of Sovol's list. all: the minutes of the whole run
+    // Only the page about the nozzles, and then what comes next
+    function clean(all, then) { var c = part("doneEddyCalibration"); if (c) nozzles.open(c, all, then); else then() }
     function launch(list, all) {
         var s = sovol, clean = part("doneEddyCalibration")
         chosen = list

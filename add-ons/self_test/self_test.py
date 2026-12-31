@@ -707,10 +707,12 @@ class SelfTest:
             return
         self._say("Part fans", .5)
         before = [obj.fan.last_req_value for n, t, must, obj in fans]
+        fans_on = fans
         try:
             # Sovol's code reports a fan as broken after 20 s without a signal
             for value in (1., .6):
-                for n, t, must, obj in fans:
+                # Not a fan without a signal: a second start within 20 s gives an error
+                for n, t, must, obj in fans_on:
                     obj.fan.set_speed(value)
                 self._wait(7.)
                 now = self.reactor.monotonic()

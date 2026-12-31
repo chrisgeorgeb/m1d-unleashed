@@ -65,7 +65,7 @@ Item {
     }
     // While the printer software starts, its parts are gone for some seconds. What they can do and what a person set does
     // not change by that, so the pages keep it. What ran has ended
-    readonly property var settled: ["print_start", "phase_correction", "quick_home", "head_care", "nozzle_fans", "print_adjust", "everyday_options", "head_dock_check", "skip_object", "spaghetti_watch", "maintenance", "head_change_speed", "purge_place", "gcode_macro _BACKUP_SPOOL"]
+    readonly property var settled: ["print_start", "phase_correction", "quick_home", "head_care", "nozzle_fans", "offset_runs", "print_adjust", "everyday_options", "head_dock_check", "skip_object", "spaghetti_watch", "maintenance", "head_change_speed", "purge_place", "gcode_macro _BACKUP_SPOOL"]
     function isNothing(o) { if (!o) return true; for (var k in o) if (o[k] !== null) return false; return true }
     function atRest(o) { var c = Object.assign({}, o); if ("stage" in c) c.stage = ""; if ("steps" in c) c.steps = []; if ("testing" in c) c.testing = ""; if ("job" in c) c.job = null; if ("homing" in c) c.homing = null; if (c.bed_shape) c.bed_shape = Object.assign({}, c.bed_shape, { active: false }); if (typeof c.state === "string") c.state = ""; return c }
     function take(status) {
@@ -370,7 +370,7 @@ Item {
         asking = true
         var q = ["webhooks", "print_stats", "display_status", "virtual_sdcard=progress", "toolhead=extruder,homed_axes,axis_maximum", "axis_limit",
                  "idle_timeout=state", "gcode_move=speed_factor,gcode_position,position", "gcode_macro%20_T_INNER=speed_hold,saved_speed_pct", "extruder=temperature,target",
-                 "heater_bed=temperature,target", "nozzle_changer=current_nozzle_id,has_nozzle_attached,plan_target_id,plan_grab_target,system_state", "save_variables=variables", "print_adjust", "nozzle_fans", "phase_correction=job,last_job,switch", "purge_place", "steady_zero", "test_run", "self_test", "flow_test", "quick_light", "manual_stepper%20extruder_z_stepper=home_state", "manual_stepper%20tool_changer_stepper=home_state", "bed_check", "head_dock_check",
+                 "heater_bed=temperature,target", "nozzle_changer=current_nozzle_id,has_nozzle_attached,plan_target_id,plan_grab_target,system_state", "save_variables=variables", "print_adjust", "nozzle_fans", "offset_runs", "phase_correction=job,last_job,switch", "purge_place", "steady_zero", "test_run", "self_test", "flow_test", "align_print", "quick_light", "manual_stepper%20extruder_z_stepper=home_state", "manual_stepper%20tool_changer_stepper=home_state", "bed_check", "head_dock_check",
                  "auxiliary_feed=switch_states,nozzle_to_channel,unloading,prefeeding,active_prefeed_channel", "gcode_macro%20_HEAD_LOADED",
                  "filament_switch_sensor%20nozzle_filament_0", "gcode_button%20nozzle_pla", "quick_home", "head_care", "head_change_speed", "head_torture_test",
                  "skip_object", "spaghetti_watch", "vibration_test", "maintenance", "print_start", "everyday_options", "print_ahead", "file_heads", "speed_limit_test", "head_limit_test", "t0_feed_watch=warning", "upgrade_backup", "cold_pull", "load_steps", "filament_steps", "gcode_macro%20_BACKUP_SPOOL", "backup_match",
@@ -1676,7 +1676,7 @@ Item {
         if (full) return full.guide || full.id === "suite" || full.id === "plan" ? "" : "f:" + full.id + ":" + full.title
         if (busy) return ""             // each head has its own time: headTime
         if (!work || shaping || shapeTail) return ""
-        if (work.outer) return work.title === "Vibration Test" ? "" : "m:" + work.title + (outer && outer.id === "tips" && tipMore > 0 ? " +" + tipMore : "")       // it homes on the way
+        if (work.outer) return work.title === "Vibration Test" || work.runs ? "" : "m:" + work.title + (outer && outer.id === "tips" && tipMore > 0 ? " +" + tipMore : "")       // it homes on the way
         if (bedJob) return "d:" + bedJob.name
         if (doing !== "" && doing !== "Homing") return "d:" + doing.replace(/T\d/g, "T") + (doingHomes && doingFrom.length < 3 ? " (homes)" : "")
         // Nobody knows what an unknown job is, so its last time says nothing about this one
@@ -1689,7 +1689,7 @@ Item {
     property real countLeft: -1         // seconds, below 0 if not known
     property real countAt: 0
     // How much of the time is over, 0 to 1. For each job, from the first second, and it never goes back
-    readonly property real countShare: shapeTail ? 0.99 : work && work.pull ? Math.min(0.99, work.share) : shaping && shapeRun.share != null ? shapeRun.share : countLeft < 0 || countKey === "" ? -1 : Math.min(0.99, (clockNow - countFrom) / Math.max(1, clockNow - countFrom + countLeft))
+    readonly property real countShare: shapeTail ? 0.99 : work && (work.pull || work.runs) ? Math.min(0.99, work.share) : shaping && shapeRun.share != null ? shapeRun.share : countLeft < 0 || countKey === "" ? -1 : Math.min(0.99, (clockNow - countFrom) / Math.max(1, clockNow - countFrom + countLeft))
     property real countFrom: 0
     // When the job is ready, by the clock. A difference of less than 45 s does not change it, so it stays calm
     property real countEnd: 0
@@ -1706,6 +1706,7 @@ Item {
         if (bedJob) return (bedJob.even ? warmLeft : warmWait + Math.max(0, bedJob.goal - (bed.temperature || 0)) * bedPace) + Math.max(0, u)
         if (scanStarted && !(work && work.outer) && scan.share > 0.08) return (clockNow - scan.began) * (1 - scan.share) / scan.share + 2
         if (homesNow && !(work && work.outer) && (doing === "" || doing === "Homing")) return homeLeft
+        if (work && work.runs) return work.left
         if (work && work.pull) return pulls && pulls.total > 0 && !pulls.over ? (pulls.total - pulls.distance) / 33 + 2 : null      // 20 pushes of 50 mm in 30 s
         if (work && work.heats && work.heats.length && !work.cools) return work.heats.reduce(function(a, n) { return Math.max(a, warmTime(heads[n].temperature, heads[n].target)) }, 0)
         if (work && work.cools && work.heats.length) return coolTime(work.heats[0], coolWas)
@@ -1845,6 +1846,7 @@ Item {
                            list: [{ name: "Heating the bed", state: bedJob.even ? "done" : "now", side: bedJob.even ? "" : "Now" }, { name: "Bed heat stabilisation", state: bedJob.even ? "now" : "", side: bedJob.even ? "Now" : "1 min" }, { name: T.workOf(bedJob.name) ? T.workOf(bedJob.name)[0] : bedJob.name, state: "", side: "" }], homing: false }
         if (pulls && doing === "" && !homingOn) return { title: pulls.head < 0 ? "New filament" : "New filament for T" + pulls.head, under: "It stops before the toolhead. Then touch Load", share: pulls.total > 0 ? pullPart : -1, list: [], homing: false, art: "pull", pull: true,
             line: pulls.over ? "Finishing" : pulls.total > 0 ? "Feeding " + Math.round(pulls.distance) + " of " + Math.round(pulls.total) + " mm" : "The AFS pulls it in" }
+        if (runsWork && doing === "") return runsWork
         if (outer && doing === "") return outerWork
         if (doing === "" && !homesNow && !(stirring && stirs)) return null       // stirs too: stirring changes a moment later
         var own = doing !== "" && doing !== "Homing"
@@ -1882,9 +1884,29 @@ Item {
     readonly property int tipMore: Math.round(Math.max(0, (swapSeconds(!hasSwap || swap.calibrating !== undefined ? "stock" : String(swap.level).toLowerCase()) || 4.6) - 4.6))
     readonly property int tipHomes: 107         // seconds of the preparation that are for homing and levelling
     readonly property int tipAll: tipTimes.reduce(function(a, n) { return a + n }, 0)
+    // Toolhead Offsets in several runs (offset_runs): each more run is shorter, as it does not home and measures no scale
+    readonly property var offsetRuns: s.offset_runs || null
+    readonly property int runsWanted: offsetRuns ? Number(shown("offsetruns", String(offsetRuns.count || 1))) : 1
+    readonly property real runHeadTime: ((offsetRuns || {}).run_seconds || 329) / 7      // one toolhead in one more run
+    function runsTime(n) { return tipAll + (n - 1) * runHeadTime * 7 }
+    readonly property var runsChoices: ((offsetRuns || {}).counts || []).map(function(n) { return [String(n), n === 1 ? "1 Run" : n + " Runs", n === 1 ? "Measures each nozzle one time" : n === 3 ? "Uses the middle value, and shows if a run is different" : "The most careful choice", T.time(runsTime(n))] })
+    function setRuns(n) { want("offsetruns", "Toolhead Offsets Runs", String(n), "OFFSET_RUNS COUNT=" + n) }
     readonly property var tipParts: ["Prepare", "Measure T0", "Measure T1", "Measure T2", "Measure T3", "Measure T4", "Measure T5", "Measure T6"]
     readonly property var outerWork: !outer ? null : { title: outer.name, under: "Started from another place", line: outer.line, share: outer.all > 0 ? outer.at / outer.all : -1, homing: false, art: homingOn ? "home" : outer.art, outer: true, nth: outer.nth === undefined ? -1 : outer.nth, early: outer.part === 0,
         step: "", list: (outer.parts || []).map(function(n, i) { return { name: n, state: i < outer.part ? "done" : i === outer.part ? "now" : "", side: i === outer.part ? "Now" : "" } }) }
+    // Several runs of Toolhead Offsets without our own list: the printer's part says the run and the toolhead
+    readonly property var runsWork: {
+        var o = offsetRuns || {}, n = o.toolhead
+        if (o.state !== "measuring") return null
+        var l = jobs.redo.length ? [0].concat(jobs.redo.filter(function(x) { return x > 0 })) : [0, 1, 2, 3, 4, 5, 6].filter(function(x) { return !x || active(x) }), i = l.indexOf(n)
+        // In the first run the part does not name the toolhead. The printer's lines do
+        var first = o.run === 1 && i < 0 && !jobs.redo.length ? outer && outer.id === "tips" ? outer : { at: 0, line: "Getting ready", art: "any" } : null, more = (o.runs - 1) * l.length * runHeadTime
+        if (first) return { runs: true, title: "Toolhead Offsets", under: "Started from another place", line: first.line, step: "Run 1 of " + o.runs, share: first.at / (tipAll + more), left: Math.max(5, tipAll - first.at) + more, homing: false, art: first.art, outer: true, nth: first.nth === undefined ? -1 : first.nth, early: first.part === 0,
+            list: (first.parts || tipParts).map(function(x, k) { return { name: x, state: k < (first.part || 0) ? "done" : k === (first.part || 0) ? "now" : "", side: k === (first.part || 0) ? "Now" : "" } }) }
+        var all = l.length * o.runs, at = l.length * (o.run - 1) + Math.max(0, i)
+        return { runs: true, title: "Toolhead Offsets", under: "Started from another place", line: i < 0 ? "Getting ready" : "Measuring T" + n, step: "Run " + o.run + " of " + o.runs, share: jobs.redo.length ? at / all : Math.max(0, 1 - (all - at) * runHeadTime / (tipAll + more)), left: (all - at) * runHeadTime + (at ? 0 : tipHomes), homing: false, art: i < 0 ? "any" : "tips", outer: true, nth: i < 0 ? -1 : n,
+            list: l.map(function(x, k) { return { name: "Toolhead " + x, state: k < i ? "done" : k === i ? "now" : "", side: k === i ? "Now" : "" } }) }
+    }
     readonly property var outerParts: ["Homing and levelling", "Photos of T0", "Measure T0", "Photos of T1 to T6", "Measure T1 to T6"]
     function outerOf(lines, from, now) {
         var o = null, other = 0, last = 0
@@ -1938,7 +1960,7 @@ Item {
     property var outerDone: null        // { step, from, to }
     function noteOuter(o, from) {
         var k = o ? outerSteps[o.id] : null, now = Date.now() / 1000
-        if (!k || now - from < k[1] || printing) return
+        if (!k || now - from < k[1] || printing || o.id === "tips" && (offsetRuns || {}).state === "choose") return
         // The last step was reached: only then is a restart of the printer software the normal end. undefined: this job has no steps that tell it
         outerDone = { step: k[0], id: o.id, from: from, to: now, full: o.id === "motors" ? o.at >= 8 : o.id === "tips" ? o.part >= 7 : undefined }; dateOuter()
     }
@@ -2673,10 +2695,13 @@ Item {
     // The layer comes from the height. Heads lift between moves, so the lowest of the last few readings counts.
     property var heights: []
     property int layerNow: 0
-    readonly property var testRun: testHead !== "" ? (s.flow_test || {}).progress || ({}) : ({})        // { layer, layers, left }
+    // The alignment print has no layers: one toolhead after the other prints its part
+    readonly property var alignRun: printing && testKind(stats.filename) === "alignment" ? (s.align_print || {}).progress || null : null
+    readonly property string layerWord: alignRun ? "Step" : "Layer"
+    readonly property var testRun: alignRun ? { layer: alignRun.part, layers: alignRun.parts, left: alignRun.left } : testHead !== "" ? (s.flow_test || {}).progress || ({}) : ({})        // { layer, layers, left }
     readonly property int layers: testRun.layers || (aheadReady ? ahead.layers : 0) || info.layer_count || (stats.info || {}).total_layer || 0
     readonly property string layerShort: testRun.layer > 0 && testRun.layers > 0 ? testRun.layer + " of " + testRun.layers : aheadReady && ahead.layer > 0 && ahead.layers > 0 ? ahead.layer + " of " + ahead.layers : layerNow > 0 && layers > 0 ? layerNow + " of " + layers : ""
-    readonly property string layerText: starting || layerShort === "" ? "" : "Layer " + layerShort
+    readonly property string layerText: starting || layerShort === "" ? "" : layerWord + " " + layerShort
     function updateLayer() {
         var i = stats.info || {}
         if (!printing) { heights = []; layerNow = 0; return }
@@ -3026,6 +3051,13 @@ Item {
         if (flowTest === "printing") flowPrinted = true
         else if (flowTest !== "") { if (flowTest === "pick" && flowPrinted && sub === "") open("flow"); flowPrinted = false }
     }
+    // The alignment test is a usual print too. When it is done, its page asks for the lines
+    readonly property string alignTest: String(((s.align_print || {}).now || {}).state || "")
+    property bool alignPrinted: false
+    onAlignTestChanged: {
+        if (alignTest === "printing") alignPrinted = true
+        else if (alignTest !== "") { if (alignTest === "read" && alignPrinted && sub === "") open("align"); alignPrinted = false }
+    }
     readonly property bool hasFastest: s.head_limit_test != null
     readonly property var fastest: s.head_limit_test || ({})
     function settingName(k) { return { swap_accel: "Acceleration", travel_speed: "Travel speed", dock_speed: "Docking speed", seat_speed: "Seating speed" }[k] || String(k || "") }
@@ -3234,11 +3266,11 @@ Item {
         return null
     }
     // The name to show. The files that flow_test.py writes, m1d-flow-test and m1d-k-test, get plain names
-    function testKind(path) { var m = /(?:^|\/)m1d-(flow|k)-test(?:\.gcode)?$/i.exec(String(path || "")); return m ? m[1].toLowerCase() : "" }
-    function nameOf(path) { var k = testKind(path); return k === "flow" ? "Flow Calibration" : k === "k" ? "K Factor Calibration" : String(path || "").replace(/^.*\//, "").replace(/\.gcode$/i, "") }
+    function testKind(path) { var m = /(?:^|\/)m1d-(flow|k|alignment)-test(?:\.gcode)?$/i.exec(String(path || "")); return m ? m[1].toLowerCase() : "" }
+    function nameOf(path) { var k = testKind(path); return k === "flow" ? "Flow Calibration" : k === "k" ? "K Factor Calibration" : k === "alignment" ? "Toolhead Alignment Test" : String(path || "").replace(/^.*\//, "").replace(/\.gcode$/i, "") }
     // Without what the slicer puts around the name: "Sovol M1D_" and "_PLA_0.2_5m38s_Single_Nozzle0.4mm"
     function shortName(path) { var n = nameOf(path), t = n.replace(/^Sovol M1D_/i, "").replace(/_[A-Za-z][A-Za-z0-9+-]*_0\.\d+_(?:\d+d)?(?:\d+h)?(?:\d+m)?(?:\d+s)?(?:_.*)?$/, ""); return t.replace(/[_\s]+/g, "") === "" ? n : t }
-    function fileIcon(path) { var k = testKind(path); return T.icon(k === "flow" ? "droplet-m" : k === "k" ? "gauge-m" : "box-m") }     // in place of a picture
+    function fileIcon(path) { var k = testKind(path); return T.icon(k === "flow" ? "droplet-m" : k === "k" ? "gauge-m" : k === "alignment" ? "ruler-m" : "box-m") }     // in place of a picture
     function howEnded(job) { return job.status === "completed" ? "Complete" : job.status === "cancelled" ? "Cancelled" : "Error" }
     property var pictureKept: ({})      // file and its size: the address that was used first. A second address for the same picture would load it again, and the page would show the sign of a file meanwhile
     function jobPicture(job) {
@@ -3426,6 +3458,7 @@ Item {
             JobPick { cal: false; anchors.fill: parent; visible: ui.sub === "check" }
             JobInfo { anchors.fill: parent; visible: ui.sub === "jobinfo" }
             Maps { anchors.fill: parent; visible: ui.sub === "maps" }
+            AlignTest { anchors.fill: parent; visible: ui.sub === "align" }
             FlowTest { anchors.fill: parent; visible: ui.sub === "flow" }      // not named Flow: QtQuick has a Flow of its own
             Skip { anchors.fill: parent; visible: ui.sub === "skip" }
             Edit { id: editPage; anchors.fill: parent; visible: ui.sub === "" && ui.page === 30 }
@@ -3449,6 +3482,7 @@ Item {
     // Sovol's question after a power cut gives way to our page. If ours can't show, Sovol's stays.
     PowerCut { id: powerCut; anchors.fill: parent }
     Nozzles { id: nozzles; anchors.fill: parent }
+    OffsetRuns { anchors.fill: parent }
     Jobs { id: jobs }
     JobAll { id: jobAll; anchors.fill: parent }
     Push { id: pushIn; anchors.fill: parent }

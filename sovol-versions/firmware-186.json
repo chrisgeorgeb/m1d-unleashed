@@ -86,6 +86,7 @@
   "gcode_macro t5": "09c59dabe0f65b76a8bb",
   "gcode_macro t6": "7f388743d30ab58b7525",
   "gcode_macro tool_locate": "f8e05bd35330a64bcc18",
+  "gcode_macro x_y_move_captrue": "2b8e220b4d507eefcde6",
   "homing_override": "b8fd8d9d755116326e1d"
  },
  "python": {

@@ -25,7 +25,7 @@ Fault {
     done: !fills ? 0 : loaded ? o.steps.length - 1 : inside ? putIn : 0
     readonly property int putIn: { for (var i = 0; i < o.steps.length; i++) if (o.steps[i].indexOf("Touch Filament and load") === 0) return i; return 0 }
     title: can ? "Print paused" : "Print stopped"
-    sub: can ? ui.fileName + (ui.layerShort === "" ? "" : "    Layer " + ui.layerShort) : (over.name || "") + (over.layer ? "    " + over.layer.toLowerCase() : "")
+    sub: can ? ui.fileName + (ui.layerShort === "" ? "" : "    " + ui.layerWord + " " + ui.layerShort) : (over.name || "") + (over.layer ? "    " + over.layer.toLowerCase() : "")
     o: {
         if (can) return F.explain(ui.trouble, F.pauses)
         var e = F.explain(over.cause || "The printer gave no reason", F.stops)

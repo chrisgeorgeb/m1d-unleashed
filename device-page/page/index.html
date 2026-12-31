@@ -1,13 +1,16 @@
 <!DOCTYPE html>
-<html lang="en" data-build="22-6c0747c6"><head><meta charset="utf-8">
+<html lang="en" data-build="23-acdd1c9d"><head><meta charset="utf-8">
 <title>Sovol M1D device page</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- For the home screen of a phone -->
+<meta name="theme-color" content="#000000"><link rel="manifest" href="app.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Sovol M1D"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script>{
 // Light or dark, as the slicer. On a Mac the slicer follows macOS, and so does the page. On other
 // computers the slicer writes (light) or (dark) in the name that its browser gives.
 const R=document.documentElement, M=matchMedia('(prefers-color-scheme: light)'), U=/\((light|dark)\)/.exec(navigator.userAgent);
 let pick='';
-self.mode=v=>{ if(v!==undefined)pick=v; R.dataset.mode=pick||R.dataset.theme||(U&&!/Mac/.test(navigator.userAgent)?U[1]:M.matches?'light':'dark'); self.modeShown?.(pick); };
+self.mode=v=>{ if(v!==undefined)pick=v; R.dataset.mode=pick||R.dataset.theme||(U&&!/Mac/.test(navigator.userAgent)?U[1]:M.matches?'light':'dark'); document.querySelector('meta[name=theme-color]').content=R.dataset.mode=='light'?'#e1e6ea':'#000000'; self.modeShown?.(pick); };
 mode(); M.addEventListener('change',()=>mode()); new MutationObserver(()=>mode()).observe(R,{attributeFilter:['data-theme']});
 }</script>
 <style>
@@ -169,6 +172,21 @@ dialog.steps3{width:min(780px,calc(100vw - 32px))}dialog.wide,dialog.ask{width:m
 .ver details summary{cursor:pointer;padding:6px 0}.ver details p{display:flex;justify-content:space-between;gap:16px;max-width:420px;line-height:24px}
 .nm{display:flex;align-items:center;gap:8px}.nm .name{flex:1}.cs{display:flex;gap:4px;flex:none}.grid .card{position:relative}.grid .cs{position:absolute;left:18px;top:18px;flex-direction:column}.cs i{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px #0005}:root:not([data-mode=light]) .cs i{box-shadow:inset 0 0 0 1px #fff6}
 #mL .todo{margin:6px 0}#fS{width:180px;height:44px;border:0;border-radius:10px;background:var(--panel);padding:0 12px;font-weight:500;color:var(--ink)}.tot{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:14px 0;border-bottom:1px solid var(--rule)}.tot>div{display:grid;gap:2px}.tot b{font-size:24px;font-weight:600}@media(max-width:700px){.tot{grid-template-columns:1fr 1fr}}@media(max-width:560px){#fS{flex:1 0 100%}.grid .cs{gap:3px;top:16px;left:16px}.grid .cs i{width:11px;height:11px}}
+/* On a phone: the menu is at the bottom, Status shows what the printer does, and Control has the buttons that change something */
+.ph1{display:none!important}
+@media(max-width:560px){html{-webkit-text-size-adjust:100%}body{-webkit-tap-highlight-color:transparent;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}button{touch-action:manipulation}
+.ph1{display:flex!important}header{position:sticky;top:0;z-index:3;background:var(--bg);flex-wrap:nowrap}
+#nav{order:0;position:fixed;z-index:4;left:0;right:0;bottom:0;width:auto;border-radius:0;padding:4px max(4px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));border-top:1px solid var(--rule);grid-auto-columns:minmax(0,1fr)}
+#nav button{position:relative;flex-direction:column;gap:2px;min-height:52px;font-size:13px;color:var(--muted)}#nav .i{display:block;width:22px;height:22px}#nav button[aria-current=page]{color:var(--ink)}#nav .count{position:absolute;top:3px;left:calc(50% + 6px)}
+main,#page{padding-bottom:calc(76px + env(safe-area-inset-bottom))}#mainsail{margin-bottom:calc(61px + env(safe-area-inset-bottom))}
+body[data-view=control] main>.col:first-child,body[data-view=control] #fil,body[data-view=status] .ctab,body[data-view=status] #cool,body[data-view=status] #opts{display:none!important}
+body[data-view=status] main{display:flex;flex-direction:column}body[data-view=status] #ctl{padding:4px}body[data-view=status] #ctl>div:first-child{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+body[data-view=status] #ctl .t{border:0;border-radius:10px;padding:0 4px;gap:5px;justify-content:center;font-size:15px;min-height:48px}body[data-view=status] #ctl .sw{flex:none;transform:scale(.85)}body[data-view=status] #ctl .t>b{font-size:16px}body[data-view=status] #ctl .t>b,body[data-view=status] #ctl .t>.sw{margin-left:0}body[data-view=status] #noz>span{font-size:0}body[data-view=status] #noz>span::before{content:attr(data-short);font-size:15px}
+body[data-view=status],body[data-view=control]{height:auto;min-height:100%}main{flex:none}#cam{min-height:0;border-radius:14px}#fil{min-height:0}#heads{overflow:visible;grid-template-columns:repeat(7,minmax(0,1fr))}.h{min-height:0}.h svg.path{display:none}.h svg.sp{width:36px;height:34px;margin-top:4px}.h .id{font-size:15px;padding-left:12px}.h .dot{right:auto;left:0;width:9px;height:9px;margin-top:-4.5px}.h .mat,.h .gr,.h .st{font-size:12px;padding-inline:0}.h .st{overflow:hidden;max-width:100%}.h[data-n="0"]::after{display:none}
+.h .deg{font-size:14px}
+dialog{max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}}
+@media(max-height:500px) and (pointer:coarse){#cam:not(.wide){min-height:0;max-height:calc(100dvh - 122px)}}
+@media(max-width:380px){#ctl .t>.i{display:none}#job{grid-template-columns:64px minmax(0,1fr)!important;column-gap:12px}#pic{width:64px!important;height:64px!important}#pc{font-size:32px}#left{font-size:17px}#layer,#next{font-size:14px}}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="i-nozzle" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="11" rx="2"/><path d="M8 14l3 5h2l3-5"/></symbol>
@@ -203,12 +221,13 @@ dialog.steps3{width:min(780px,calc(100vw - 32px))}dialog.wide,dialog.ask{width:m
 <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
 <symbol id="i-cpu" viewBox="0 0 24 24"><path d="M12 20v2" /> <path d="M12 2v2" /> <path d="M17 20v2" /> <path d="M17 2v2" /> <path d="M2 12h2" /> <path d="M2 17h2" /> <path d="M2 7h2" /> <path d="M20 12h2" /> <path d="M20 17h2" /> <path d="M20 7h2" /> <path d="M7 20v2" /> <path d="M7 2v2" /> <rect x="4" y="4" width="16" height="16" rx="2" /> <rect x="8" y="8" width="8" height="8" rx="1" /></symbol>
 <symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2" /> <path d="M12 18h.01" /></symbol>
 <!-- The Mainsail logo, unchanged. From github.com/mainsail-crew/mainsail, GPL version 3 -->
 <symbol id="i-mainsail" viewBox="0 0 599.38 523.11"><path fill="#D41216" d="M382.29,142.98L132.98,522.82L0,522.68L344.3,0l0,0C352.18,49.06,365.2,97.68,382.29,142.98"/><path fill="#D41216" d="M413.28,213.54L208.5,522.92l132.94,0.19l135.03-206.33l0,0C452.69,284.29,431.53,249.77,413.28,213.54 L413.28,213.54"/><path fill="#D41216" d="M599.38,447.69l-49.25,75.42L417,522.82l101.6-153.67l0,0C543.48,397.35,570.49,423.61,599.38,447.69 L599.38,447.69z"/></symbol>
 </svg>
 
 <header><div class="hl"><h1>Sovol M1D</h1><span id="state" class="muted"></span><span class="sp" id="noNav" hidden></span></div>
-<nav class="tabs" id="nav" aria-label="Pages"><button data-v="status"><svg class="i"><use href="#i-gauge"/></svg><span>Status</span></button><button data-v="files" id="files"><svg class="i"><use href="#i-hard-drive"/></svg><span>Files</span></button><button data-v="messages" id="bell"><svg class="i"><use href="#i-bell"/></svg><span>Messages</span><b class="count" id="news" hidden></b></button><button data-v="versions"><svg class="i"><use href="#i-cpu"/></svg><span>Versions</span></button></nav><div class="hr">
+<nav class="tabs" id="nav" aria-label="Pages"><button data-v="status"><svg class="i"><use href="#i-gauge"/></svg><span>Status</span></button><button data-v="control" class="ph1"><svg class="i"><use href="#i-sliders-horizontal"/></svg><span>Control</span></button><button data-v="files" id="files"><svg class="i"><use href="#i-hard-drive"/></svg><span>Files</span></button><button data-v="messages" id="bell"><svg class="i"><use href="#i-bell"/></svg><span>Messages</span><b class="count" id="news" hidden></b></button><button data-v="versions"><svg class="i"><use href="#i-cpu"/></svg><span>Versions</span></button></nav><div class="hr">
 <button class="b" id="files2" hidden><svg class="i"><use href="#i-hard-drive"/></svg>Files</button><button class="b sq" id="bell2" aria-label="Messages" hidden></button>
 <button class="b" id="toMain"><svg class="logo" aria-hidden="true"><use href="#i-mainsail"/></svg>Mainsail</button></div></header>
 
@@ -256,4 +275,4 @@ dialog.steps3{width:min(780px,calc(100vw - 32px))}dialog.wide,dialog.ask{width:m
 <iframe id="mainsail" title="Mainsail" hidden></iframe>
 <dialog id="dlg" tabindex="-1"></dialog>
 <!-- Tabs: take a name out of the list to leave that tab out. Files and Messages then open as windows, as in version 10 -->
-<script>M1D_FILAMENT_SAVE=true;M1D_TABS=['files','messages','versions']</script><script src="app.js?v=6c0747c6"></script></body></html>
+<script>M1D_FILAMENT_SAVE=true;M1D_TABS=['files','messages','versions']</script><script src="app.js?v=acdd1c9d"></script></body></html>

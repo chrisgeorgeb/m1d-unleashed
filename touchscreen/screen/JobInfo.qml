@@ -10,6 +10,7 @@ Item {
     readonly property bool late: o.due !== ""
     readonly property string date: { var r = jobs.result(o.id); return cal ? o.last : r.time > 0 ? T.when(r.time) : "" }
     readonly property bool inParts: ((got || {}).groups || []).length > 0       // a self-test: tiles
+    readonly property bool choice: o.id === "tips" && ui.runsChoices.length > 1
     onVisibleChanged: { results = false; parts.part = ""; ui.detail = false; if (visible) jobs.readValues() }
     Head { title: page.results && parts.part !== "" ? parts.part : page.o.name; beside: page.results ? null : tops; back: page.results ? function() { if (parts.part !== "") parts.part = ""; else page.results = false } : ui.back
            note: page.results ? page.date !== "" ? "Last result: " + jobs.low(page.date) : "From before this screen kept the date" : ui.whyNot !== "" ? ui.noStart : page.o.off || page.o.bad || (page.late ? "Due: " + page.o.due : ""); noteColor: page.results ? T.muted : ui.whyNot !== "" || page.late ? T.hot : page.o.bad ? T.bad : T.muted }
@@ -19,11 +20,21 @@ Item {
     }
     TestInfo {
         visible: !page.results; y: 80; art: page.visible ? jobs.pictures[page.o.id] || "any" : "any"
-        what: page.o.why || ""; when: page.o.again ? "Do it a" + page.o.again.slice(1) : ""
+        what: page.choice ? "Measures the position of each nozzle. More runs find a wrong measurement." : page.o.why || ""; when: page.choice ? "" : page.o.again ? "Do it a" + page.o.again.slice(1) : ""
         facts: [["clock", jobs.lasts(page.o.seconds)]].concat(page.o.still ? [] : [["heater", "Empty the bed"]]).concat(page.o.facts || []).concat(page.o.id === "noise" || page.o.id === "shake" ? [["activity", "This is loud"]] : [])
             .concat(page.o.sovol !== undefined ? [["refresh-cw", "Printer software restarts"]] : []).concat(page.cal || page.o.id === "object" ? [] : [["info", "Changes no setting"]]).concat(page.o.note ? [["info", page.o.note]] : [])
         offers: page.got !== null; last: page.date !== "" ? page.date : "Date not known"; lastColor: page.o.bad ? T.bad : T.muted
         onResults: page.results = true
+        Row {       // Toolhead Offsets: how many runs
+            visible: page.choice; spacing: 8
+            Repeater {
+                model: page.choice ? ui.runsChoices.length : 0
+                Btn {
+                    readonly property var c: ui.runsChoices[index] || ["", "", "", ""]
+                    width: 150; height: 70; size: 20; check: String(ui.runsWanted) === c[0]; on: check === true; label: c[1]; sub: c[3]; subColor: T.timeTint; onTapped: ui.setRuns(Number(c[0]))
+                }
+            }
+        }
     }
     TestParts { id: parts; visible: page.results && page.inParts; y: 80; groups: (page.got || {}).groups || []; foot: (page.got || {}).foot || ""; footColor: (page.got || {}).bad ? T.bad : T.text }
     Results { visible: page.results && !page.inParts; y: 80; head: (page.got || {}).head || ""; side: (page.got || {}).side || ""; curve: (page.got || {}).curve || []; ends: (page.got || {}).ends || []; rows: (page.got || {}).rows || []; foot: (page.got || {}).foot || ""; footColor: (page.got || {}).bad ? T.bad : T.text }

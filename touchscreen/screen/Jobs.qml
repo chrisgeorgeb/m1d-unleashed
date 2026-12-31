@@ -30,8 +30,9 @@ Item {
               why: "Finds the ends of X, Y and Z. All positions start from there.", again: "After you work on the belts or the frame." },
             { id: "motors", name: "X Carriage Alignment", help: "Matches the two X carriages, so that copies have the same size. Do this after you change an X belt", icon: "move", seconds: 475, sovol: 3, step: 4, last: own(4), off: cameras ? "" : "Needs both small cameras",
               why: "Measures the travel of both carriages. Copies then have the same size.", again: "After you change an X belt or an X motor.", note: ui.s.phase_correction ? "\"Motor Noise Cancellation\" is due after it." : "" },
-            { id: "tips", name: "Toolhead Offsets", help: "Measures the position of each nozzle, so that colours line up. Do this after you change a nozzle", icon: "ruler", seconds: ui.tipAll, sovol: 4, step: 5, last: own(5),
+            { id: "tips", name: "Toolhead Offsets", help: "Measures the position of each nozzle, so that colours line up. Do this after you change a nozzle", icon: "ruler", seconds: ui.runsTime(ui.runsWanted), sovol: 4, step: 5, last: own(5),
               why: "Measures the position of each nozzle. The colours then meet exactly.", again: "After you change a nozzle or a toolhead.", note: "First you clean the nozzles. The screen shows you how." },
+            ui.s.align_print == null ? null : { id: "align", name: "Toolhead Alignment Test", help: "Prints two scales with each toolhead. They show if the colours line up", icon: "layers", seconds: 900, page: "align", alone: true, last: alignLast(), busy: ["read", "making", "printing"].indexOf(ui.alignTest) >= 0 },
             ui.hasShake ? { id: "shake", name: "Input Shaping", help: "Reduces ripples near the corners of a print. Do this after you change a belt or a toolhead", icon: "activity", seconds: (suited("shake") || {}).seconds || 540, page: "shake", last: shTime > 0 ? T.when(shTime) : "", bad: sh.state === "failed" ? "Failed" : "" }
               : { id: "shake", name: "Input Shaping", help: "Reduces ripples near the corners of a print. Do this after you change a belt or a toolhead", icon: "activity", seconds: 180, sovol: 2, step: 3, last: own(3), why: "Measures how the toolheads shake. Prints then have fewer ripples.", again: "After you change a belt, a fan or a toolhead." },
             !ui.s.phase_correction ? null : { id: "noise", name: "Motor Noise Cancellation", help: "Makes the X and Y motors quieter. Do this after X Carriage Alignment", icon: "refresh-cw", seconds: Math.max(240, noise.check !== true && noise.seconds || 0), last: noise.time > 0 ? T.when(noise.time) : "", bad: noise.time > 0 && noise.ok === false ? "Failed" : "",
@@ -74,6 +75,7 @@ Item {
         var r = (suite.run || []).filter(function(x) { return x.id === id && x.state !== "left" && x.state !== "waiting" && x.state !== "running" })[0]
         return r ? { time: suite.finished || 0, state: r.state, text: r.text } : { time: 0, state: "", text: "" }
     }
+    function alignLast() { return ui.alignTest === "read" ? "Touch the lines that meet" : ui.alignTest === "making" || ui.alignTest === "printing" ? "The test prints now" : ((ui.s.align_print || {}).last || {}).time > 0 ? T.when(ui.s.align_print.last.time) : "" }
     function flowLast() {
         if (ui.flowTest === "pick") return "Touch the best " + (ui.flowNow.kind === "flow" ? "disc" : ui.flowNow.shape === "lines" ? "line" : "corner") + " of T" + ui.flowNow.head
         if (ui.flowTest === "making" || ui.flowTest === "printing") return "The pattern prints now"
@@ -153,8 +155,12 @@ Item {
         }
         if (id === "tips" && v) {
             var far = Math.ceil(Math.max.apply(null, [0.5].concat(v.now, v.old || []).map(Math.abs)) * 2) / 2
-            return { head: "Distance from toolhead 0 in mm", side: (v.old ? "Thin line: before    " : "") + "Bars: \u00b1" + far + " mm", foot: "",
-                rows: [0, 1, 2, 3, 4, 5].map(function(i) { return { name: "Toolhead " + (i + 1), cells: [0, 1, 2].map(function(k) { var d = v.now[i * 3 + k]; return { share: d / far, wide: true, mark: v.old ? v.old[i * 3 + k] / far : null, value: ["X ", "Y ", "Z "][k] + sign(d, 2, "") } }) } }) }
+            // The last result of several runs: how far they were apart
+            // A newer calibration with one run, or a correction by hand, does not change that result: then it does not count
+            var many = ((ui.offsetRuns || {}).last || {}), each = many.toolheads || {}
+            var fits = many.runs > 1 && [1, 2, 3, 4, 5, 6].every(function(n) { var r = each["T" + n]; return !r || !r.value || [0, 1, 2].every(function(k) { return Math.abs(r.value[k] - v.now[n * 3 - 3 + k]) < 0.002 }) }), apart = fits ? each : {}
+            return { head: fits ? "Middle of " + many.runs + " runs, distance from toolhead 0 in mm" : "Distance from toolhead 0 in mm", side: (v.old ? "Thin line: before    " : "") + "Bars: \u00b1" + far + " mm", foot: "",
+                rows: [0, 1, 2, 3, 4, 5].map(function(i) { return { name: "Toolhead " + (i + 1), sub: apart["T" + (i + 1)] ? "Runs: \u00b1" + (Math.max.apply(null, apart["T" + (i + 1)].spread) / 2).toFixed(2) : "", cells: [0, 1, 2].map(function(k) { var d = v.now[i * 3 + k]; return { share: d / far, wide: true, mark: v.old ? v.old[i * 3 + k] / far : null, value: ["X ", "Y ", "Z "][k] + sign(d, 2, "") } }) } }) }
         }
         if (id === "sensor" && v) return { head: "Signal of the bed sensor at each height", curve: curve, ends: [v.now[0].toFixed(2) + " mm from the bed", v.now[1].toFixed(2) + " mm"], rows: [{ name: "Heights measured", value: v.now[2] + "" }].concat(v.now[3] > 0 ? [{ name: "Temperature of the sensor", value: Math.round(v.now[3]) + "\u00b0" }] : []), foot: "The printer uses this result for the first layer and the bed mesh." }
         if (id === "shake" && values.shaper) { var s = values.shaper.now; return { head: "The setting that the printer uses", rows: [{ name: "Left to right", sub: String(s[0] || "").toUpperCase(), value: Number(s[1]).toFixed(1) + " Hz" }, { name: "Front to back", sub: String(s[2] || "").toUpperCase(), value: Number(s[3]).toFixed(1) + " Hz" }], foot: "" } }
@@ -175,7 +181,8 @@ Item {
     function of(id) { return calibrations.concat(checks).filter(function(x) { return x.id === id })[0] || null }
     function show(x) { ui.detail = true; if (x.page) ui.open(x.page); else { open1 = x.id; ui.open("jobinfo") } }
     // Toolhead Offsets after another calibration: the axes are homed and the bed is level already
-    function soon(ids) { return ids.indexOf("tips") >= 0 && (ids.indexOf("axes") >= 0 || ids.indexOf("motors") >= 0) ? ui.tipHomes : 0 }
+    // Several runs come after a restart of the printer software: then it homes again
+    function soon(ids) { return ui.runsWanted < 2 && ids.indexOf("tips") >= 0 && (ids.indexOf("axes") >= 0 || ids.indexOf("motors") >= 0) ? ui.tipHomes : 0 }
     function sum(l) { var n = -soon(l.map(function(x) { return x.id })); l.forEach(function(x) { n += x.seconds }); return n }
     // The fan test waits until all nozzles are below 55 degrees. Measured: about 3.5 min from 220 degrees, for toolhead 0 and for a docked one
     function coolFrom(t) { return t > 55 ? Math.round(120 * Math.log((t - 22) / 33)) : 0 }
@@ -195,8 +202,13 @@ Item {
     property bool back: false               // it restarted while the tests ran
     property string step1: ""               // the step of Sovol that runs, or ran last
     property int ticks: 0
-    readonly property var sovols: plan ? plan.ids.filter(function(i) { var o = kept(i); return !!o && o.sovol !== undefined }) : []
-    readonly property var others: plan ? plan.ids.filter(function(i) { return sovols.indexOf(i) < 0 }) : []
+    readonly property var sovols: plan ? plan.ids.filter(function(i) { var o = kept(i); return !!o && o.sovol !== undefined && !(plan.many && i === "tips") }) : []
+    readonly property var others: plan ? plan.ids.filter(function(i) { return sovols.indexOf(i) < 0 && !(plan.many && i === "tips") }) : []
+    // Toolhead Offsets in several runs is a stage of its own, "runs": the printer's part does it, and not Sovol's list of steps
+    readonly property bool runsOn: !!plan && plan.stage === "runs" && sent && (ui.offsetRuns || {}).state !== "choose"
+    property var redo: []                   // the toolheads that are measured again
+    property bool oldStay: false            // a person kept the offsets from before
+    readonly property bool runsLeft: !!plan && plan.many === true && !plan.done.tips
     // As it was at the start: while the printer software restarts, the add-ons and their times are not there
     function kept(i) { return (plan && plan.jobs || {})[i] || of(i) }
     readonly property int restartTime: 32       // seconds, from the save until the first test
@@ -219,7 +231,8 @@ Item {
             jobs.plan = null
             var keep = {}
             ids.forEach(function(i) { var o = of(i); keep[i] = { name: o.name, seconds: o.seconds - (i === "tips" ? soon(ids) : 0) }; if (o.sovol !== undefined) keep[i].sovol = o.sovol })
-            jobs.put({ ids: ids, jobs: keep, cal: cal, done: {}, stop: false }); jobs.stageTo(own ? "sovol" : "tests")
+            jobs.put({ ids: ids, jobs: keep, many: ids.indexOf("tips") >= 0 && ui.runsWanted > 1, cal: cal, done: {}, stop: false }); jobs.oldStay = false; jobs.redo = []
+            jobs.stageTo(!own ? "tests" : jobs.sovols.length ? "sovol" : "runs")
             if (own) { ui.calibrationFrom = "tools"; ui.go(4, 42) }
         }
         if (ids.indexOf("tips") >= 0) { go(); return }         // the page about the nozzles asks
@@ -237,7 +250,7 @@ Item {
         var d = Object.assign({}, plan.done)
         sovols.forEach(function(i) { d[i] = { state: skipped.indexOf(kept(i).name) >= 0 ? "left" : "passed", text: "" } })
         put({ done: d })
-        if (others.length && !plan.stop) stageTo("restart")
+        if ((others.length || runsLeft) && !plan.stop) stageTo("restart")
         else end("The printer software restarts now to save the result")
     }
     // A print or an error ended the run: the result page tells what was done when the printer is free again
@@ -259,7 +272,7 @@ Item {
     }
     function drop() { put(null); leave() }
     // Cancel on the page about the nozzles: nothing has started yet
-    function quits() { if (plan && plan.stage === "sovol" && launched && !began) drop() }
+    function quits() { if (plan && (plan.stage === "sovol" && !began || plan.stage === "runs" && !sent) && launched) drop() }
     function leave() { if (ui.page === 42) ui.toTools("calibrate"); else if (ui.sub === "") ui.open("tools") }
     function end(why, bad) {
         if (!plan) return
@@ -281,8 +294,26 @@ Item {
     function line(i, r, cal) { return { name: (of(i) || { name: i }).name, state: r.state === "passed" ? "done" : "", side: { passed: cal === false ? "Passed" : "", check: "Look", failed: "Failed", stopped: "Stopped", left: "Not done" }[r.state] || "", tint: r.state === "failed" ? T.bad : r.state === "check" ? T.hot : "" } }
     Timer { interval: 1000; repeat: true; running: jobs.plan !== null; onTriggered: jobs.tick() }
     // As soon as the page is there, so that no empty page shows between Start and the first page
-    function begins() { if (launched || !plan || plan.stage !== "sovol" || plan.stop || hold || !ui.calibration) return; launched = true; ticks = 0; runner.launch(sovols.map(function(i) { return kept(i).sovol }), total(plan.ids.map(kept))) }
-    Timer { interval: 150; repeat: true; running: jobs.plan !== null && jobs.plan.stage === "sovol" && !jobs.launched && !jobs.hold; onTriggered: { var h = (ui.s.webhooks || {}).state; if (h !== "shutdown" && h !== "error" && !ui.printing && !jobs.plan.stop) jobs.begins() } }
+    function begins() {
+        if (launched || !plan || plan.stage !== "sovol" && plan.stage !== "runs" || plan.stop || hold || !ui.calibration) return
+        launched = true; ticks = 0
+        var go = function() { runner.launch(sovols.map(function(i) { return kept(i).sovol }), total(plan.ids.map(kept))) }
+        if (!plan.many) { go(); return }
+        // The nozzles are clean for all that follows
+        runner.clean(total(plan.ids.map(kept)), function() { if (jobs.plan && jobs.plan.stage === "sovol") go(); else jobs.sendRuns() })
+    }
+    function sendRuns() { if (!plan || plan.stop || sent) return; sent = true; seen = false; down = false; ticks = 0; put({ sent: Date.now() / 1000, was: lastRuns() }); qmlWebSocketClient.sendGcode("TOOLHEAD_OFFSETS") }
+    // The runs are over. The printer keeps the last result over its restart. After a stop in the middle that is still the older one
+    function lastRuns() { return JSON.stringify((ui.offsetRuns || {}).last || {}) }
+    function runsDone() {
+        var ok = ((ui.offsetRuns || {}).last || {}).runs > 1 && lastRuns() !== plan.was, d = Object.assign({}, plan.done)
+        d.tips = { state: ok ? "passed" : oldStay ? "left" : "failed", text: "" }
+        if (ok) ui.noteCalibrated([5])
+        put({ done: d })
+        if (others.length && !plan.stop && (ok || oldStay)) stageTo("tests")
+        else end(ok ? "" : oldStay ? "The offsets from before stay in use" : "The measurement did not finish. The offsets from before stay in use")
+    }
+    Timer { interval: 150; repeat: true; running: !!jobs.plan && (jobs.plan.stage === "sovol" || jobs.plan.stage === "runs") && !jobs.launched && !jobs.hold; onTriggered: { var h = (ui.s.webhooks || {}).state; if (h !== "shutdown" && h !== "error" && !ui.printing && !jobs.plan.stop) jobs.begins() } }
     readonly property bool quiet: ui.ready && ui.free && !ui.busy && !ui.printing && !ui.calibrating && !ui.homingNow && (ui.s.idle_timeout || {}).state !== "Printing"
     function tick() {
         var p = plan, hook = (ui.s.webhooks || {}).state
@@ -293,7 +324,8 @@ Item {
         if (hold) {
             if (p.stop) { end(); return }
             if (quiet && !ask.visible) {
-                ask.show("Is the bed empty?", "The screen restarted. " + others.map(function(i) { return kept(i).name }).join(", ") + (others.length > 1 ? " are" : " is") + " not done yet. The printer can move.", "Continue", "Cancel", function() { jobs.ticks = 0; jobs.hold = false })
+                var toDo = plan.ids.filter(function(i) { return !plan.done[i] })
+                ask.show("Is the bed empty?", "The screen restarted. " + toDo.map(function(i) { return kept(i).name }).join(", ").replace(/, ([^,]*)$/, " and $1") + (toDo.length > 1 ? " are" : " is") + " not done yet. The printer can move.", "Continue", "Cancel", function() { jobs.ticks = 0; jobs.hold = false })
                 ask.other = function() { jobs.hold = false; jobs.put({ stop: true }) }
             }
             return
@@ -305,10 +337,18 @@ Item {
             else if (!began) { if (ui.calibrating) began = true; else if (nozzles.visible || ask.visible) ticks = 0; else if (ticks > 4) drop() }
             else if (ui.calibrating) ticks = 0
             else if (ticks > 5) end("The calibration stopped before its end", step1 || true)
+        } else if (p.stage === "runs") {
+            var r = (ui.offsetRuns || {}).state
+            if (!launched) { if (p.stop) drop(); else if (ui.calibration) begins(); else if (ticks > 20) end("The calibration did not start", true) }
+            else if (!sent) { if (p.stop) end(); else if (nozzles.visible || ask.visible) ticks = 0; else if (ticks > 4) drop() }
+            else if (!ui.ready) { down = true; ticks = 0 }
+            else if (r === "measuring" || r === "choose") { seen = true; ticks = 0 }
+            else if (seen || down) { if (!quiet) ticks = Math.min(ticks, 4); else if (ticks > 4) runsDone() }
+            else if (ticks > 20) end("The calibration did not start", true)
         } else if (p.stage === "restart") {
             if (p.stop) { end(); return }
             if (!ui.ready) { down = true; ticks = 0 } else if (!quiet) ticks = Math.min(ticks, down ? 0 : ticks)
-            if (ui.ready && quiet && ticks >= (down ? 6 : 45)) stageTo("tests")
+            if (ui.ready && quiet && ticks >= (down ? 6 : 45)) { if (runsLeft) { stageTo("runs"); launched = true; sendRuns() } else stageTo("tests") }
         } else {
             if (seen) {
                 if (suite.running) { ticks = 0; return }
@@ -329,7 +369,7 @@ Item {
         }
     }
     function askStop() {
-        var sovol = plan.stage === "sovol"
+        var sovol = plan.stage === "sovol" || plan.stage === "runs"
         ask.sure("Cancel?", sovol ? "A step cannot be stopped half way, because a toolhead may be in the gripper. This one finishes, the rest is left out, and what is done is saved."
                                   : "The present job ends as soon as it can. The rest is left out.", sovol ? "Cancel the rest" : "Cancel it", "Continue", function() {
             if (!jobs.plan) return
@@ -343,6 +383,8 @@ Item {
     readonly property var full: {
         var p = plan, c = ui.calNow, t = ui.trialOne, j = ui.job
         if (!p) return null
+        if (p.stage === "runs" && ((ui.offsetRuns || {}).state === "choose" || !sent)) return null
+        if (p.stage === "runs" && !c) c = { line: down ? "Restarting the printer software" : "Getting ready", list: [], percent: 0, left: 0, art: "home", nth: -1 }
         if (p.stage === "sovol" && !c) {
             // The page about the nozzles comes first, or Sovol's page still opens
             if (p.stop || began || p.ids.indexOf("tips") >= 0 || ask.visible) return null
@@ -350,15 +392,16 @@ Item {
         }
         var hook = (ui.s.webhooks || {}).state
         if (hook === "shutdown" || hook === "error") return null
+        var steps = p.stage === "sovol" || p.stage === "runs"          // the page of the calibrations says how far it is
         var r = {}, at = "", all = 0, past = 0, share = 0, left = 0
-        if (p.stage === "sovol") (c.list || []).forEach(function(x) { r[x.name] = x })
+        if (steps) (c.list || []).forEach(function(x) { r[x.name] = x })
         ;(p.stage === "tests" && seen ? suite.run || [] : []).forEach(function(x) { r[x.id] = x })
         var list = p.ids.map(function(i) {
-            var o = kept(i) || { name: i, seconds: 60 }, d = p.done[i], x = p.stage === "sovol" ? r[o.name] : r[i], now = false
+            var o = kept(i) || { name: i, seconds: 60 }, d = p.done[i], x = steps ? r[o.name] : r[i], now = false
             all += o.seconds
-            if (p.stage === "sovol" && x && o.sovol !== undefined) { if (x.state === "done") d = { state: "passed" }; else if (x.side === "Left out") d = { state: "left" }; else now = x.state === "now" }
+            if (steps && x && o.sovol !== undefined) { if (x.state === "done") d = { state: "passed" }; else if (x.side === "Left out") d = { state: "left" }; else now = x.state === "now" }
             else if (p.stage === "tests" && x) { now = x.state === "running"; if (!now && x.state !== "waiting") d = x }
-            if (now) { at = o.name; share = p.stage === "sovol" ? 0 : ui.selfTest.active ? ui.selfTest.part || 0 : t && t.percent > 0 ? t.percent / 100 : j && j.share > 0 ? j.share : 0; past += o.seconds * share }
+            if (now) { at = o.name; share = steps ? 0 : ui.selfTest.active ? ui.selfTest.part || 0 : t && t.percent > 0 ? t.percent / 100 : j && j.share > 0 ? j.share : 0; past += o.seconds * share }
             else if (d) past += o.seconds
             else if (!p.stop) left += o.seconds
             return d ? line(i, d, p.cal) : { name: o.name, state: now ? "now" : "", side: now ? "Now" : p.stop ? "Not done" : lasts(o.seconds) }
@@ -366,21 +409,27 @@ Item {
         // The next job to come, or the last one if all are done
         var next = p.ids.filter(function(i) { return !p.done[i] && !(p.stage === "tests" && r[i] && r[i].state !== "waiting" && r[i].state !== "running") })[0]
         var over = p.stage === "tests" && seen && next === undefined
-        var said = hold ? "The screen restarted" : p.stage === "sovol" ? String(c.line).replace(at + ": ", "") : p.stage === "restart" ? "Restarting the printer software" : cooling ? "The toolheads cool down" : ui.selfTest.active && ui.selfTest.line ? ui.selfTest.line : t ? t.line : j ? j.part || j.line : over ? "Finishing" : "Getting ready"
+        var said = hold ? "The screen restarted" : steps ? String(c.line).replace(at + ": ", "") : p.stage === "restart" ? "Restarting the printer software" : cooling ? "The toolheads cool down" : ui.selfTest.active && ui.selfTest.line ? ui.selfTest.line : t ? t.line : j ? j.part || j.line : over ? "Finishing" : "Getting ready"
         var n = 0
         list.forEach(function(x, i) { if (x.state === "now") n = i + 1 })
         var inner = 0       // the part of the System Test, if it runs alone
         if (p.ids.length === 1) ui.testParts.forEach(function(x, i) { if (x.state === "now") inner = i + 1 })
         // Sovol's page counts the time of its own steps
-        if (p.stage === "sovol") { var own = 0; sovols.forEach(function(i) { own += kept(i).seconds }); past = own * c.percent / 100; left = (c.left || own) + (p.stop || !others.length ? 0 : sum(others.map(kept)) + restartTime + cools(p.ids)) }
-        else if (p.stage === "tests" && seen) left = Math.max(suite.seconds_left || 0, left)       // never less than the jobs that still wait in the list
+        if (p.stage === "sovol") { var own = 0; sovols.forEach(function(i) { own += kept(i).seconds }); past = own * c.percent / 100; left = (c.left || own) + (p.stop || !others.length ? 0 : sum(others.map(kept)) + restartTime + cools(p.ids)) + (p.many && !p.stop ? kept("tips").seconds + restartTime : 0) }
+        else if (p.stage === "runs") { past = Math.max(0, past) + kept("tips").seconds * c.percent / 100; left += c.left || kept("tips").seconds }
+        else if (p.stage === "tests" && seen) {
+            // The printer's part has its own times for the tests: with ours the number does not jump when the tests begin
+            var more = 0
+            ;(suite.run || []).forEach(function(x) { var w = suited(x.id), k = kept(x.id); if (w && k && (x.state === "running" || x.state === "waiting")) more += w.seconds - k.seconds })
+            left = Math.max((suite.seconds_left || 0) - more, left)       // never less than the jobs that still wait in the list
+        }
         else if (!p.stop) {
-            if (!p.done.fans) left += cools(others)
+            if (!p.done.fans && !p.many) left += cools(others)
             if (p.stage === "restart") left += Math.max(5, restartTime - Math.max(0, ui.clockNow - p.time))
         }
-        return { id: "plan", again: p.stage === "sovol" && c.again === true, title: p.ids.length === 1 ? list[0].name : p.cal ? "Calibrate" : "Self-Test", line: at !== "" && p.ids.length > 1 && said !== at ? at + ": " + said.replace(/^[A-Z](?=[a-z])/, function(x) { return x.toLowerCase() }) : said, step: inner ? "Step " + inner + " of " + ui.testParts.length : n ? (p.cal ? "Step " : "Test ") + n + " of " + p.ids.length : "",
-            percent: all ? Math.min(99, 100 * past / all) : 0, left: left, art: ui.homingOn ? "home" : p.stage === "sovol" ? c.art : p.stage === "restart" ? "home" : cooling ? "cool" : j && !t ? j.picture || "x1" : ui.trialArt || arts[next || p.ids[p.ids.length - 1]] || "any", nth: p.stage === "sovol" ? c.nth : -1, still: p.stage === "restart",
-            list: p.ids.length > 1 ? list : ui.testParts.length ? ui.testParts : p.stage === "sovol" ? c.parts || [] : t && t.id === "shake" ? ui.shakeSteps : j && !t ? ui.jobList(j) : [], figures: t && p.ids.length === 1 ? t.figures : [],
-            risky: p.stage === "tests" && ui.suiteMoves, stopping: p.stop, after: p.stage === "sovol" ? "Stops after this step" : "Stopping", cancel: p.stop || (p.stage === "sovol" && runner.at < 0) ? null : p.stage === "sovol" && p.ids.length === 1 ? ui.askHalt : askStop }
+        return { id: "plan", again: steps && c.again === true, title: p.ids.length === 1 ? list[0].name : p.cal ? "Calibrate" : "Self-Test", line: at !== "" && p.ids.length > 1 && said !== at ? at + ": " + said.replace(/^[A-Z](?=[a-z])/, function(x) { return x.toLowerCase() }) : said, step: steps && c.runs > 1 && p.ids.length === 1 ? "Run " + c.run + " of " + c.runs : inner ? "Step " + inner + " of " + ui.testParts.length : n ? (p.cal ? "Step " : "Test ") + n + " of " + p.ids.length : "",
+            percent: all ? Math.min(99, 100 * past / all) : 0, left: left, art: ui.homingOn ? "home" : steps ? c.art : p.stage === "restart" ? "home" : cooling ? "cool" : j && !t ? j.picture || "x1" : ui.trialArt || arts[next || p.ids[p.ids.length - 1]] || "any", nth: steps ? c.nth : -1, still: p.stage === "restart",
+            list: p.ids.length > 1 ? list : ui.testParts.length ? ui.testParts : steps ? c.parts || [] : t && t.id === "shake" ? ui.shakeSteps : j && !t ? ui.jobList(j) : [], figures: t && p.ids.length === 1 ? t.figures : [],
+            risky: p.stage === "tests" && ui.suiteMoves, stopping: p.stop, after: steps ? "Stops after this step" : "Stopping", cancel: p.stop || (steps && runner.at < 0) ? null : steps && p.ids.length === 1 ? ui.askHalt : askStop }
     }
 }

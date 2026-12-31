@@ -21,10 +21,11 @@ Rectangle {
     readonly property int remains: { var n = 0; steps.forEach(function(s) { if (s[0] > step && s[0] > 0) n += s[2]; else if (s[0] === step) n += Math.max(3, s[2] - (tick - since)) }); return n }
     visible: false
     color: T.bg
-    function open(g, m) {
-        flow = null
+    property var then: null         // what comes after the page. null: Sovol's list of steps
+    function open(g, m, next) {
+        flow = null; then = next || null
         for (var i = 0; i < g.contentData.length; i++) if (g.contentData[i] && g.contentData[i].runNodePro !== undefined) flow = g.contentData[i]
-        if (!flow) { g.open(); return }
+        if (!flow) { if (then) then(); else g.open(); return }
         guide = g; lasts = m; step = -1; broke = false
         g.nozzleClearProcessDone = false
         visible = true
@@ -81,7 +82,8 @@ Rectangle {
     function leave() { if (guide && ui.ready) cold(); visible = false; jobs.quits() }
     function next() {
         ask.show("Is the bed empty?", "Everything moves for about " + T.time(lasts) + ". After that the printer software restarts to save the result.", "Start", "Cancel", function() {
-            cover.cold(); cover.visible = false; cover.guide.startCalibration()
+            cover.cold(); cover.visible = false
+            if (cover.then) cover.then(); else cover.guide.startCalibration()
         })
     }
     Connections {

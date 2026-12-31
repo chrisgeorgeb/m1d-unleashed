@@ -44,7 +44,10 @@ function connect(){
     else return; later(); };
   w.onclose=()=>{ clearTimeout(slow); drop(w) };
 }
-function drop(w){ if(ws!==w) return; ws=null; online=false; for(const k in calls){ clearTimeout(calls[k].t); calls[k].no(Error('The connection to the printer was lost.')) } calls={}; own={}; camera(); later(); setTimeout(connect,wait); wait=Math.min(wait*2,15000) }
+function drop(w){ if(ws!==w) return; ws=null; online=false; for(const k in calls){ clearTimeout(calls[k].t); calls[k].no(Error('The connection to the printer was lost.')) } calls={}; own={}; camera(); later(); clearTimeout(again); again=setTimeout(connect,wait); wait=Math.min(wait*2,15000) }
+// A phone closes or freezes the connection while its screen is off. When the page shows again, it does not wait
+let again=0;
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) return; wait=1000; if(!ws){ clearTimeout(again); connect() } else if(online&&Date.now()-heardAt>5000){ askedAt=Date.now()-3500; rpc('server.info',{},0).catch(()=>{}) } });
 // After the computer slept, or when the network goes away, a connection can look open and bring nothing. Then the page
 // would show old values as new ones. So: 8 seconds of silence, one question; 6 more without any answer, a new connection
 setInterval(()=>{ if(!online||!ws) return; const now=Date.now(), w=ws; if(heardAt>=askedAt) askedAt=0;
@@ -70,7 +73,7 @@ async function begin(){
     WANTED.forEach(o=>{ if(have.includes(o)) objects[o]=FIELDS[o]||null });
     const r=await rpc('printer.objects.subscribe',{objects}); if(me!=beginning) return;
     denied=false; s=r.status; info={file:'',data:null}; if(s.webhooks&&s.webhooks.state!='ready') setTimeout(()=>me==beginning&&online&&begin(),4000);
-    readLast(); readCam(); if(view!='status') PAGES[view]();
+    readLast(); readCam(); if(PAGES[view]) PAGES[view]();
     readT0();
     rpc('server.database.get_item',{namespace:'m1d_screen',key:'messages_seen'}).then(r=>+r.value||0).catch(()=>0).then(v=>{ seenTo=Math.max(seenTo,v); return rpc('server.gcode_store',{count:500}) }).then(r=>{ errors=[]; (r.gcode_store||[]).forEach(heard); later() }).catch(()=>{});
   }catch(e){ if(/unauthori[sz]ed/i.test(e.message)) denied=true; if(me==beginning&&online) setTimeout(()=>me==beginning&&online&&begin(),4000) }
@@ -366,7 +369,7 @@ function draw(){
   $('#fill').style.width=fill+'%'; text('#state',state+((p=='print'||p=='pause')&&!j&&!own.job&&!own.stopping&&!own.pausing&&!own.resuming&&!own.homing&&!v.busy&&view!='status'?' '+Math.floor(fill+1e-6)+'%':''),(p=='ready'||p=='ended')&&tint=='ok'?'muted':tint); $('#fill').style.background=`var(--${bar||tint})`;
   // control
   const n=Math.max(0,v.sel), h=v.heads[n], ok=v.ready;
-  text('#bed b',heat(...v.bed),warm(...v.bed)); text('#noz span','Toolhead '+n); text('#noz b',heat(h.now,h.to),warm(h.now,h.to)); for(const e of [$('#bed'),$('#noz')]){ lock(e,!ok?v.lock:v.work&&!v.live||v.stirs?v.lock:''); e.classList.toggle('read',ok&&!!e.dataset.why) }
+  text('#bed b',heat(...v.bed),warm(...v.bed)); text('#noz span','Toolhead '+n); $('#noz span').dataset.short='T'+n; text('#noz b',heat(h.now,h.to),warm(h.now,h.to)); for(const e of [$('#bed'),$('#noz')]){ lock(e,!ok?v.lock:v.work&&!v.live||v.stirs?v.lock:''); e.classList.toggle('read',ok&&!!e.dataset.why) }
   // A job holds the printer's commands, so heat off or a new temperature would only come after it
   lock($('#cool'),v.live?'The print needs the heaters. Stop the print first.':v.lock||(v.bed[1]||v.heads.some(h=>h.to)?'':'No heater is on.')); $('#light').setAttribute('aria-checked',v.light); lock($('#light'),ok?'':v.lock);
   $('#tA').setAttribute('aria-selected',tab.at=='adj'); $('#tM').setAttribute('aria-selected',tab.at=='mov'); $('#adj').hidden=tab.at!='adj'; $('#mov').hidden=tab.at!='mov';
@@ -380,14 +383,14 @@ function draw(){
   text('#gap',v.homed?Math.round(at3(2)*10)/10+' mm':'–');
   $$('#sizes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.n==size));
   // filament
-  text('#filNote',!ok?'':!fil?'Colours are not known yet':v.runs?'Pause the print to load or unload':v.heads.some(h=>h.loose)?(l=>l.length>1?'Pull the unloaded filament out':`T${l[0].n} unloaded. Pull the filament out`)(v.heads.filter(h=>h.loose)):v.lock?'Unavailable while printer is operating':'Click a toolhead to load, unload or edit');
+  text('#filNote',!ok?'':!fil?'Colours are not known yet':v.runs?'Pause the print to load or unload':v.heads.some(h=>h.loose)?(l=>l.length>1?'Pull the unloaded filament out':`T${l[0].n} unloaded. Pull the filament out`)(v.heads.filter(h=>h.loose)):v.lock?'Unavailable while printer is operating':byTouch('Click a toolhead to load, unload or edit'));
   $$('.h').forEach((e,n)=>{
     const h=v.heads[n], full=h.state!=0&&(h.state!=4||h.inside), put=(q,x,at='innerHTML')=>{const k=n+q;if(last[k]!==x){last[k]=x;e.querySelector(q)[at]=x}};
     const on=n==v.sel&&ok, low=(v.ahead.low||[]).some(x=>(x&&x.head!=null?x.head:x)===n);
     e.classList.toggle('on',on); put('.sp',spool(h.c,full));
     const dot=e.querySelector('.dot'), d='dot'+(h.push||h.loose?' push':h.state==1||h.state==3?' ring':''); if(dot.className!==d) dot.className=d; dot.hidden=!full||h.state==4;
     put('.mat',full?h.type||'\u00a0':'\u00a0','textContent'); put('.gr',h.left==null?'\u00a0':Math.round(h.left)+' g','textContent'); e.querySelector('.gr').classList.toggle('hot',low); put('.path',tube(h));
-    const g=e.querySelector('.deg'); put('.deg',heat(h.now,h.to),'textContent'); g.className='deg '+warm(h.now,h.to);
+    const g=e.querySelector('.deg'); put('.deg',PHONE.matches?heat(h.now):heat(h.now,h.to),'textContent'); g.className='deg '+warm(h.now,h.to);
     put('.st',h.takes?({waiting:'Waiting',back:'Going back'}[h.tube.state]||'Feeding'):h.tube&&h.tube.state=='stuck'?'Stuck':low&&v.live?'Low':on?(n?'Selected':'In use'):p=='print'&&n===v.ahead.next_head?'Next':n===v.carried?'On carriage':'','textContent'); e.querySelector('.st').classList.toggle('bad',low&&v.live||!!h.tube&&h.tube.state=='stuck');
     e.setAttribute('aria-label',`Toolhead ${n}, ${h.maker} ${h.type}, ${['empty','not loaded','loaded','AFS empty',''][h.state]}, ${heat(h.now,h.to)}`);
   });
@@ -793,7 +796,8 @@ function troubleNow(){
   // The filament is in again: this is a usual pause now. The state must have been different first, because the message can come before the sensors show it
   const d=trouble&&/^T(\d) has no more filament/.exec(explain(trouble,PAUSES).title); if(d){ const st=v.heads[+d[1]].state; if([0,1,3].includes(st)) wasDry=true; else if(st==2&&wasDry&&!v.job&&!own.job){ trouble=''; troubleShown=''; if(dlg.open&&$('#trT')) close() } }
 }
-const stepList=l=>l.length?`<ol class="todo">${l.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'';
+const byTouch=x=>PHONE.matches?x.replace(/\bClick\b/g,'Touch').replace(/\bclick\b/g,'touch'):x;
+const stepList=l=>l.length?`<ol class="todo">${l.map(x=>`<li>${esc(byTouch(x))}</li>`).join('')}</ol>`:'';
 function troubleWindow(){
   const t=trouble, e=explain(t,PAUSES), m=/\bT(\d)\b|(?:[Ff]eeder|[Hh]ead|Toolhead) (\d)\b/.exec(t), n=m?+(m[1]||m[2]):-1, fills=n>=0&&!e.act&&e.steps.some(x=>x.includes(`Load T${n} with the button below`));
   open(`${top('Print paused')}<p id="trT" class="name long bad">${esc(e.title)}</p>${e.what?`<p class="muted long">${esc(e.what)}</p>`:''}${stepList(e.steps)}<p class="why muted" id="trW"></p><div class="two three">${e.act?`<button class="b" data-d="act">${esc(e.act[0])}</button>`:n>=0?`<button class="b" data-d="fill" id="trF">${fills?'Load toolhead '+n:'Toolhead '+n}</button>`:''}<button class="b main" data-d="go" id="trG">${ic('play')}Resume</button><button class="b stop" data-d="stop">${ic('square')}Stop</button></div>`,
@@ -895,9 +899,12 @@ function settingsWindow(){
 // ---------- pages ----------
 // The address holds the page (#files), so a link can open it and a new version comes back to it
 const VIEWS=['status',...['files','messages','versions'].filter(x=>!Array.isArray(window.M1D_TABS)||window.M1D_TABS.includes(x))], tabbed=x=>VIEWS.includes(x);
-let view=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'status', list=null, listWhy='', metas={}, kind='prints', inRows=false, listAt=0;
-function go(to){ if(!VIEWS.includes(to)) to='status'; const same=to==view; view=to; if(location.hash.slice(1)!=(to=='status'?'':to)) history.replaceState(null,'',to=='status'?location.pathname:'#'+to); if(!frame.hidden) mainsail(false); if(to=='status'){ $('#page').innerHTML='' } else if(!same||!$('#page').firstChild) PAGES[to](); show(); draw() }
-function show(){ const st=view=='status'; $('main').hidden=!st||!frame.hidden; $('#page').hidden=st||!frame.hidden; $$('#nav button').forEach(b=>frame.hidden&&b.dataset.v==view?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')); camera() }
+const PHONE=matchMedia('(max-width:560px)'), known=x=>VIEWS.includes(x)||x=='control'&&PHONE.matches;
+let view=known(location.hash.slice(1))?location.hash.slice(1):'status', list=null, listWhy='', metas={}, kind='prints', inRows=false, listAt=0;
+function go(to){ if(!known(to)) to='status'; const same=to==view; view=to; if(location.hash.slice(1)!=(to=='status'?'':to)) history.replaceState(null,'',to=='status'?location.pathname:'#'+to); if(!frame.hidden) mainsail(false); if(to=='status'||to=='control'){ $('#page').innerHTML='' } else if(!same||!$('#page').firstChild) PAGES[to](); show(); draw() }
+// Control is a page of its own on a phone only. A wide window shows its parts on Status
+PHONE.addEventListener('change',()=>{ if(!known(view)) go('status'); draw() });
+function show(){ const st=view=='status'||view=='control'; document.body.dataset.view=view; $('main').hidden=!st||!frame.hidden; $('#page').hidden=st||!frame.hidden; $$('#nav button').forEach(b=>frame.hidden&&b.dataset.v==view?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')); camera() }
 addEventListener('hashchange',()=>go(location.hash.slice(1)||'status'));
 const files=()=>tabbed('files')?go('files'):filesWindow();
 // Calibrations and tests have their own list, with the touchscreen's rule: the file name decides
@@ -937,7 +944,7 @@ function filesDraw(){
 function dots(p){ const c=(metas[p]||{}).cs; if(c) $$('#fL .card').forEach(e=>{ const x=e.dataset.f===p&&e.querySelector('.cs'); if(x) x.innerHTML=c.map(k=>`<i style="background:${esc(k)}"></i>`).join('') }) }
 function feed(){ while(busyMeta<4&&queue.length){ const e=queue.shift(), p=e.dataset.f, f=(list||[]).find(x=>x.path===p); if(!f||!e.isConnected) continue; const put=m=>{ if(!e.isConnected) return; const u=picture(p,m); if(u){ const i=new Image; i.alt=''; i.onload=()=>e.querySelector('.pi').replaceChildren(i); i.src=u } e.querySelector('.low').innerHTML=low(f,m) };
   if(metas[p]&&metas[p].at===f.modified){ put(metas[p].m); dots(p); continue } busyMeta++; rpc('server.files.metadata',{filename:p}).then(m=>{ metas[p]={at:f.modified,m}; put(m); return readNeeds(p,m).then(n=>{ metas[p].cs=n?[...new Set(n.grams.map((g,i)=>g>0?n.colours[i]:'').filter(Boolean))]:[]; dots(p) }) }).catch(()=>{}).then(()=>{ busyMeta--; feed() }) } }
-function marks(){ const now=v&&v.live?ownFile(v.ps.filename):''; $$('#fL .card').forEach(e=>e.classList.toggle('now',!!now&&e.dataset.f===now)); if($('#fW')) text('#fW',!v||kind=='history'?'':v.live?'The highlighted file is printing now':v.lock) }
+function marks(){ const now=v&&v.live&&kind!='history'?ownFile(v.ps.filename):''; $$('#fL .card').forEach(e=>e.classList.toggle('now',!!now&&e.dataset.f===now)); if($('#fW')) text('#fW',!v||kind=='history'?'':v.live?'The highlighted file is printing now':v.lock) }
 function helped(m,fresh){ let e=explain(m.text,PAUSES); if(!e.known) e=explain(m.text,STOPS); if(!e.known) return `<p class="${fresh?'bad':''}" style="overflow-wrap:anywhere">${esc(short(m.text))}</p>`;
   return `<p class="${fresh?'bad':''}" style="font-weight:600">${esc(e.title)}</p>${e.what?`<p>${esc(e.what)}</p>`:''}${stepList(e.steps.filter(x=>!/button below|^Click Resume/.test(x)))}` }
 function msgsPage(){ delete last['#mL']; $('#page').innerHTML='<div class="wrap p" id="mL"></div>'; msgsDraw(true) }
@@ -987,6 +994,7 @@ function versDraw(){
   if(mod) l+=row('layers','M1D Unleashed',mod.byHand?'Installed by hand. Install it one time from a computer to update it on the touchscreen.':mod.fresh?`Version ${esc(mod.newest)} is ready. Start it on the touchscreen: Settings, System.`:mod.problem?esc(mod.problem):mod.run&&mod.run.state=='working'?'The update is in progress.':mod.none?'No version has been published yet.':!mod.newest?'Not checked yet.':higher(mod.newest,mod.installed)?`Version ${esc(mod.newest)} is available. The touchscreen shows more: Settings, System.`:'This is the newest version.',mod.byHand?'':esc(mod.installed),mod.fresh&&(mod.changes||[]).length?`<ul style="margin:6px 0 0;padding-left:20px">${mod.changes.slice(0,6).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'');
   const fw=mod&&(mod.firmware||{}).now; if(fw) l+=row('nozzle','Sovol firmware',(mod.firmware.fits||{})[fw]?'M1D Unleashed supports this firmware.':'M1D Unleashed does not support this firmware yet.',esc('V'+String(fw).replace(/^V/i,'')));
   l+=row('external-link','Device page','This page updates itself.',esc(BUILD)); if(k) l+=row('gauge','Klipper','Moves and heats the printer',esc(cleanV(k.software_version))); if(m) l+=row('hard-drive','Moonraker','Connects this page to the printer',esc(cleanV(m.moonraker_version)));
+  if(!matchMedia('(display-mode: standalone)').matches&&!navigator.standalone) l+=row('phone','On your phone',PHONE.matches?'Put this page on your home screen. iPhone: touch Share, then Add to Home Screen. Android: open the menu of the browser, then touch Add to Home screen.':`Open <b>${esc(location.host+location.pathname)}</b> in the browser of your phone. The phone must be on the same network as the printer.`,'');
   if(boards.length) l+=row('cpu','Boards','',boards.length,`<details ${boardsOpen?'open':''}><summary class="muted">Version of each board</summary>${boards.map(b=>`<p><span>${esc(b[0][0].toUpperCase()+b[0].slice(1))}</span><span>${esc(cleanV(b[1]))}</span></p>`).join('')}</details>`);
   $('#vL').innerHTML=l; const d=$('#vL details'); if(d) d.ontoggle=()=>{ boardsOpen=d.open };
 }
@@ -996,13 +1004,15 @@ dlg.addEventListener('click',e=>{ if(e.target==dlg) return redo?redo():close(); 
 
 // ---------- buttons ----------
 const wish=(k,method,what)=>{ own[k]=Date.now(); draw(); rpc(method,{},0).then(later,e=>{own[k]=0;failed(what)(e)}) };
-const ACTS={pause(){wish('pausing','printer.print.pause','The print did not pause')},resume(){wish('resuming','printer.print.resume','The print did not continue')},
+// On a phone Pause and Resume ask first, because a touch in a pocket or by accident must not change a print
+const asks=(t,why,yes,f,can)=>PHONE.matches?sure(t,why,yes,f,can,'main'):f();
+const ACTS={pause(){asks('Pause this print?','You can continue it later.','Pause',()=>wish('pausing','printer.print.pause','The print did not pause'),()=>v.p=='print')},resume(){asks('Resume this print?','Make sure that nothing is in the way of the toolheads.','Resume',()=>wish('resuming','printer.print.resume','The print did not continue'),()=>v.held)},
   stop(){sure('Stop this print?',(v.starting?'The printer will finish its start steps first. ':'')+'It cannot continue later. You can start it again from Files.','Stop print',()=>wish('stopping','printer.print.cancel','The print did not stop'),()=>v.live)},
   cancel(){ post('/printer/filament_steps/stop').then(later,failed('The job did not stop')) },files,again(){ const f=againOf(); if(f) askPrint(f) },answer(){ asked=questionNow(); questionWindow() },why(){ v.p=='halt'||!v.live&&v.last&&v.last.how=='error'?stoppedWindow():v.held&&trouble?troubleWindow():msgs() }};
 $('#acts').onclick=e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled){ACTS[b.dataset.a]();draw()}};
 $('#more').onclick=e=>{const b=e.target.closest('[data-f]');if(b&&!b.disabled)askPrint(ownFile(b.dataset.f))};
 $('#opts').onclick=()=>settingsWindow();
-$$('#nav button').forEach(b=>b.hidden=!tabbed(b.dataset.v)); $('#nav').hidden=VIEWS.length<2; $('#noNav').hidden=VIEWS.length>1; $('#files2').hidden=tabbed('files'); $('#bell2').hidden=tabbed('messages'); $('#files2').onclick=files; $('#bell2').onclick=msgs;
+$$('#nav button').forEach(b=>b.hidden=b.dataset.v!='control'&&!tabbed(b.dataset.v)); $('#nav').hidden=VIEWS.length<2; $('#noNav').hidden=VIEWS.length>1; $('#files2').hidden=tabbed('files'); $('#bell2').hidden=tabbed('messages'); $('#files2').onclick=files; $('#bell2').onclick=msgs;
 $('#nav').onclick=e=>{const b=e.target.closest('[data-v]');if(b) go(b.dataset.v)};
 $('#page').onclick=e=>{ const k=e.target.closest('[data-k]'), r=e.target.closest('[data-r]'), f=e.target.closest('[data-f]'); if(k){ kind=k.dataset.k; filesDraw() } else if(r){ inRows=r.dataset.r=='1'; rpc('server.database.post_item',{namespace:'m1d_screen',key:'files_in_rows',value:inRows}).catch(()=>{}); filesDraw() } else if(f) askPrint(f.dataset.f) };
 $('#heads').onclick=e=>{const b=e.target.closest('.h');if(b){filRead();head(+b.dataset.n)}};
@@ -1028,6 +1038,6 @@ const frame=$('#mainsail'); const mainsail=on=>{ if(on&&!frame.src) frame.src='/
 $('#pict').onload=()=>{ $('#pict').hidden=false; camFail=0; note() }; $('#pict').onerror=()=>{ $('#pict').hidden=true; note(); if($('#pict').getAttribute('src')){ camFail++; setTimeout(camera,Math.min(3000*camFail,30000)) } };
 document.addEventListener('visibilitychange',()=>{ camera(); if(!document.hidden) filRead() });
 self.modeShown=()=>{for(const k in last)if(/\.(sp|path)$/.test(k))delete last[k];if(v)draw()};
-draw(); if(view!='status') PAGES[view](); show(); connect(); filConnect();
+draw(); if(PAGES[view]) PAGES[view](); show(); connect(); filConnect();
 setInterval(()=>{ if(!document.hidden) draw() },1000); setInterval(()=>{ if(!document.hidden) filRead() },15000);
 }

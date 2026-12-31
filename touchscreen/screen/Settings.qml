@@ -219,6 +219,8 @@ Item {
                 Line { visible: ui.hasSwap && ui.swap.limits != null; title: "Custom Toolhead Change Speed"; full: true; help: "Sets your own travel speed, acceleration and docking speed"; value: { var t = ui.swapSeconds("tuned"); return !ui.swap.tuned ? "Not set" : t === null ? "Set" : "About " + t.toFixed(1) + " s" }
                        onTapped: ui.open("swaplimits") }
                 Line { title: "Toolhead Offsets"; full: true; help: "The distance of toolheads 1 to 6 from toolhead 0. Calibration sets these values"; enabled: ui.ready && !ui.printing; onTapped: ui.open("places") }
+                Choices { id: runsLine; visible: ui.runsChoices.length > 1; key: "offsetruns"; title: "Toolhead Offsets Runs"; help: "How often a calibration measures each nozzle. The middle value counts"
+                    choices: ui.runsChoices; value: String(ui.runsWanted); enabled: ui.ready && !ui.printing; onOpened: page.opened(runsLine); onChosen: (value) => { ui.setRuns(Number(value)) } }
                 Line { title: "Dock Positions"; full: true; help: "Where the printer fetches each toolhead. A wrong value can cause a crash"; enabled: ui.ready && !ui.printing; onTapped: ui.open("docks") }
                 Line { title: "Toolhead Cameras"; act: "Pair again"; full: true; toggle: true; enabled: !ui.printing
                     help: (page.sys.cam1_connected && page.sys.cam2_connected ? "Both connected" : page.sys.cam1_connected || page.sys.cam2_connected ? "One connected" : "Not connected") + ". Pair the cameras again if one does not connect"
