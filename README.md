@@ -72,7 +72,7 @@ I get frustrated by bad UI, so I thought I would create the version of the softw
 
 Tested on one Sovol M1D with firmware 1.8.6:
 
-- **Toolhead changes:** more than 3,000 at Fast, in prints and tests, with no second try. The average is 4.6 s. Changes to and from T0 are not counted.
+- **Toolhead changes:** more than 3,000 at Fast, in prints and tests, with no failures. The average is 4.6 s. Changes to and from T0 are not counted.
 - **Endurance:** 500 changes in a row passed, with T0 included. After them, the printer was 0.05 mm off when it homed again.
 - **Self-Test:** the System, Fan, Axis Movement, Bed Sensor and Filament Selector tests passed.
 - **Calibration:** all seven calibrations ran to the end.
