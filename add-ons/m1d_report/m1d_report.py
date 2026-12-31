@@ -1,12 +1,12 @@
-# Error and install reports of M1D Unleashed. Version 3
+# Error and install reports of M1D Unleashed. Version 4
 #
-# A Moonraker component. It does nothing at all until the owner chose Send Reports, or while ENDPOINT
+# A Moonraker component. It does nothing at all until the owner chose Allow, or while ENDPOINT
 # below is empty. The installer asks, and "python3 m1d.py reports" shows the choice and the reports,
 # and changes it.
 #
-# The reports wait on the printer. Once a day, at a time that is different for each printer, they go
-# in one message to ENDPOINT. Never in a print, and not if there is nothing new. What can't be sent
-# is deleted after 14 days. The program that receives them is in the folder receiver of the package.
+# The reports wait on the printer. They go in one message to ENDPOINT, at most once a day: soon after
+# an install, an update or the first yes, else at a time that is different for each printer. Never in
+# a print, and not if there is nothing new. What can't be sent is deleted after 14 days. The program that receives them is in the folder receiver of the package.
 #
 # There are three kinds of report, and FIELDS below names everything that can be in one:
 #   error     what failed: a cause from the list CAUSES, or the kind of a Python fault with our
@@ -27,7 +27,7 @@
 # moonraker.conf needs the line [m1d_report].
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import json, logging, os, random, re, time, urllib.request
+import json, logging, os, random, re, time, urllib.error, urllib.request
 
 ENDPOINT = os.environ.get('M1D_REPORTS', 'https://reports.chrisgbrown.com/v1')  # empty: nothing is kept or sent
 ABOUT = 'https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports'
@@ -129,7 +129,7 @@ def forget(*names):
             os.remove(FOLDER + n)
 
 def chosen():
-    """Did the owner choose Send Reports? Without an answer to this question it is no"""
+    """Did the owner choose Allow? Without an answer to this question it is no"""
     c = load('choice.json', {})
     return bool(ENDPOINT) and c.get('text') == TEXT and c.get('on') is True
 
@@ -380,7 +380,13 @@ class M1dReport:
                 await self._work()
             else:
                 self.reader, self.waits = None, []
-                forget('queue.json', 'installs.json', 'week.json', 'active.json', 'seen.json', 'sent.json')
+                forget('queue.json', 'installs.json', 'week.json', 'active.json', 'seen.json')
+                # Only the day stays, so that no and yes again don't send twice on one day
+                sent = load('sent.json', {})
+                if sent and self._sent_day(sent) != today():
+                    forget('sent.json')
+                elif set(sent) - {'day'}:
+                    save('sent.json', {'day': today()})
         except Exception:
             logging.exception("m1d_report")
         return eventtime + LOOK
@@ -391,14 +397,17 @@ class M1dReport:
         elif state in ('error', 'shutdown'):
             self._on_stop()             # a start that failed has no event
         await self._read_log(state)
-        self._read_update()
-        self._installs()
+        run = load(STATE + 'update/run.json', {})
+        updating = run.get('state') == 'working' and self._is_new(run)
+        if not updating:                # an update restarts Moonraker, and can still go back
+            self._installs(run)
+            self._read_update(run)
         self._active()
         queue = self._queue()
         if queue != load('queue.json', []):
             save('queue.json', queue)
         job = self.server.lookup_component('job_state').get_last_stats()
-        if queue and job.get('state') not in ('printing', 'paused'):
+        if queue and not updating and job.get('state') not in ('printing', 'paused'):
             await self._send(queue)
     async def _read_log(self, state):
         if self.reader is None:
@@ -437,43 +446,76 @@ class M1dReport:
             logs = await self.loop.run_in_thread(self.reader.before, [at for at, _ in found])
             for (_, more), lines in zip(found, logs):
                 self._error(log=lines, **more)
-    def _read_update(self):
-        run, seen = load(STATE + 'update/run.json', {}), load('seen.json', {})
-        if run.get('state') == 'failed' and run.get('id') != seen.get('update'):
+    def _is_new(self, run):
+        """Began less than an hour ago. A power cut leaves one that nobody works on"""
+        try:
+            return abs(time.time() - int(run.get('id')) / 1000.) < 3600.
+        except (TypeError, ValueError):
+            return False
+    def _read_update(self, run):
+        if run.get('state') == 'failed' and run.get('id') != load('seen.json', {}).get('update'):
             save('seen.json', {'update': run.get('id')})
             if run.get('step') in STEPS:
                 self._error('update', step=run['step'])
-    def _installs(self):
+                self._soon()
+    def _installs(self, run):
         """What m1d.py wrote down"""
         new = load('installs.json', [])
-        for r in new:
-            if fits(r):
-                save('queue.json', (self._queue() + [r])[-MOST:])
+        if (run.get('state') == 'failed' and run.get('back')
+                and run.get('id') != load('seen.json', {}).get('update')):
+            # The update went in and then back again: it failed, and the way back is no update
+            new = [dict(r, what='failed') if r.get('version') == run.get('to') else r
+                   for r in new if isinstance(r, dict) and r.get('version') != run.get('from')]
+        new = [r for r in new if fits(r)]
+        if new:
+            save('queue.json', (self._queue() + new)[-MOST:])
+            self._soon()
         forget('installs.json')
+    def _first_yes(self):
+        """A yes after the install: this version wasn't reported yet"""
+        choice, version = load('choice.json', {}), base()['version']
+        if choice.get('counted') != version:
+            how = load(STATE + 'state.json', {}).get('how')
+            self._add('install', what=how if how in ('new', 'update') else 'new')
+            save('choice.json', dict(choice, counted=version))
+            self._soon()
     def _active(self):
         if abs(time.time() - load('active.json', {}).get('at', 0)) >= 7 * DAY:
             save('active.json', {'at': time.time()})
             self._add('active')
+    def _sent_day(self, sent):
+        """The day of the last message"""
+        if 'day' not in sent and sent.get('reports') and type(sent.get('next')) in (int, float):
+            return time.strftime('%Y-%m-%d', time.gmtime(sent['next'] - DAY))     # from version 3
+        return sent.get('day')
+    def _soon(self):
+        """In the next minute, unless there was a message today: then at the usual time"""
+        sent = load('sent.json', {})
+        if self._sent_day(sent) != today():
+            save('sent.json', dict(sent, next=time.time() + random.uniform(0, 60)))
     async def _send(self, queue):
         sent, now = load('sent.json', {}), time.time()
-        after, last = sent.get('next'), sent.get('reports', [])
+        after, last, day = sent.get('next'), sent.get('reports', []), self._sent_day(sent)
         if type(after) not in (int, float) or after > now + 2 * DAY:
             # The first time: any moment of the next day, so that not all printers send together
             after = now + random.uniform(0, DAY)
-            save('sent.json', {'next': after, 'reports': last})
-        if now < after:
+            save('sent.json', {'next': after, 'reports': last, 'day': day})
+        if now < after or day == today():
             return
         after = now + DAY + random.uniform(0, 3600)
-        save('sent.json', {'next': after, 'reports': last})
+        save('sent.json', {'next': after, 'reports': last, 'day': today()})
         try:
             took = await self.loop.run_in_thread(send, queue)
         except Exception as e:
             logging.info("m1d_report: not sent (%s)", type(e).__name__)
+            if isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError):
+                # No network, so nothing arrived: again in an hour or two
+                save('sent.json', {'next': now + random.uniform(3600, 7200), 'reports': last, 'day': day})
             return
         if took:
             # What came in meanwhile stays
             save('queue.json', [r for r in self._queue() if r not in queue])
-            save('sent.json', {'next': after, 'reports': queue})
+            save('sent.json', {'next': after, 'reports': queue, 'day': today()})
     # ---- For a page ----
     async def _status(self, request):
         example = [dict(base(), type='error', count=1, cause='pick_up', step=None, error=None, where=[],
@@ -486,8 +528,13 @@ class M1dReport:
                     sending=bool(ENDPOINT), about=ABOUT, example=example, waiting=readable(self._queue()),
                     days=KEEP_DAYS, last=readable(load('sent.json', {}).get('reports', [])))
     async def _choose(self, request):
-        save('choice.json', dict(on=request.get_boolean('on'), text=TEXT, day=today()))
+        on, counted = request.get_boolean('on'), load('choice.json', {}).get('counted')
+        if not on and any(r.get('type') == 'install' for r in self._queue()):
+            counted = None              # it is deleted now, so nobody knows of it
+        save('choice.json', dict(on=on, text=TEXT, day=today(), counted=counted))
         save('queue.json', self._queue())
+        if chosen():
+            self._first_yes()
         return 'ok'
 
 def load_component(config):

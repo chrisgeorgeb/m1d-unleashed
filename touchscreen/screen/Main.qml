@@ -795,7 +795,6 @@ Item {
             if (Array.isArray(all.makes_first)) ui.firstMakes = all.makes_first.map(ui.cleanMaker).filter(String).map(function(m) { return ["Sovol", "Generic"].concat(ui.makers).filter(function(x) { return x.toLowerCase() === m.toLowerCase() })[0] || m })
             if (/^\d+\.\d+\.\d+$/.test(String(all.update_seen)) && newer(all.update_seen, ui.modSeen)) ui.modSeen = String(all.update_seen)
             kinds.read(all.own_types)
-            if (all.report_seen) ui.reportSeen = true
             ui.spoolsRead = true
             nightCheck.restart()
     }
@@ -1671,7 +1670,7 @@ Item {
     // and how long the same job took last time. It never goes up, so that it reads as a countdown.
     property var jobTimes: ({})         // { name: seconds }, from the last time that each job went well
     readonly property var firstTimes: ({ "d:Scanning the bed": 150, "d:Levelling the bed": 100, "d:Fetching T": 12, "d:Selecting T": 6, "d:Putting T back": 14, "d:Docking T": 14, "d:Extruding": 6, "d:Retracting": 6,
-        "d:Extruding after heating": 70, "d:Retracting after heating": 70, "l:Load": 85, "l:Load next": 72, "l:Load short": 45, "l:Load next short": 47, "l:Load T0": 67, "l:Unload": 130, "l:Unload next": 93, "l:Unload T0": 70, "m:Full scan of the bed": 45, "m:Levelling the bed": 60, "m:Changing to T": 8, "m:Putting T back": 14, "m:Measuring the T height": 15, "m:X Carriage Alignment": 540, "m:Input Shaping": 180, "m:Bed Sensor": 120, "m:Axis Homing": 60, "f:fans": 100 })
+        "d:Extruding after heating": 70, "d:Retracting after heating": 70, "l:Load": 85, "l:Load next": 72, "l:Load short": 45, "l:Load next short": 47, "l:Load T0": 67, "l:Unload": 130, "l:Unload next": 93, "l:Unload T0": 70, "m:Full scan of the bed": 45, "m:Levelling the bed": 60, "m:Changing to T": 8, "m:Putting T back": 14, "m:Measuring the T height": 15, "m:X Carriage Alignment": 475, "m:Input Shaping": 180, "m:Bed Sensor": 70, "m:Axis Homing": 40, "f:fans": 100 })
     // The name of this job among the times. The first homing makes the same job longer
     readonly property string timeName: {
         if (full) return full.guide || full.id === "suite" || full.id === "plan" ? "" : "f:" + full.id + ":" + full.title
@@ -1731,10 +1730,14 @@ Item {
         // The next toolhead begins to heat: that is a new time
         if (key === "work:heat" && countLeft >= 0 && now > countLeft + 8) { countLeft = now; countFrom = t; return }
         if (countLeft < 0) { if (now > 0) countLeft = now; return }
+        // A run of several jobs: the sum of what is still to come counts, also if it is higher. Not for a wrong number of a moment
+        if (key === "full:plan" && now > countLeft + 60) { if (countLow === 0) countLow = t; if (t - countLow > 3) { countLeft = now; countLow = 0; holdEnd() }; return }
+        countLow = 0
         // A better number that is much lower does not make it jump
         if (now < countLeft) countLeft = Math.max(0, now, countLeft - Math.max(gone, (countLeft - now) * 0.3))
     }
     property bool countHeats: false
+    property real countLow: 0
     // By the kind of job and not by this run: else one homing has a number and the next has none
     function isShort(all) {
         if (full || shaping || shapeTail) return all < 60
@@ -1862,9 +1865,22 @@ Item {
     property bool outerReads: false
     // Toolhead Offsets, seconds: the preparation, the first look at T6 and at T0, T0 to T6, the check of the results
     // These are the times at the level Fast. Each fetch of T1 to T6 is at the end of the part before it: seven fetches
-    readonly property var tipTimes: [124, 29, 28, 104, 90, 90, 89, 89, 88, 81, 11].map(function(n, i) { return n + (i === 0 || i > 2 && i < 9 ? tipMore : 0) })
+    // A disabled toolhead takes no time. The first look is at T6, or at the first active one if T6 is disabled, and that toolhead stays on the
+    // carriage: no fetch before its own part. The last part has no fetch at its end. 5 s of each part is the fetch at the level Fast
+    readonly property var tipTimes: {
+        var use = [1, 2, 3, 4, 5, 6].filter(function(n) { return !knows || active(n) }), first = use.indexOf(6) >= 0 ? 6 : use.length ? use[0] : 0, last = use.length ? use[use.length - 1] : 0
+        return [124, 29, 28, 104, 90, 90, 89, 89, 88, 81, 11].map(function(n, i) {
+            var t = i - 3
+            if (t > 0 && t < 7 && use.indexOf(t) < 0) return 0
+            if (t === 6) return n
+            if (i === 0) return n + (first ? tipMore : 0)
+            if (t < 0 || t > 6) return n
+            return t === last || t === 0 && use[0] === first ? n - 5 : n + tipMore
+        })
+    }
     // From version 7 of head_change_speed ("calibrating" is in its status) a calibration always uses the standard speed. Before that it used the choice
     readonly property int tipMore: Math.round(Math.max(0, (swapSeconds(!hasSwap || swap.calibrating !== undefined ? "stock" : String(swap.level).toLowerCase()) || 4.6) - 4.6))
+    readonly property int tipHomes: 107         // seconds of the preparation that are for homing and levelling
     readonly property int tipAll: tipTimes.reduce(function(a, n) { return a + n }, 0)
     readonly property var tipParts: ["Prepare", "Measure T0", "Measure T1", "Measure T2", "Measure T3", "Measure T4", "Measure T5", "Measure T6"]
     readonly property var outerWork: !outer ? null : { title: outer.name, under: "Started from another place", line: outer.line, share: outer.all > 0 ? outer.at / outer.all : -1, homing: false, art: homingOn ? "home" : outer.art, outer: true, nth: outer.nth === undefined ? -1 : outer.nth, early: outer.part === 0,
@@ -2916,7 +2932,7 @@ Item {
             list: suited ? (suite.run.length > 1 ? suiteList : testParts) : t.id === "shake" ? shakeSteps : [],
             figures: suited ? [] : t.figures, risky: ["torture", "fastest", "limit"].indexOf(t.id) >= 0 || (suited && suiteMoves), stopping: t.stopping, after: t.after,
             cancel: t.stop || suite.stops_any ? askStopTrial : askHalt } }
-        if (job) return { id: "job", title: noiseName(job.line === "Saving" && longSeen ? longSeen : job), line: homingOn ? homingSays : job.part ? (/^Check/.test(job.line) ? "Checking: " : "") + job.part : job.line, step: job.steps > 1 ? "Part " + job.step + " of " + job.steps : "", percent: job.share == null ? -1 : 100 * job.share, left: job.seconds_left || 0,
+        if (job) return { id: "job", title: noiseName(job.line === "Saving" && longSeen ? longSeen : job), line: homingOn ? homingSays : job.part ? (/^Check/.test(job.line) ? "Checking: " : "") + job.part : job.line, step: job.steps > 1 ? "Step " + job.step + " of " + job.steps : "", percent: job.share == null ? -1 : 100 * job.share, left: job.seconds_left || 0,
             art: job.picture || (homingOn || homingNow ? "home" : "x1"), still: !job.picture && !homingOn && !homingNow, list: jobList(job), figures: [], risky: false, stopping: !!job.stopping, after: "Stopping", cancel: job.stop ? askStopJobOf : askHalt }
         return null
     }
@@ -3529,7 +3545,9 @@ Item {
     Timer { interval: 30000; repeat: true; running: ui.modKeeps; onTriggered: ui.keepSeen() }
     // On Home, and the printer is idle. A version whose installation failed gets no window: the update page has the reason
     // Home shows and the printer has nothing to do
-    readonly property bool rests: visible && ours && online && ready && !printing && free && !busy && !moving && sub === "" && (page === 1 || page === 16) && trouble === "" && fullEnd === null
+    readonly property bool rests: calm && sub === "" && (page === 1 || page === 16)
+    // The printer has nothing to do and no question is open, on any page
+    readonly property bool calm: visible && ours && online && ready && !printing && free && !busy && !moving && trouble === "" && fullEnd === null
         && (bedState === "" || bedState === "idle") && !bedIntro && dockCheck.state !== "asking" && !powerCut.visible && !wait.visible && !pad.visible && !percents.visible && !board.visible && !nudge.visible && !mix.visible
     readonly property bool modTime: newMod !== "" && spoolsRead && newer(newMod, modSeen) && !(mod.run && mod.run.state) && !(mod.soon > 0) && !mod.autoNote && String(mod.why || "") === "" && rests
     property int modWaits: 0            // how many times 10 s it is idle now
@@ -3552,29 +3570,30 @@ Item {
     }
     function lookMod() { if (modRun.item) modRun.item.look() }
     // Reports about faults and use (m1d_report): off until the owner says yes. null: the printer does not have that part.
-    // The question comes one time on an idle printer, and not if the setup program asked it
+    // The question comes only after OK on the page of an update that is complete. The printer's own "asked" counts, so without an
+    // answer (a print started) it comes again after the next update. Settings, System always has it too
     property var reports: null
     readonly property bool reportFits: online && ready
     onReportFitsChanged: if (!reportFits) reportPage = ""       // the page must not cover a problem
-    property string reportPage: ""      // "ask": it opened by itself, "settings": from Settings
-    property bool reportSeen: false     // a person touched the question: it never comes by itself again
-    property real reportFrom: 0
-    onReportPageChanged: if (reportPage === "ask") reportFrom = Date.now() / 1000; else if (reportFrom > 0) { if (touchedAt >= reportFrom) seeReports(); reportFrom = 0 }
-    function seeReports() { if (!reportSeen) { reportSeen = true; post("/server/database/item", { namespace: "m1d_screen", key: "report_seen", value: true }) } }
-    function lookReports() { get("/server/m1d_report/status", function(r) { if (r !== null && r.sending !== undefined) ui.reports = r; else ui.reportTries++ }) }
+    property string reportPage: ""      // "ask": it opened by itself
+    property bool reportDone: false     // answered here, or left after the printer did not take the answer: not again until the screen or an update restarts it
+    property bool reportNext: false     // the page of an update was closed just now
+    // Only this opens the question: a person touched OK on the page of an update that is complete
+    function askReports() { reportDone = false; reportNext = true; lookReports() }
+    function lookReports() { get("/server/m1d_report/status", function(r) { if (r !== null && r.sending !== undefined) { ui.reports = r; if (r.asked === true) ui.reportNext = false } else ui.reportTries++ }) }
     property int reportTries: 0
-    Timer { interval: 5000; running: ui.visible && ui.online && ui.reports === null && ui.reportTries < 3; repeat: true; onTriggered: ui.lookReports() }
-    readonly property bool reportTime: reports !== null && reports.sending === true && reports.asked === false && spoolsRead && !reportSeen && rests && !modTime && !modRuns
-    property int reportWaits: 0         // how many times 10 s it is idle now
-    onReportTimeChanged: { reportWaits = 0; if (!reportTime && reportPage === "ask") reportPage = "" }
-    Timer {
-        interval: 10000; repeat: true; running: ui.reportTime && ui.reportPage === "" && !ask.visible
-        onTriggered: {
-            ui.reportWaits = Date.now() / 1000 - ui.touchedAt < 60 ? 0 : ui.reportWaits + 1
-            if (ui.reportWaits === ui.modEnough) ui.lookReports()        // is it still open
-            else if (ui.reportWaits > ui.modEnough) ui.reportPage = "ask"
-        }
-    }
+    Timer { interval: 5000; running: ui.visible && ui.online && ui.reports === null && ui.reportTries < 12; repeat: true; onTriggered: ui.lookReports() }
+    // The question is open, and nothing is more important
+    readonly property bool reportTime: reports !== null && reports.sending === true && reports.asked === false && !reportDone && calm && !modRuns
+    onReportTimeChanged: { if (reportTime) reportShut.stop(); else if (reportPage === "ask") { if (elsewhere && !reportStops) reportShut.restart(); else reportPage = "" } }
+    readonly property bool reportStops: !(bedState === "" || bedState === "idle") || dockCheck.state === "asking" || trouble !== "" || fullEnd !== null
+    onReportStopsChanged: if (reportStops) reportPage = ""       // another question or a problem: at once
+    // The light that comes back at a touch is a command too, and looks like work for a second: the page stays. Real work closes it
+    Timer { id: reportShut; interval: 4000; onTriggered: if (!ui.reportTime && ui.reportPage === "ask") ui.reportPage = "" }
+    readonly property bool reportOpens: reportNext && reportTime && !ask.visible
+    onReportOpensChanged: if (reportOpens) Qt.callLater(function() { if (ui.reportOpens) { ui.reportNext = false; ui.reportPage = "ask" } })
+    // The light after OK can take a second. After that the question waits for the next update
+    Timer { interval: 4000; running: ui.reportNext; onTriggered: ui.reportNext = false }
     Loader { id: modRun; anchors.fill: parent; source: "ModRun.qml" }        // by itself: a fault in it can't hide the pages
     Tip { id: tip }
     function tell(words) { tip.show(words) }

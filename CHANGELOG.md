@@ -2,6 +2,25 @@
 
 Versions below 1.0 are betas. Version 1.0 will be the first full version. On the touchscreen, you see the words in bold.
 
+## 0.1.8 Beta
+
+### Better
+
+- **See what is new before you update.** The arrow on both rows of Firmware Updates opens the release notes
+- **An update shows its progress and the time left.** When it is done, you see what is new in the version. The update to this version still uses the page of your present version
+- **Reports go out sooner, if you allow them.** The first one is sent a minute or two after you choose Allow, and one after each update. It is still at most one message a day, with the same contents. [Reports](https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports#when-it-sends)
+- **The Device page finds files and colours faster.** Files has a search and dots for the colours, History has totals, and Messages say what to do. While the axes aren't homed, there is a button for it. [Device page](https://chrisgbrown.com/m1d-unleashed/device-page)
+- A run of several calibrations shows a more exact time left, also while the printer software restarts
+- The time left and the finish time stand together on every page, and the step is beside the percentage
+- The question about error reports comes only after an update that you confirm with OK. The setting explains it too, under Settings, System
+- The setup program has its own window, with the same look on Windows, Mac and Linux. It connects to your printer by itself, and shows which version is on it and what is new. [Setup program](https://chrisgbrown.com/m1d-unleashed/setup-program)
+
+### Fixed
+
+- **The question about error reports stays open.** It could close by itself at the first touch
+- Cancel on "Clean the Nozzles" goes back at once
+- On a Mac, the setup program waits until you allow it to find your printer
+
 ## 0.1.7 Beta
 
 ### New

@@ -22,7 +22,7 @@ Item {
         openOne = line; show.restart()
     }
     // The choices of the line that opens must be on the screen
-    Timer { id: show; interval: 60; onTriggered: { var l = page.openOne; if (!l || !l.open) return; var y = l.mapToItem(list, 0, 0).y; if (y + l.height > scroll.at + scroll.height || y < scroll.at) scroll.to(Math.min(y - 4, y + l.height - scroll.height + 8) > scroll.at ? Math.min(y - 4, y + l.height - scroll.height + 8) : y - 4) } }
+    Timer { id: show; interval: 60; onTriggered: { var l = page.openOne; if (!l || !l.open) return; var y = l.mapToItem(list, 0, 0).y; if (l.peek > 0) scroll.to(y + l.peek); else if (y + l.height > scroll.at + scroll.height || y < scroll.at) scroll.to(Math.min(y - 4, y + l.height - scroll.height + 8) > scroll.at ? Math.min(y - 4, y + l.height - scroll.height + 8) : y - 4) } }
     // For when it is opened at one of its groups, and maybe at one line of it
     onVisibleChanged: if (!visible) sure = ""; else if (ui.settingsAt !== "") { var n = groups.indexOf(ui.settingsAt); go(Math.max(0, n)); direct = n > 0; ui.settingsAt = ""; if (ui.settingsLine !== "") toLine.restart() }
     Timer { id: toLine; interval: 80; onTriggered: { var l = ({ watch: watchLine, motors: motorLine })[ui.settingsLine]; ui.settingsLine = ""; if (l && l.visible) scroll.to(l.mapToItem(list, 0, 0).y - 4) } }
@@ -201,7 +201,7 @@ Item {
                 Line { title: "Wi-Fi"; full: true; help: "Connects the printer to your network"; value: ui.wifi ? "Connected" : "Not connected"; onTapped: ui.openWifi() }
                 Line { title: "Firmware Updates"; full: true; help: ui.modBack ? "Updates the Sovol firmware and M1D Unleashed" : "Installs new firmware. This removes M1D Unleashed"; value: (qmlWebSocketParseProfiles.parseOtaInfoProfile() || {}).have_latest || ui.newMod !== "" ? "New version" : ""; onTapped: ui.open("updates") }
                 ModUpdates { }
-                ReportLine { }
+                ReportLine { id: reportLine; onOpened: page.opened(reportLine) }
                 Line { visible: ui.s.upgrade_backup != null; title: "Settings Backup"; full: true; help: "Keeps a copy of your settings and calibration values"; value: (ui.s.upgrade_backup || {}).time > 0 ? T.when(ui.s.upgrade_backup.time) : "None yet"; onTapped: ui.open("backup") }
                 Line { title: "Storage and Logs"; full: true; help: "Shows the free space, and removes old files"; onTapped: ui.open("storage") }
                 Choices { id: motorLine; visible: ui.hasMotors; key: "motors"; title: "Motor Timeout"; help: "The motors go off after this time without movement. A print starts sooner while they are on"

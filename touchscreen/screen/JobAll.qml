@@ -161,7 +161,7 @@ Rectangle {
         Times {
             x: 30; y: 360; width: 500; big: Math.floor(100 * all.share) + "%"; rest: all.timeText; ends: all.timeText !== "" && all.toGo >= 3 ? ui.readyText : ""
             readonly property string nozzle: all.now < 0 || !(ui.heads[all.now].temperature > 0) ? "" : "Nozzle " + (["heat", "cool", "home", "change", ""].indexOf(ui.fillStage) >= 0 ? ui.heat(ui.heads[all.now]) : Math.round(ui.heads[all.now].temperature) + "\u00b0")
-            note: [all.several ? all.good.length + " of " + all.heads.length + " finished" : "", nozzle].filter(function(x) { return x !== "" }).join("    ")
+            note: [all.several ? all.good.length + " of " + all.heads.length + " finished" : "", nozzle].filter(function(x) { return x !== "" }).join("\n")
         }
         Rectangle {
             x: 30; y: 434; width: 500; height: 14; radius: 7; color: T.button

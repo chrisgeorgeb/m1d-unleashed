@@ -103,7 +103,7 @@ Rectangle {
         readonly property bool hot: (w.heats || []).length > 0 && (w.art === "heat" || w.art === "cool")      // the picture says it all
         readonly property bool far: bare && share >= 0 && !ui.quick        // a short job shows its step, not a number
         // How far it is, as for a test
-        Times { visible: job.far; y: 2; width: card.inner; bigSize: 54; size: 21; big: Math.floor(100 * job.share) + "%"; note: job.w.step || ""; rest: ui.countText }
+        Times { visible: job.far; y: 2; width: card.inner; bigSize: 54; size: 21; narrow: true; big: Math.floor(100 * job.share) + "%"; note: job.w.step || ""; rest: ui.countText }
         Txt { visible: job.far && text !== T.wide(ui.homeTitle); y: 72; width: card.inner; height: 30; size: 22; bold: 600; color: T.hot; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17; text: T.wide(job.w.line || job.w.title) }
         Txt { visible: !job.far && !job.hot && text !== T.wide(ui.homeTitle); width: card.inner - (job.bare ? 0 : 42); height: 32; size: 23; bold: 600; color: T.hot; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17; text: T.wide(job.w.line || job.w.title) }
         Turn { x: card.inner - 32; y: 0; visible: card.mode === "work" && !job.bare }

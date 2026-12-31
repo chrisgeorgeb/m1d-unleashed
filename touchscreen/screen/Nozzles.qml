@@ -78,7 +78,7 @@ Rectangle {
             })
         }
     }
-    function leave() { if (guide && ui.ready) cold(); visible = false }
+    function leave() { if (guide && ui.ready) cold(); visible = false; jobs.quits() }
     function next() {
         ask.show("Is the bed empty?", "Everything moves for about " + T.time(lasts) + ". After that the printer software restarts to save the result.", "Start", "Cancel", function() {
             cover.cold(); cover.visible = false; cover.guide.startCalibration()
@@ -103,7 +103,7 @@ Rectangle {
     readonly property int now: Math.floor(show / 6) % 4
     Clock { on: cover.visible; onMoved: cover.show += seconds }
 
-    Txt { x: 30; y: 14; height: 54; size: 34; bold: 600; text: "Clean the nozzles" }
+    Txt { x: 30; y: 14; height: 54; size: 34; bold: 600; text: "Clean the Nozzles" }
     Txt {
         x: 330; y: 14; width: 494; height: 54; horizontalAlignment: Text.AlignRight; size: 21
         color: cover.broke ? T.bad : cover.hot ? T.hot : cover.going ? T.text : T.muted

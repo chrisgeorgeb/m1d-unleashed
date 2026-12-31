@@ -11,18 +11,23 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/crypto/ssh"
 )
 
-const user, folder = "sovol", "m1d-unleashed-setup"
+// The login that these printers usually have from the start. The page asks for a password after a refusal
+const user, standardPassword, folder = "sovol", "sovol", "m1d-unleashed-setup"
 
 var sshPort, moonPort = "22", "7125"
+
+var errRefused = errors.New("The printer refused this password.")
 
 // ---- Find the printer ----
 
@@ -47,9 +52,14 @@ func ask(address, path string, to any) {
 
 // look asks one address if it is a printer. It sends nothing but two questions to Moonraker
 func look(address string, wait time.Duration) *found {
+	f, _ := lookAt(address, wait)
+	return f
+}
+
+func lookAt(address string, wait time.Duration) (*found, error) {
 	c, err := net.DialTimeout("tcp", net.JoinHostPort(address, moonPort), wait)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	c.Close()
 	var info struct{ Result struct{ Hostname string } }
@@ -61,40 +71,72 @@ func look(address string, wait time.Duration) *found {
 	for _, s := range signs {
 		m1d = m1d && strings.Contains(have, "\n"+s+"\n")
 	}
-	return &found{address, info.Result.Hostname, m1d}
+	return &found{address, info.Result.Hostname, m1d}, nil
 }
 
-// homeAddresses are the 254 neighbours in each private network of this computer
-func homeAddresses() (out []string) {
-	all, _ := net.InterfaceAddrs()
-	seen := map[string]bool{}
-	for _, a := range all {
-		n, ok := a.(*net.IPNet)
-		if !ok || n.IP.To4() == nil || !n.IP.IsPrivate() {
-			continue
-		}
-		ip := n.IP.To4()
-		if base := fmt.Sprintf("%d.%d.%d.", ip[0], ip[1], ip[2]); !seen[base] {
-			seen[base] = true
-			for i := 1; i < 255; i++ {
-				out = append(out, base+fmt.Sprint(i))
+// homeAddresses are the 254 neighbours in each private network of this computer, and the ones that a
+// Mac can hide from this program: not this computer itself, and not what is behind a VPN
+func homeAddresses() (out []string, hidden map[string]bool) {
+	cards, _ := net.Interfaces()
+	seen, mine := map[string]bool{}, []string{}
+	hidden = map[string]bool{}
+	for _, card := range cards {
+		all, _ := card.Addrs()
+		for _, a := range all {
+			n, ok := a.(*net.IPNet)
+			if !ok || n.IP.To4() == nil || !n.IP.IsPrivate() {
+				continue
+			}
+			ip := n.IP.To4()
+			mine = append(mine, ip.String())
+			if base := fmt.Sprintf("%d.%d.%d.", ip[0], ip[1], ip[2]); !seen[base] {
+				seen[base] = true
+				for i := 1; i < 255; i++ {
+					out = append(out, base+fmt.Sprint(i))
+					hidden[base+fmt.Sprint(i)] = card.Flags&net.FlagBroadcast != 0
+				}
 			}
 		}
+	}
+	for _, a := range mine {
+		hidden[a] = false
 	}
 	return
 }
 
-func find(addresses []string) []found {
-	out, mu, wg, room := []found{}, sync.Mutex{}, sync.WaitGroup{}, make(chan bool, 64)
+type search struct {
+	Printers []found `json:"printers"`
+	Blocked  bool    `json:"blocked"` // the Mac doesn't let this program into the network (yet)
+}
+
+var refuse int
+
+// find looks at all addresses. macOS 15 and newer asks the owner if a program may find devices on
+// the local network. Until the answer is yes, every connection fails at once with "no route to
+// host". There is no way to ask macOS for the answer, so this looks at how the connections fail:
+// in an open network at least the router refuses, or an empty address stays silent
+func find(addresses []string, hidden map[string]bool) search {
+	if refuse > 0 {
+		refuse--
+		return search{[]found{}, true}
+	}
+	out, mu, wg, room, tried, shut := []found{}, sync.Mutex{}, sync.WaitGroup{}, make(chan bool, 64), 0, 0
 	for _, a := range addresses {
 		wg.Add(1)
 		room <- true
 		go func() {
 			defer func() { <-room; wg.Done() }()
-			if f := look(a, time.Second); f != nil {
-				mu.Lock()
+			f, err := lookAt(a, time.Second)
+			mu.Lock()
+			defer mu.Unlock()
+			if f != nil {
 				out = append(out, *f)
-				mu.Unlock()
+			}
+			if hidden[a] {
+				tried++
+				if errors.Is(err, syscall.EHOSTUNREACH) {
+					shut++
+				}
 			}
 		}()
 	}
@@ -105,7 +147,7 @@ func find(addresses []string) []found {
 		}
 		return out[i].Address < out[j].Address
 	})
-	return out
+	return search{out, runtime.GOOS == "darwin" && tried > 0 && shut == tried && len(out) == 0}
 }
 
 // ---- The connection ----
@@ -164,7 +206,7 @@ func (p *printer) connect() (*ssh.Client, error) {
 	case other:
 		return nil, errors.New("Another device answers at this address now. Close this program and start it again.")
 	case err != nil && strings.Contains(err.Error(), "unable to authenticate"):
-		return nil, errors.New("The printer refused this password.")
+		return nil, errRefused
 	case err != nil:
 		return nil, errors.New("The printer doesn't let this computer sign in. Is it on, and in the same network?")
 	}
@@ -237,14 +279,15 @@ func (p *printer) leave() {
 // ---- What is on the printer ----
 
 type checked struct {
-	OK        bool   `json:"ok"`
-	Installed string `json:"installed"`
-	Newer     bool   `json:"newer"` // the printer has a newer version than the newest release
-	Package   string `json:"package"`
-	Parts     []part `json:"parts"`
-	Address   string `json:"address"` // where reports go. Empty: don't ask
-	Reports   string `json:"reports"` // what the owner chose before: on, off, or nothing yet
-	Text      string `json:"text"`
+	OK        bool     `json:"ok"`
+	Installed string   `json:"installed"`
+	Newer     bool     `json:"newer"` // the printer has a newer version than the newest release
+	Package   string   `json:"package"`
+	Parts     []part   `json:"parts"`
+	Address   string   `json:"address"` // where reports go. Empty: don't ask
+	Reports   string   `json:"reports"` // what the owner chose before: on, off, or nothing yet
+	News      []string `json:"news"`    // what is better in the versions since the installed one
+	Text      string   `json:"text"`
 }
 
 func number(v string) (n int) {
@@ -298,6 +341,9 @@ func check(p *printer) (*checked, error) {
 	r.Address = n.address
 	if json.Unmarshal([]byte(out), &choice) == nil && choice.Text == reportsText {
 		r.Reports = map[bool]string{true: "on", false: "off"}[choice.On]
+	}
+	if state.Version != "" {
+		r.News = n.since(state.Version)
 	}
 	r.Newer = number(state.Version) > number(n.version)
 	for _, x := range n.parts {

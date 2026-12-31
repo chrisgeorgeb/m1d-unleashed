@@ -85,8 +85,7 @@ Item {
     Txt { visible: !page.warm && (!(page.on || page.ending) || T.wide(page.line) !== T.wide(page.load ? ui.jobTitle : page.w.title || "")); y: 314; width: 430; height: 32; size: 23; bold: 600; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17; color: page.on || page.ending ? T.hot : page.bad ? T.bad : T.ok; text: T.wide(page.line) }
     readonly property bool number: percent >= 0 && !ui.quick       // a short job shows its step, not a number
     readonly property string step: load ? "" : w.step || ""
-    Times { visible: page.on && !page.warm; y: 348; width: 430; bigSize: page.number ? 42 : 26; size: 20; big: page.number ? Math.floor(page.percent) + "%" : page.step; rest: ui.countText; ends: ui.readyText }
-    Txt { visible: page.on && !page.warm && page.number; x: 210; y: 414; width: 220; height: 42; horizontalAlignment: Text.AlignRight; size: 19; color: T.muted; text: page.step }
+    Times { visible: page.on && !page.warm; y: 348; width: 430; bigSize: page.number ? 42 : 26; size: 20; big: page.number ? Math.floor(page.percent) + "%" : page.step; note: page.number ? page.step : ""; rest: ui.countText; ends: ui.readyText }
     Bar { visible: page.on && !page.warm && page.percent >= 0; y: 398; width: 430; share: page.percent / 100 }
     Txt {
         readonly property bool wrong: page.load && ui.jobProblem !== ""

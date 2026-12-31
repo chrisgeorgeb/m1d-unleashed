@@ -12,12 +12,21 @@ Item {
     readonly property bool free: why === "" && !waits && !sent
     property bool looking: false
     property bool sent: false
-    property string reading: ""         // the notes: "sovol" or "mod"
-    readonly property string notes: {
-        if (reading === "mod") return (m.changes || []).map(function(x) { return "\u2022 " + x }).join("\n")
-        var t = String(o.description_1 || o.description_0 || "")
-        return t.replace(/<\s*(br|\/p|\/li|\/h\d)[^>]*>/gi, "\n").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").trim()
-    }
+    // The release notes open below the row of a touched arrow, one row at a time: "sovol", "mod" or "". They are always the notes of the newest known version,
+    // so without an update they tell what is on the printer
+    property string reading: ""
+    // As one text first: the answers of the printer come again and again, and the same text must not make the list new, because that moves the page
+    property int goes: 0
+    Timer { id: follow; interval: 30; onTriggered: list.to(page.goes) }        // the row has its new height then
+    readonly property string modWords: (m.changes || []).map(function(x) { return String(x).replace(/\s+/g, " ").trim() }).filter(function(x) { return x !== "" }).join("\n")
+    readonly property var modNotes: modWords === "" ? [] : modWords.split("\n")
+    readonly property string sovolWords: String(o.description_1 || o.description_0 || "").replace(/<\s*li[^>]*>/gi, "\n- ").replace(/<\s*(br|\/p|\/li|\/h\d)[^>]*>/gi, "\n").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+        .split(/\r?\n/).map(function(x) { return x.trim() }).filter(function(x) { return x !== "" }).join("\n")
+    readonly property var sovolNotes: sovolWords === "" ? [] : sovolWords.split("\n")
+    readonly property bool sovolTells: !!o.latest_version && (sovolNotes.length > 0 || !ui.printing)
+    readonly property bool modTells: !byHand && !!m.newest
+    onSovolTellsChanged: if (!sovolTells && reading === "sovol") reading = ""
+    onModTellsChanged: if (!modTells && reading === "mod") reading = ""
     // 187 for 187_10_1001. All of it if only the end differs
     readonly property bool brief: !fresh || ui.firmCode(o.latest_version) !== ui.firmCode(o.current_version)
     function number(v) { return page.brief && ui.firmCode(v) !== "" ? ui.firmCode(v) : String(v || "") }
@@ -94,46 +103,73 @@ Item {
     onOfferedChanged: ui.seeMod(offered)
     Timer { id: limit; interval: 20000; onTriggered: page.looking = false }
     Connections { target: qmlWebSocketClient; ignoreUnknownSignals: true; onOtaNewVersionCheckResult: page.looking = false }
-    Head { title: page.reading === "mod" ? "New in M1D Unleashed " + page.named(page.m.newest) : page.reading !== "" ? "New in Sovol Firmware " + page.next : "Firmware Updates"; back: function() { if (page.reading !== "") page.reading = ""; else ui.back() }; noteColor: page.reading === "" && page.why !== "" ? T.hot : T.muted; note: page.reading !== "" ? page.reading === "mod" && page.beta(page.m.newest) ? "Beta: tested on one printer so far, so you may find faults" : "" : page.why || (page.asks && page.count === 0 ? "Looking for updates" : page.count === 2 ? "2 updates are available" : page.count === 1 && page.again ? "Install this version again" : page.count === 1 ? "1 update is available" : page.sure ? "No updates are available" : ui.printing ? "The printer looks for updates after the print" : "") }
-    Btn { visible: page.reading === ""; anchors.right: parent.right; icon: "refresh-cw"; label: page.asks ? "Checking" : "Check again"; enabled: !page.asks; onTapped: page.look() }
-    Repeater {
-        model: 2
-        Rectangle {
-            id: row
-            readonly property bool sovol: index === 0
-            readonly property bool fresh: sovol ? page.fresh : page.modNew
-            readonly property bool bad: !sovol && (page.state === "wait")
-            readonly property string installed: sovol ? page.here : String(page.m.installed || "")
-            readonly property bool known: sovol ? !ui.printing : !page.byHand && page.m.none !== true && !page.m.problem && !!page.m.newest && !page.other       // the newest version is known, and it is on the printer
-            readonly property bool good: !fresh && !bad && known
-            visible: page.reading === ""; y: 80 + index * 92; width: 738; height: 82; radius: 14; color: T.panel
-            Rectangle {
-                x: 14; y: 14; width: 54; height: 54; radius: 12; color: row.fresh ? T.updateTint : T.hollow
-                Image { anchors.centerIn: parent; width: 30; height: 30; smooth: true; mipmap: true; source: row.fresh ? "icons/download.png" : row.bad ? "icons/triangle-alert" + (T.lit ? "-od" : "-o") + ".png" : row.good ? T.okIcon : T.icon("layers") }
+    Head { title: "Firmware Updates"; back: function() { ui.back() }; noteColor: page.why !== "" ? T.hot : T.muted; note: page.why || (page.asks && page.count === 0 ? "Looking for updates" : page.count === 2 ? "2 updates are available" : page.count === 1 && page.again ? "Install this version again" : page.count === 1 ? "1 update is available" : page.sure ? "No updates are available" : ui.printing ? "The printer looks for updates after the print" : "") }
+    Btn { anchors.right: parent.right; icon: "refresh-cw"; label: page.asks ? "Checking" : "Check again"; enabled: !page.asks; onTapped: page.look() }
+    // The two rows scroll if the notes are open. The card at the bottom stays where it is
+    Scroll {
+        id: list
+        y: 80; width: 738; height: (card.visible ? card.y - 10 : 456) - y; length: rows.height
+        Column {
+            id: rows; spacing: 10
+            Repeater {
+                model: 2
+                Rectangle {
+                    id: row
+                    readonly property bool sovol: index === 0
+                    readonly property bool fresh: sovol ? page.fresh : page.modNew
+                    readonly property bool bad: !sovol && (page.state === "wait")
+                    readonly property string installed: sovol ? page.here : String(page.m.installed || "")
+                    readonly property bool known: sovol ? !ui.printing : !page.byHand && page.m.none !== true && !page.m.problem && !!page.m.newest && !page.other       // the newest version is known, and it is on the printer
+                    readonly property bool good: !fresh && !bad && known
+                    readonly property string name: sovol ? "sovol" : "mod"
+                    readonly property bool tells: sovol ? page.sovolTells : page.modTells
+                    readonly property bool open: tells && page.reading === name
+                    readonly property var notes: sovol ? page.sovolNotes : page.modNotes
+                    // The version of the notes. It stands above them if it is not the version in the name of the row
+                    readonly property string about: sovol ? page.next : page.named(page.m.newest)
+                    readonly property string title: sovol ? (fresh ? page.next : installed) : page.named(fresh ? (page.state === "both" ? ui.modFits : page.m.newest) : installed)
+                    width: 738; height: 82 + (open ? box.height + 16 : 0); radius: 14; color: T.panel
+                    Rectangle {
+                        x: 14; y: 14; width: 54; height: 54; radius: 12; color: row.fresh ? T.updateTint : T.hollow
+                        Image { anchors.centerIn: parent; width: 30; height: 30; smooth: true; mipmap: true; source: row.fresh ? "icons/download.png" : row.bad ? "icons/triangle-alert" + (T.lit ? "-od" : "-o") + ".png" : row.good ? T.okIcon : T.icon("layers") }
+                    }
+                    Txt { x: 82; y: 10; width: 590; height: 34; size: 24; bold: 600; text: (row.sovol ? "Sovol Firmware" : "M1D Unleashed") + (row.title !== "" ? " Version " + row.title : "") }
+                    Txt {
+                        x: 82; y: 44; width: row.tells ? 590 : 636; height: 26; size: 19; color: row.bad ? T.hot : row.good ? T.ok : row.fresh ? T.updateTintText : T.muted
+                        text: row.bad ? "Does not support Sovol firmware " + page.next + " yet" : row.fresh && !row.sovol && page.again ? "The last update is not complete" : row.fresh ? "Update available. On the printer: " + (row.installed || "not known") : row.sovol ? (ui.printing ? "Not checked during a print" : "Up to date") : page.byHand ? "Installed by hand. Install it one time from a computer to update it here" : page.state === "both" ? "Up to date. Supports Sovol firmware " + page.next : row.known ? "Up to date" : page.m.checking === true ? "Looking for a new version" : page.m.problem ? String(page.m.problem) : page.m.none === true ? "No new version is published yet" : page.other ? "Version " + page.m.newest + " needs other Sovol firmware" : "Touch Check again to look for a new version"
+                    }
+                    Image { visible: row.tells; x: 698; y: 28; width: 26; height: 26; rotation: row.open ? 180 : 0; source: T.icon("chevron-down-m"); smooth: true; mipmap: true }
+                    MouseArea { width: 738; height: 82; enabled: row.tells; onClicked: { page.reading = row.open ? "" : row.name; if (page.reading !== "") { page.goes = index * 92; follow.restart() } } }
+                    Column {
+                        id: box
+                        visible: row.open; x: 82; y: 82; width: 636; spacing: 8
+                        Txt { width: parent.width; size: 20; bold: 600; text: "Release Notes" + (row.about !== row.title ? " for Version " + row.about : "") }
+                        Txt { visible: !row.sovol && row.fresh && page.beta(page.m.newest); width: parent.width; size: 19; color: T.muted; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Beta: tested on one printer so far, so you may find faults" }
+                        Txt { visible: row.notes.length === 0; width: parent.width; size: 19; color: T.muted; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: row.sovol ? "No release notes from Sovol for this version" : "This version has no release notes" }
+                        Repeater {
+                            model: row.open ? row.notes : []
+                            Item {
+                                // A point, if the line is one of a list. Sovol writes free text
+                                readonly property bool point: !row.sovol || /^[-*\u2022]\s*/.test(modelData)
+                                width: box.width; height: line.height
+                                Rectangle { visible: parent.point; x: 2; y: 10; width: 6; height: 6; radius: 3; color: T.muted }
+                                Txt { id: line; x: parent.point ? 20 : 0; width: parent.width - x; size: 20; wrapMode: Text.WordWrap; elide: Text.ElideNone; lineHeight: 1.1; text: row.sovol ? modelData.replace(/^[-*\u2022]\s*/, "") : modelData }
+                            }
+                        }
+                    }
+                }
             }
-            Txt { x: 82; y: 10; width: 470; height: 34; size: 24; bold: 600; text: (row.sovol ? "Sovol Firmware" : "M1D Unleashed") + (row.fresh ? " Version " + (row.sovol ? page.next : page.named(page.state === "both" ? ui.modFits : page.m.newest)) : row.installed !== "" ? " Version " + (row.sovol ? row.installed : page.named(row.installed)) : "") }
-            Txt {
-                x: 82; y: 44; width: row.fresh ? 470 : 636; height: 26; size: 19; color: row.bad ? T.hot : row.good ? T.ok : row.fresh ? T.updateTintText : T.muted
-                text: row.bad ? "Does not support Sovol firmware " + page.next + " yet" : row.fresh && !row.sovol && page.again ? "The last update is not complete" : row.fresh ? "Update available. On the printer: " + (row.installed || "not known") : row.sovol ? (ui.printing ? "Not checked during a print" : "Up to date") : page.byHand ? "Installed by hand. Install it one time from a computer to update it here" : page.state === "both" ? "Up to date. Supports Sovol firmware " + page.next : row.known ? "Up to date" : page.m.checking === true ? "Looking for a new version" : page.m.problem ? String(page.m.problem) : page.m.none === true ? "No new version is published yet" : page.other ? "Version " + page.m.newest + " needs other Sovol firmware" : "Touch Check again to look for a new version"
-            }
-            Btn { visible: row.fresh && (row.sovol ? String(page.o.description_1 || page.o.description_0 || "") !== "" : (page.m.changes || []).length > 0); anchors.right: parent.right; anchors.rightMargin: 14; y: 14; height: 54; label: "What is new"; onTapped: page.reading = row.sovol ? "sovol" : "mod" }
         }
     }
     // The words are one block at the left, the button is at the right. The card is as high as the words. All edges are 14. It stands at the bottom of the page; three lines in every state, so that the button stays in one place
     Rectangle {
-        visible: page.reading === "" && page.state !== ""; y: 456 - height; width: 738; height: Math.max(story.height, 70) + 28; radius: 14; color: T.panel
+        id: card
+        visible: page.state !== ""; y: 456 - height; width: 738; height: Math.max(story.height, 70) + 28; radius: 14; color: T.panel
         Column {
             id: story; x: 14; width: 738 - go.width - 14 * 2 - 14; spacing: 6; anchors.verticalCenter: parent.verticalCenter
             Txt { width: parent.width; size: 19; wrapMode: Text.WordWrap; elide: Text.ElideNone; lineHeight: 1.1; text: page.says[0] }
             Txt { width: parent.width; size: 19; wrapMode: Text.WordWrap; elide: Text.ElideNone; lineHeight: 1.1; color: page.risky || page.state === "mod" && page.m.autoNote && !page.again ? T.hot : T.muted; text: page.says[1] }
         }
         Btn { id: go; anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; width: 256; height: 70; kind: page.risky ? "plain" : "main"; icon: page.risky ? "triangle-alert" : ""; heats: page.risky; label: page.waits ? "Backing up" : page.sent ? "Starting" : page.says[2]; enabled: page.free; onTapped: page.update() }
-    }
-    Rectangle {
-        visible: page.reading !== ""; y: 80; width: 738; height: 376; radius: 14; color: T.panel
-        Scroll {
-            x: 18; y: 14; width: 712; height: 348; length: words.height
-            Txt { id: words; width: 696; wrapMode: Text.WordWrap; elide: Text.ElideNone; lineHeight: 1.15; text: page.notes }
-        }
     }
 }

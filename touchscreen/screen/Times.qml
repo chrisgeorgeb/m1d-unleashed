@@ -1,7 +1,7 @@
 import QtQuick 2.12
 
-// How far a job is and how long it takes, the same on every page: "47%", "14 min left" and "Finishes at 04:21".
-// All three stand on one line, which is the lower edge of the numbers. A note such as "Part 2 of 3" stands above the time
+// How far a job is and how long it takes, the same on every page: "47%" at the left with "Step 3 of 7" directly beside it, and at the
+// right edge "14 min left" with "Finishes at 04:21" below it. All of it has one middle line
 Item {
     id: times
     property string big: ""             // the percentage, or the step of a job that has no percentage
@@ -9,15 +9,20 @@ Item {
     property int size: 22
     property string rest: ""
     property string ends: ""
-    property string note: ""
-    readonly property bool number: /%$/.test(big)
-    readonly property int after: big === "" ? 0 : number ? Math.round(bigSize * 2.3) : Math.ceil(first.implicitWidth) + 14      // room for "88%": the time does not move
-    readonly property int foot: Math.round(bigSize * 0.92)      // the common line. In this font it is 0.4 of the size below the middle of the text
-    function top(size, tall) { return Math.round(foot - 0.4 * size - tall / 2) }
-    height: foot + 6
-    Txt { id: first; y: times.top(size, height); height: 60; size: times.bigSize; bold: 600; text: times.big }
-    Txt { x: times.after; y: times.top(size, height) - times.size - 6; width: times.width - x; height: 28; size: times.size - 2; bold: 600; color: T.muted; text: times.note }
-    Txt { x: times.after; y: times.top(size, height); width: times.width - x - (end.text !== "" ? end.implicitWidth + 12 : 0); height: 30; size: times.size; bold: 600; color: T.timeTint
-          fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16; horizontalAlignment: times.number || times.big === "" || end.text !== "" ? Text.AlignLeft : Text.AlignRight; text: times.rest }
-    Txt { id: end; anchors.right: parent.right; y: times.top(size, height); height: 30; size: times.size; bold: 600; color: T.timeTint; text: times.ends }
+    property string note: ""            // the step. Two lines of notes are smaller
+    property bool narrow: false         // a small card has no room beside the percentage: the step stands above the time
+    readonly property bool pair: note.indexOf("\n") >= 0
+    readonly property string over: narrow && note !== "" ? note : ends !== "" ? rest : ""      // the upper line at the right
+    readonly property string under: narrow && note !== "" ? rest : ends !== "" ? ends : rest
+    readonly property int side: Math.ceil(Math.max(above.implicitWidth, below.implicitWidth))
+    readonly property int row: Math.round(size * 1.25)
+    height: Math.round(bigSize * 0.92) + 6
+    Txt { id: first; height: times.height; size: times.bigSize; bold: 600; text: times.big }
+    Txt {
+        x: times.big === "" ? 0 : Math.ceil(first.implicitWidth) + 14; width: times.width - x - (times.side > 0 ? times.side + 14 : 0); height: times.height
+        visible: !times.narrow; size: times.pair ? times.size - 3 : times.size + 3; bold: 600; lineHeight: times.pair ? 0.95 : 1; maximumLineCount: times.pair ? 2 : 1
+        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15; text: times.note
+    }
+    Txt { id: above; visible: text !== ""; anchors.right: parent.right; y: times.height / 2 - times.row; height: times.row; size: times.size; bold: 600; color: times.narrow && times.note !== "" ? T.text : T.timeTint; text: times.over }
+    Txt { id: below; anchors.right: parent.right; y: times.over !== "" ? times.height / 2 : (times.height - height) / 2; height: times.row; size: times.size; bold: 600; color: T.timeTint; text: times.under }
 }

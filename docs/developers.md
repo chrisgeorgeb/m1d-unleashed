@@ -90,9 +90,9 @@ The touchscreen has its own check: the checksums of Sovol's program and main pag
 | `python3 tests/test_reports.py` | The [error and install reports](https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports): what goes in, that nothing private does, the owner's choice, and that nothing is sent without a yes |
 | `npm install miniflare@4`, then `node tests/test.mjs` in `receiver/` | The receiver: what it refuses, its limits, that it has the same formats as the printer, and the issues it makes, with a stand-in for GitHub |
 | `python3 tests/test_update_download.py` | What that update refuses: other addresses, wrong sizes, wrong checksums, strange archives |
-| `node setup/test/window.mjs` | The setup program in Chrome, with the real installer on a pretend printer: a wrong password, a running print, a lost network, install, update, backup, remove. Needs Go and `npm install puppeteer-core` in `setup/` |
+| `node setup/test/window.mjs` | The setup program in Chrome, with the real installer on a pretend printer: a wrong password, a running print, a lost network, the wait for the permission on a Mac, install, update, backup, uninstall. Needs Go and `npm install puppeteer-core` in `setup/` |
 | `python3 tests/test_pull_requests.py` | Which labels a pull request gets, and that no workflow gives a stranger's code more than reading |
-| `python3 setup/test/start.py PROGRAM` | That a finished setup program starts and opens its page. GitHub runs it on Windows and macOS |
+| `python3 setup/test/start.py PROGRAM` | That a finished setup program starts and opens its own window. GitHub runs it on Windows, macOS and Linux |
 
 The ones in `tests/` run on made-up files that only have the places the installer looks for (`tests/pretend_sovol.py`). GitHub runs them after each change, with Python 3.9 and 3.13. They don't test the add-ons themselves.
 

@@ -283,7 +283,7 @@ const heat=(now,to)=>{ if(now==null) return '–'; now=Math.round(now); return t
 const warm=(now,to)=>!to||now==null||now>to+2?'':now<to-2?'hot':'ok';
 const mins=x=>{const m=Math.round(x/60);return x<60?'Under 1 min':m>=60?`${Math.floor(m/60)} h ${m%60} min`:`${m} min`};
 const clockOf=x=>{const d=new Date(x*1000);return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
-const when=x=>{ const d=new Date(x*1000); return d.toDateString()==new Date().toDateString()?clockOf(x):d.toLocaleDateString(undefined,{day:'numeric',month:'short'}) };
+const when=x=>{ const d=new Date(x*1000); return d.toDateString()==new Date().toDateString()?clockOf(x):d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}) };
 // The words for times are the ones of the touchscreen
 const dayAhead=at=>{ const d=new Date(at*1000), n=Math.round((new Date(d).setHours(0,0,0,0)-new Date().setHours(0,0,0,0))/864e5); return n<1?'':n==1?'tomorrow':n<7?d.toLocaleDateString('en-GB',{weekday:'long'}):d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}) };
 const endText=at=>{ const day=dayAhead(at); return (day?'Ends '+day+' ':'Finishes at ')+clockOf(at) }, after=sec=>Date.now()/1000+sec;
@@ -371,16 +371,16 @@ function draw(){
   lock($('#cool'),v.live?'The print needs the heaters. Stop the print first.':v.lock||(v.bed[1]||v.heads.some(h=>h.to)?'':'No heater is on.')); $('#light').setAttribute('aria-checked',v.light); lock($('#light'),ok?'':v.lock);
   $('#tA').setAttribute('aria-selected',tab.at=='adj'); $('#tM').setAttribute('aria-selected',tab.at=='mov'); $('#adj').hidden=tab.at!='adj'; $('#mov').hidden=tab.at!='mov';
   slider('speed',Math.round(v.speed*100)); slider('fan',Math.round(v.fan*100)); const wait=!v.runs&&!!v.lock; $('#fan').disabled=!ok||wait; $('#speed').disabled=!v.live;
-  text('#zo',(v.fine.z>.0005?'+':v.fine.z<-.0005?'−':'')+Math.abs(v.fine.z).toFixed(2)+' mm'); const most=`${v.fine.most.toFixed(2)} mm is the limit.`, idle=!ok?v.lock:v.live?'':'Available during a print.'; lock($('#zd'),idle||(v.fine.z-.02<-v.fine.most-.0005?most:'')); lock($('#zu'),idle||(v.fine.z+.02>v.fine.most+.0005?most:'')); text('#adjWhy',!ok?'':wait?'The printer is busy':v.live?'':'Speed and height are available during a print');
+  text('#zo',(v.fine.z>.0005?'+':v.fine.z<-.0005?'−':'')+Math.abs(v.fine.z).toFixed(2)+' mm'); const most=`${v.fine.most.toFixed(2)} mm is the limit.`, idle=!ok?v.lock:v.live?'':'Available during a print.'; lock($('#zd'),idle||(v.fine.z-.02<-v.fine.most-.0005?most:'')); lock($('#zu'),idle||(v.fine.z+.02>v.fine.most+.0005?most:'')); text('#adjWhy',!ok?'':wait?'Unavailable while printer is operating':v.live?'':'Speed and height are available during a print');
   const can=v.free&&v.homed;
-  $$('[data-m]').forEach(e=>lock(e,can?'':v.lock||'Home the axes first.')); lock($('#home'),v.lock||(v.live?'You cannot home the axes while a print is paused.':'')); $('#home').classList.toggle('main',!v.homed&&v.free&&!v.live);
+  $$('[data-m]').forEach(e=>lock(e,can?'':v.lock||'Home the axes first.')); lock($('#home'),v.lock||(v.live?'You cannot home the axes while a print is paused.':'')); { const first=!v.homed&&!v.live&&!own.homing&&v.free; $('#toHome').hidden=!first; $('#sizes').hidden=first }
   const pos=(s.gcode_move||{}).gcode_position||[0,0,0], at3=i=>own.goal&&own.goal[i]!=null?own.goal[i]:pos[i];
-  text('#movWhy',!ok?'':v.runs?'Pause the print to move':own.homing?'Homing':v.lock?'The printer is busy':!v.homed?(v.live?'The axes are not homed':'Home the axes first'):`X ${Math.round(at3(0))}\u2003Y ${Math.round(at3(1))}`.replace(/-/g,'\u2212'),'why '+(!v.homed||own.homing?'hot':'muted'));
+  text('#movWhy',!ok?'':v.runs?'Pause the print to move':own.homing?'Homing':v.lock?'Unavailable while printer is operating':!v.homed?(v.live?'The axes are not homed':'Home the axes first'):`X ${Math.round(at3(0))}\u2003Y ${Math.round(at3(1))}`.replace(/-/g,'\u2212'),'why '+(!v.homed||own.homing?'hot':'muted'));
   lock($('#opts'),ok?'':v.lock);
   text('#gap',v.homed?Math.round(at3(2)*10)/10+' mm':'–');
   $$('#sizes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.n==size));
   // filament
-  text('#filNote',!ok?'':!fil?'Colours are not known yet':v.runs?'Pause the print to load or unload':v.heads.some(h=>h.loose)?(l=>l.length>1?'Pull the unloaded filament out':`T${l[0].n} unloaded. Pull the filament out`)(v.heads.filter(h=>h.loose)):v.lock?'The printer is busy':'Click a toolhead to load, unload or edit');
+  text('#filNote',!ok?'':!fil?'Colours are not known yet':v.runs?'Pause the print to load or unload':v.heads.some(h=>h.loose)?(l=>l.length>1?'Pull the unloaded filament out':`T${l[0].n} unloaded. Pull the filament out`)(v.heads.filter(h=>h.loose)):v.lock?'Unavailable while printer is operating':'Click a toolhead to load, unload or edit');
   $$('.h').forEach((e,n)=>{
     const h=v.heads[n], full=h.state!=0&&(h.state!=4||h.inside), put=(q,x,at='innerHTML')=>{const k=n+q;if(last[k]!==x){last[k]=x;e.querySelector(q)[at]=x}};
     const on=n==v.sel&&ok, low=(v.ahead.low||[]).some(x=>(x&&x.head!=null?x.head:x)===n);
@@ -513,7 +513,7 @@ function head(n){
     const able=v.free&&h.told&&h.type!='N/A'&&h.max>0, load=able&&!h.loose&&h.state!=2&&h.state!=3&&(h.state!=0||!n)&&!h.takes, unload=able&&!h.loose&&!h.endIn&&!h.takes&&(h.state==2||h.inside||h.unsure||n>0&&h.state==1);
     const need=h.needs!=null&&v.live?h.needs:null;
     $('#hS').innerHTML=spool(h.c,full);
-    $('#hF').innerHTML=`<dt>Filament</dt><dd>${h.told?esc(`${h.maker} ${h.type}`):'Not set'}</dd>${h.left!=null?`<dt>Left on the spool</dt><dd>${Math.round(h.left)} g</dd>`:''}${h.state==4?'':`<dt>State</dt><dd>${h.push&&!h.inside?'Push it in':h.loose||h.endIn?'Unloaded':h.tube?({waiting:'Waiting for the AFS',back:'Winding the filament back',moving:'Feeding into the AFS'+(h.tube.total>0?' '+clamp(Math.round(100*h.tube.distance/h.tube.total),0,100)+'%':''),stuck:'Not moving'}[h.tube.state]||'Ready to load'):['Empty','Not loaded','Loaded','AFS empty'][h.state]}</dd>`}<dt>Temperature</dt><dd class="${warm(h.now,h.to)}">${heat(h.now,h.to)}</dd>${h.fan==null?'':`<dt>Nozzle fan</dt><dd>${h.fan>0?Math.round(h.fan*100)+'%':'Off'}</dd>`}${need!=null?`<dt>Needed for this print</dt><dd ${h.left!=null&&h.left<need?'class="bad"':''}>${Math.round(need*10)/10} g</dd>`:''}`;
+    $('#hF').innerHTML=`<dt>Filament</dt><dd>${h.told?esc(`${h.maker} ${h.type}`):'Not set'}</dd>${h.left!=null?`<dt>Remaining filament</dt><dd>${Math.round(h.left)} g</dd>`:''}${h.state==4?'':`<dt>State</dt><dd>${h.push&&!h.inside?'Push it in':h.loose||h.endIn?'Unloaded':h.tube?({waiting:'Waiting for the AFS',back:'Winding the filament back',moving:'Feeding into the AFS'+(h.tube.total>0?' '+clamp(Math.round(100*h.tube.distance/h.tube.total),0,100)+'%':''),stuck:'Not moving'}[h.tube.state]||'Ready to load'):['Empty','Not loaded','Loaded','AFS empty'][h.state]}</dd>`}<dt>Temperature</dt><dd class="${warm(h.now,h.to)}">${heat(h.now,h.to)}</dd>${h.fan==null?'':`<dt>Nozzle fan</dt><dd>${h.fan>0?Math.round(h.fan*100)+'%':'Off'}</dd>`}${need!=null?`<dt>Needed for this print</dt><dd ${h.left!=null&&h.left<need?'class="bad"':''}>${Math.round(need*10)/10} g</dd>`:''}`;
     const said=why||(h.state==2?'':'You cannot do this now.');
     lock($('#hL'),load?'':h.state==2&&!v.lock?`Toolhead ${n} is already loaded.`:said); lock($('#hU'),unload?'':h.state==0&&!v.lock?`Toolhead ${n} has no filament to unload.`:said||'You cannot do this now.'); lock($('#hT'),!v.ready||v.work&&!v.live||v.stirs?v.lock:''); lock($('#hE'),!v.known?v.lock:(CAN_SAVE&&!v.runs?!filWs:!s.print_ahead)?'The filament service is not responding.':''); text('#hW',filWs?why:'The filament service is not responding.');
   };
@@ -567,8 +567,8 @@ function edit(n){
   const ask=()=>open(`${top('Save the changes?')}<p class="muted">You changed the filament of toolhead ${n}.</p><div class="two"><button class="b" data-d="no">Discard</button><button class="b main" data-d="yes">Save</button></div>`,{yes(){show();save()},no(){head(n)}},()=>show());
   const opts=(l,x)=>(l.includes(x)||!x?l:[x,...l]).map(y=>`<option ${y===x?'selected':''}>${esc(y)}</option>`).join('');
   const mark=()=>{ if(!$('#edSave')) return; const c=changed(); $('#edSave').className='b '+(c?'main':'wait'); $('#edSave').disabled=busy; text('#edSave',busy?'Saving':'Save'); $('#edS').innerHTML=spool('#'+d.c,true); $('#edC').value='#'+d.c; dlg.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c==d.c)) };
-  const show=()=>{ open(`<div class="dh"><svg viewBox="0 0 64 60" width="64" id="edS"></svg><h2>Edit toolhead ${n}</h2><button class="b sq" data-d="back" aria-label="Back">${ic('x')}</button></div>
-  <div class="ed"><label for="edM">Make</label><select id="edM">${opts(makeList(),d.maker)}<option value="+">Other name</option></select><input id="edN" maxlength="20" aria-label="Name of the make" placeholder="Name of the make" hidden style="grid-column:2"><label for="edT">Type</label><select id="edT">${opts(typeList(),d.type=='N/A'?'':d.type)}</select><span>Colour</span><div class="sws">${SW.map(c=>`<button data-c="${c}" style="background:#${c}" aria-label="Colour ${c}"></button>`).join('')}</div><label for="edC">Own colour</label><input type="color" id="edC">${s.print_ahead?`<label for="edG">Left, in grams</label><input type="number" id="edG" min="0" max="5000" placeholder="Optional" value="${d.left}">`:''}</div>
+  const show=()=>{ open(`<div class="dh"><svg viewBox="0 0 64 60" width="64" id="edS"></svg><h2>Edit Toolhead ${n}</h2><button class="b sq" data-d="back" aria-label="Back">${ic('x')}</button></div>
+  <div class="ed"><label for="edM">Make</label><select id="edM">${opts(makeList(),d.maker)}<option value="+">Other name</option></select><input id="edN" maxlength="20" aria-label="Name of the make" placeholder="Name of the make" hidden style="grid-column:2"><label for="edT">Type</label><select id="edT">${opts(typeList(),d.type=='N/A'?'':d.type)}</select><span>Colour</span><div class="sws">${SW.map(c=>`<button data-c="${c}" style="background:#${c}" aria-label="Colour ${c}"></button>`).join('')}</div><label for="edC">Custom colour</label><input type="color" id="edC">${s.print_ahead?`<label for="edG">Remaining, in grams</label><input type="number" id="edG" min="0" max="5000" placeholder="Optional" value="${d.left}">`:''}</div>
   ${locked()?`<p class="why muted">${CAN_SAVE?'Pause the print to change make, type or colour.':'Change the make, type and colour on the touchscreen.'}</p>`:''}<div class="two"><button class="b" data-d="back">Back</button><button class="b" id="edSave" data-d="save">Save</button></div>`,{back,save},back);
   if(!d.type||d.type=='N/A') $('#edT').selectedIndex=-1;
   $('#edM').onchange=e=>{const o=e.target.value=='+';$('#edN').hidden=!o;d.maker=o?$('#edN').value:e.target.value;if(o)$('#edN').focus();mark()}; $('#edN').oninput=e=>{d.maker=e.target.value;mark()}; $('#edT').onchange=e=>{d.type=e.target.value;mark()}; $('#edC').oninput=e=>{d.c=plain(e.target.value);mark()};
@@ -904,37 +904,47 @@ const files=()=>tabbed('files')?go('files'):filesWindow();
 const kindOfFile=f=>{ const n=stem(f).replace(/^Sovol M1D_/i,''); return /^m1d-(flow|k)-test/.test(n)?'own':/^(first[-_ ]layer|flow[-_ ]?rate|flow[-_ ](test|calibration)|yolo(?![a-z])|pa[-_ ](test|line|pattern|tower)|pressure[-_ ]advance|k[-_ ](factor|line|test)(?![a-z])|temp(erature)?[-_ ]tower|retraction[-_ ](test|tower)|max[-_ ]?(flow|volumetric)|vfa(?=_|[- ](test|tower|speed)|$)|input[-_ ]shaping|tolerance[-_ ]test|blend-lift|purge-ways|m1d-7-head)/i.test(n)?'other':'prints' };
 async function readFiles(){ const me=++listAt; try{ const l=(await rpc('server.files.list',{root:'gcodes'})).filter(f=>!/(^|\/)\./.test(f.path)&&!/^(m1d-changed|sda1)\//.test(f.path)).sort((a,b)=>b.modified-a.modified); if(me!=listAt) return; list=l; listWhy='' }catch(e){ if(me!=listAt) return; listWhy=reason(e) } if(view=='files') filesDraw() }
 function filesPage(){
-  $('#page').innerHTML=`<div class="ph"><div class="tabs" id="fK" role="tablist"><button role="tab" data-k="prints">Prints</button><button role="tab" data-k="other">Other</button><button role="tab" data-k="history">History</button></div><p class="muted" id="fW"></p><select id="fO" aria-label="Order"><option value="new">Newest first</option><option value="name">By name</option></select><button class="b sq" data-r="0" aria-label="Pictures" title="Pictures">${ic('grid')}</button><button class="b sq" data-r="1" aria-label="List" title="List">${ic('rows')}</button></div><div id="fL"></div>`;
-  $('#fO').value=order; $('#fO').onchange=e=>{ order=e.target.value; e.target.blur(); filesDraw() };
+  $('#page').innerHTML=`<div class="ph"><div class="tabs" id="fK" role="tablist"><button role="tab" data-k="prints">Prints</button><button role="tab" data-k="other">Other</button><button role="tab" data-k="history">History</button></div><p class="muted" id="fW"></p><input id="fS" type="search" placeholder="Search" aria-label="Search the files" autocomplete="off"><select id="fO" aria-label="Order"><option value="new">Newest first</option><option value="name">By name</option></select><button class="b sq" data-r="0" aria-label="Pictures" title="Pictures">${ic('grid')}</button><button class="b sq" data-r="1" aria-label="List" title="List">${ic('rows')}</button></div><div id="fL"></div>`;
+  $('#fS').value=find; $('#fS').oninput=e=>{ find=e.target.value; filesDraw() }; $('#fO').value=order; $('#fO').onchange=e=>{ order=e.target.value; e.target.blur(); filesDraw() };
   filesDraw(); readFiles(); rpc('server.database.get_item',{namespace:'m1d_screen',key:'files_in_rows'}).then(r=>{ if(!!r.value!=inRows){ inRows=!!r.value; if(view=='files') filesDraw() } }).catch(()=>{});
 }
 const low=(f,m)=>`<span class="time">${mins2(m&&m.estimated_time||nameTime(f.path))}</span><span>${m&&m.filament_weight_total?Math.round(m.filament_weight_total)+' g':''}</span><span class="muted">${when(f.modified)}</span>`, mins2=x=>x?mins(x):'';
 // The last prints: how each one ended, and why. The reason is only in the notes of the touchscreen
-let order='new', past=null, whysOf=[], pastAt=0;
+let find='', order='new', past=null, whysOf=[], pastAt=0;
 async function readPast(){ pastAt=Date.now(); try{ const [h,w]=await Promise.all([rpc('server.history.list',{limit:60,order:'desc'}),rpc('server.database.get_item',{namespace:'m1d_screen'}).then(r=>(r.value||{}).whys).catch(()=>[])]); past=(h.jobs||[]).filter(j=>j.status!='in_progress'); whysOf=Array.isArray(w)?w:[] }catch(e){ past=past||[] } if(view=='files'&&kind=='history') filesDraw() }
+const metres=mm=>mm>=1000?(mm/1000).toFixed(mm<1e5?1:0)+' m':Math.round(mm)+' mm';
+function totals(l){
+  l=l.filter(j=>kindOfFile(ownFile(j.filename))=='prints'); if(!l.length) return ''; const good=l.filter(j=>j.status=='completed'), sum=(x,k)=>x.reduce((a,j)=>a+Math.max(0,+j[k]||0),0), off=l.filter(j=>j.status=='cancelled').length, bad=l.length-good.length-off;
+  const tile=(n,b,s)=>`<div><span class="muted">${n}</span><b>${b}</b><span class="muted">${s}</span></div>`;
+  return `<div class="tot">${tile('Completed',`${good.length} of ${l.length}`,[off?off+' cancelled':'',bad?bad+' failed':''].filter(Boolean).join(', ')||'All of them')}${tile('Print Time',mins(sum(l,'total_duration')),'In these prints')}${tile('Filament',metres(sum(l,'filament_used')),'In these prints')}${tile('Average Print',good.length?mins(sum(good,'total_duration')/good.length):'-',good.length?metres(sum(good,'filament_used')/good.length):'')}</div>`;
+}
 function pastDraw(box){
   if(!past||Date.now()-pastAt>60000) readPast(); const l=past||[]; box.className=l.length?'rows':'';
-  box.innerHTML=l.length?l.map(j=>{ const f=ownFile(j.filename), gone=j.exists===false&&f===j.filename, how=j.status=='completed'?'Complete':j.status=='cancelled'?'Cancelled':'Error', w=how=='Error'?whysOf.find(x=>x&&x.file===j.filename&&Math.abs(x.at-(j.end_time||0))<120):null, u=j.exists===false?'':picture(j.filename,j.metadata||{});
+  box.innerHTML=l.length?totals(l)+l.map(j=>{ const f=ownFile(j.filename), gone=j.exists===false&&f===j.filename, how=j.status=='completed'?'Complete':j.status=='cancelled'?'Cancelled':'Error', w=how=='Error'?whysOf.find(x=>x&&x.file===j.filename&&Math.abs(x.at-(j.end_time||0))<120):null, u=j.exists===false?'':picture(j.filename,j.metadata||{});
     return `<button class="card" ${gone?`aria-disabled="true" title="This file is no longer on the printer."`:`data-f="${esc(f)}" title="${esc(stem(f))}"`}><div class="pi">${u?`<img src="${esc(u)}" alt="" loading="lazy">`:ic('layers')}</div><div><div class="name">${esc(nameOf(f))}</div><div class="${how=='Complete'?'ok':how=='Error'?'bad':'muted'}">${how}${w?': '+esc(explain(w.cause,STOPS).title):''}</div></div><div class="low"><span class="time">${mins(j.total_duration||0)}</span><span></span><span class="muted">${when(j.end_time||j.start_time)}</span></div></button>` }).join(''):`<p class="muted">${past?'No prints yet.':'Reading the last prints'}</p>`;
 }
 let watch=null, busyMeta=0, queue=[];
 function filesDraw(){
-  const box=$('#fL'); if(!box) return; const hist=kind=='history', l=(list||[]).filter(f=>kindOfFile(f.path)==kind); if(order=='name') l.sort((a,b)=>nameOf(a.path).localeCompare(nameOf(b.path)));
+  const box=$('#fL'); if(!box) return; const hist=kind=='history', l=(list||[]).filter(f=>kindOfFile(f.path)==kind&&nameOf(f.path).toLowerCase().includes(find.trim().toLowerCase())); if(order=='name') l.sort((a,b)=>nameOf(a.path).localeCompare(nameOf(b.path)));
   $$('#fK button').forEach(b=>b.setAttribute('aria-selected',b.dataset.k==kind)); $$('.ph [data-r]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.r=='1')==inRows));
-  $$('.ph [data-r]').forEach(b=>b.hidden=hist); $('#fO').hidden=hist; if(hist){ if(watch) watch.disconnect(); queue=[]; return pastDraw(box) }
+  $$('.ph [data-r]').forEach(b=>b.hidden=hist); $('#fO').hidden=$('#fS').hidden=hist; if(hist){ if(watch) watch.disconnect(); queue=[]; marks(); return pastDraw(box) }
   box.className=inRows?'rows':'grid'; if(!l.length) box.className='';
-  box.innerHTML=l.length?l.map(f=>`<button class="card" data-f="${esc(f.path)}" title="${esc(stem(f.path))}"><div class="pi">${ic('layers')}</div><div class="name">${esc(nameOf(f.path))}</div><div class="low">${low(f)}</div></button>`).join(''):`<p class="muted">${esc(listWhy||(list?kind=='prints'?'No prints on the printer.':'No other files on the printer.':'Reading the files'))}</p>`;
+  box.innerHTML=l.length?l.map(f=>`<button class="card" data-f="${esc(f.path)}" title="${esc(stem(f.path))}"><div class="pi">${ic('layers')}</div><div class="nm"><span class="name">${esc(nameOf(f.path))}</span><span class="cs"></span></div><div class="low">${low(f)}</div></button>`).join(''):`<p class="muted">${esc(listWhy||(list&&find.trim()?'No file has this name.':list?kind=='prints'?'No prints on the printer.':'No other files on the printer.':'Reading the files'))}</p>`;
   // Pictures and grams come only for the cards that a person sees
   if(watch) watch.disconnect(); queue=[]; watch=new IntersectionObserver(es=>{ es.forEach(e=>{ if(e.isIntersecting){ watch.unobserve(e.target); queue.push(e.target) } }); feed() },{root:$('#page'),rootMargin:'300px'}); box.querySelectorAll('.card').forEach(e=>watch.observe(e)); marks();
 }
+// The colours that a file uses, on its card. The card can be a new one, because the list can change during the read
+function dots(p){ const c=(metas[p]||{}).cs; if(c) $$('#fL .card').forEach(e=>{ const x=e.dataset.f===p&&e.querySelector('.cs'); if(x) x.innerHTML=c.map(k=>`<i style="background:${esc(k)}"></i>`).join('') }) }
 function feed(){ while(busyMeta<4&&queue.length){ const e=queue.shift(), p=e.dataset.f, f=(list||[]).find(x=>x.path===p); if(!f||!e.isConnected) continue; const put=m=>{ if(!e.isConnected) return; const u=picture(p,m); if(u){ const i=new Image; i.alt=''; i.onload=()=>e.querySelector('.pi').replaceChildren(i); i.src=u } e.querySelector('.low').innerHTML=low(f,m) };
-  if(metas[p]&&metas[p].at===f.modified){ put(metas[p].m); continue } busyMeta++; rpc('server.files.metadata',{filename:p}).then(m=>{ metas[p]={at:f.modified,m}; put(m) },()=>{}).then(()=>{ busyMeta--; feed() }) } }
+  if(metas[p]&&metas[p].at===f.modified){ put(metas[p].m); dots(p); continue } busyMeta++; rpc('server.files.metadata',{filename:p}).then(m=>{ metas[p]={at:f.modified,m}; put(m); return readNeeds(p,m).then(n=>{ metas[p].cs=n?[...new Set(n.grams.map((g,i)=>g>0?n.colours[i]:'').filter(Boolean))]:[]; dots(p) }) }).catch(()=>{}).then(()=>{ busyMeta--; feed() }) } }
 function marks(){ const now=v&&v.live?ownFile(v.ps.filename):''; $$('#fL .card').forEach(e=>e.classList.toggle('now',!!now&&e.dataset.f===now)); if($('#fW')) text('#fW',!v||kind=='history'?'':v.live?'The highlighted file is printing now':v.lock) }
+function helped(m,fresh){ let e=explain(m.text,PAUSES); if(!e.known) e=explain(m.text,STOPS); if(!e.known) return `<p class="${fresh?'bad':''}" style="overflow-wrap:anywhere">${esc(short(m.text))}</p>`;
+  return `<p class="${fresh?'bad':''}" style="font-weight:600">${esc(e.title)}</p>${e.what?`<p>${esc(e.what)}</p>`:''}${stepList(e.steps.filter(x=>!/button below|^Click Resume/.test(x)))}` }
 function msgsPage(){ delete last['#mL']; $('#page').innerHTML='<div class="wrap p" id="mL"></div>'; msgsDraw(true) }
 function msgsDraw(fresh){
   const box=$('#mL'); if(!box||view!='messages') return; const l=errors.slice().reverse(), halt=v&&v.p=='halt'?String((s.webhooks||{}).state_message||'').trim():'', now=Date.now()/1000;
   if(fresh) box.dataset.to=seenTo; const to=+box.dataset.to;
-  html('#mL',(dueJobs.length?`<div class="msg" style="padding-bottom:14px"><p style="font-weight:600" class="hot">Maintenance due</p><p>${esc(dueJobs.filter(Boolean).join(', '))}</p><p class="muted">See the steps on the touchscreen: Settings, Maintenance.</p></div>`:'')+(halt?`<p class="bad" style="font-weight:600">The printer has stopped</p><p class="muted" style="white-space:pre-line;overflow-wrap:anywhere;margin-bottom:12px">${esc(halt)}</p>`:'')+(l.length?l.map(m=>`<div class="msg"><p class="${m.time>to?'bad':''}" style="overflow-wrap:anywhere">${esc(short(m.text))}</p><p class="muted">${new Date(m.time*1000).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</p></div>`).join(''):halt?'':'<p class="muted">No messages.</p>'));
+  html('#mL',(dueJobs.length?`<div class="msg" style="padding-bottom:14px"><p style="font-weight:600" class="hot">Maintenance due</p><p>${esc(dueJobs.filter(Boolean).join(', '))}</p><p class="muted">See the steps on the touchscreen: Settings, Maintenance.</p></div>`:'')+(halt?`<p class="bad" style="font-weight:600">The printer has stopped</p><p class="muted" style="white-space:pre-line;overflow-wrap:anywhere;margin-bottom:12px">${esc(halt)}</p>`:'')+(l.length?l.map(m=>`<div class="msg">${helped(m,m.time>to)}<p class="muted">${new Date(m.time*1000).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</p></div>`).join(''):halt?'':'<p class="muted">No messages.</p>'));
   // Read here is read on the touchscreen too
   if(v&&v.news&&!document.hidden){ seenTo=now; v.news=0; rpc('server.database.post_item',{namespace:'m1d_screen',key:'messages_seen',value:now}).catch(()=>{}) }
 }
@@ -951,7 +961,7 @@ async function filesWindow(){
 }
 function msgsWindow(){
   const l=errors.slice().reverse(), halt=v.p=='halt'?String((s.webhooks||{}).state_message||'').trim():'', now=Date.now()/1000;
-  open(top('Messages')+(halt?`<p class="bad" style="font-weight:600">The printer has stopped</p><p class="muted" style="white-space:pre-line;overflow-wrap:anywhere">${esc(halt)}</p>`:'')+(l.length?l.map(m=>`<div class="msg"><p class="${m.time>seenTo?'bad':''}" style="overflow-wrap:anywhere">${esc(short(m.text))}</p><p class="muted">${new Date(m.time*1000).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</p></div>`).join(''):halt?'':'<p class="muted">No messages.</p>')+`<p class="muted" style="margin-top:14px;font-size:14px">Device page ${esc(BUILD)}</p>`);
+  open(top('Messages')+(halt?`<p class="bad" style="font-weight:600">The printer has stopped</p><p class="muted" style="white-space:pre-line;overflow-wrap:anywhere">${esc(halt)}</p>`:'')+(l.length?l.map(m=>`<div class="msg"><p class="${m.time>seenTo?'bad':''}" style="overflow-wrap:anywhere">${esc(short(m.text))}</p><p class="muted">${new Date(m.time*1000).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</p></div>`).join(''):halt?'':'<p class="muted">No messages.</p>')+`<p class="muted" style="margin-top:14px;font-size:14px">Device page ${esc(BUILD)}</p>`);
   // Read here is read on the touchscreen too
   if(v.news){ seenTo=now; rpc('server.database.post_item',{namespace:'m1d_screen',key:'messages_seen',value:now}).catch(()=>{}); draw() }
 }
@@ -968,15 +978,17 @@ async function versRead(){
   vers={k,m,mod,boards:names.map(x=>[x=='mcu'?'Main board':x.slice(4).replace(/_/g,' '),((st||{}).status||{})[x]?.mcu_version||'']).filter(x=>x[1])}; if($('#vL')&&view=='versions') versDraw();
 }
 const cleanV=x=>String(x||'').replace(/-g[0-9a-f]{6,}/,'').replace(/-dirty.*$/,'')||'Not known';
+let boardsOpen=false;
 function versDraw(){
   const {k,m,mod,boards}=vers, row=(i,t,line,n,more='')=>`<div class="ver">${ic(i)}<div><b>${t}</b>${line?`<p class="muted">${line}</p>`:''}${more}</div><div class="vn">${n}</div></div>`;
   let l='';
   // Only a version that GitHub gave and that is not higher than the installed one is "the newest"
   const nums=x=>String(x||'').split('.').map(Number), higher=(a,b)=>{ a=nums(a); b=nums(b); for(let i=0;i<3;i++) if((a[i]||0)!=(b[i]||0)) return (a[i]||0)>(b[i]||0); return false };
   if(mod) l+=row('layers','M1D Unleashed',mod.byHand?'Installed by hand. Install it one time from a computer to update it on the touchscreen.':mod.fresh?`Version ${esc(mod.newest)} is ready. Start it on the touchscreen: Settings, System.`:mod.problem?esc(mod.problem):mod.run&&mod.run.state=='working'?'The update is in progress.':mod.none?'No version has been published yet.':!mod.newest?'Not checked yet.':higher(mod.newest,mod.installed)?`Version ${esc(mod.newest)} is available. The touchscreen shows more: Settings, System.`:'This is the newest version.',mod.byHand?'':esc(mod.installed),mod.fresh&&(mod.changes||[]).length?`<ul style="margin:6px 0 0;padding-left:20px">${mod.changes.slice(0,6).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'');
+  const fw=mod&&(mod.firmware||{}).now; if(fw) l+=row('nozzle','Sovol firmware',(mod.firmware.fits||{})[fw]?'M1D Unleashed supports this firmware.':'M1D Unleashed does not support this firmware yet.',esc('V'+String(fw).replace(/^V/i,'')));
   l+=row('external-link','Device page','This page updates itself.',esc(BUILD)); if(k) l+=row('gauge','Klipper','Moves and heats the printer',esc(cleanV(k.software_version))); if(m) l+=row('hard-drive','Moonraker','Connects this page to the printer',esc(cleanV(m.moonraker_version)));
-  if(boards.length) l+=row('cpu','Boards',boards.map(b=>`<span class="vb">${esc(b[0])}</span>`).join(''),boards.map(b=>`<span class="vb">${esc(cleanV(b[1]))}</span>`).join('')).replace('class="vn"','class="vn" style="align-self:end"');
-  $('#vL').innerHTML=l;
+  if(boards.length) l+=row('cpu','Boards','',boards.length,`<details ${boardsOpen?'open':''}><summary class="muted">Version of each board</summary>${boards.map(b=>`<p><span>${esc(b[0][0].toUpperCase()+b[0].slice(1))}</span><span>${esc(cleanV(b[1]))}</span></p>`).join('')}</details>`);
+  $('#vL').innerHTML=l; const d=$('#vL details'); if(d) d.ontoggle=()=>{ boardsOpen=d.open };
 }
 const PAGES={files:filesPage,messages:msgsPage,versions:versPage};
 dlg.addEventListener('cancel',e=>{ e.preventDefault(); redo?redo():close() });
@@ -1002,7 +1014,7 @@ for(const [id,f] of [['speed',x=>'M220 S'+x],['fan',x=>'M106 S'+Math.round(x*2.5
 const fine=d=>say('The height did not change',gcode(s.print_adjust?`NOZZLE_HEIGHT ADJUST=${d}`:`SET_GCODE_OFFSET Z_ADJUST=${d} MOVE=1`)); $('#zd').onclick=()=>fine(-.02); $('#zu').onclick=()=>fine(.02);
 $('#tA').onclick=()=>{tab.at='adj';draw()}; $('#tM').onclick=()=>{tab.at='mov';draw()};
 $('#sizes').onclick=e=>{if(e.target.dataset.n){size=+e.target.dataset.n;draw()}};
-$('#home').onclick=()=>{ own.homing=true; draw(); gcode('G28').catch(failed('The printer did not home')).then(()=>{own.homing=false;later()}) };
+$('#home').onclick=$('#homeB').onclick=()=>{ own.homing=true; draw(); gcode('G28').catch(failed('The printer did not home')).then(()=>{own.homing=false;later()}) };
 $('#pad').onclick=e=>{const b=e.target.closest('[data-m]');if(b&&!b.disabled){const [i,d]=b.dataset.m.split(',').map(Number);move(i,d)}};
 // The slicer's window has no real full screen, so the picture fills the whole page
 const wide=on=>{ $('#cam').classList.toggle('wide',on); $('#full').setAttribute('aria-label',on?'Back to the page':'Full screen'); $('#full').innerHTML=ic(on?'x':'maximize') };
@@ -1012,7 +1024,7 @@ addEventListener('keydown',e=>{ if(e.key=='Escape'&&!dlg.open) wide(false) });
 new ResizeObserver(()=>{ const c=$('#cam'); if(!c.classList.contains('wide')&&c.clientWidth) c.style.setProperty('--high',Math.ceil(c.clientWidth*9/16)+'px') }).observe($('#cam'));
 new ResizeObserver(e=>{ const j=$('#job'); j.classList.toggle('tall',j.clientHeight>=230&&j.clientWidth>=680); const roomy=j.clientHeight>=330; j.classList.toggle('roomy',roomy); $('#more').hidden=!roomy }).observe($('#job'));
 // Mainsail opens inside this page, because the slicer has no button to go back
-const frame=$('#mainsail'); const mainsail=on=>{ if(on&&!frame.src) frame.src='/'; frame.hidden=!on; html('#toMain',on?ic('arrow-left')+'Device page':'Mainsail'); show() }; $('#toMain').onclick=()=>mainsail(frame.hidden);
+const frame=$('#mainsail'); const mainsail=on=>{ if(on&&!frame.src) frame.src='/'; frame.hidden=!on; html('#toMain',on?ic('arrow-left')+'Device page':'<svg class="logo" aria-hidden="true"><use href="#i-mainsail"/></svg>Mainsail'); show() }; $('#toMain').onclick=()=>mainsail(frame.hidden);
 $('#pict').onload=()=>{ $('#pict').hidden=false; camFail=0; note() }; $('#pict').onerror=()=>{ $('#pict').hidden=true; note(); if($('#pict').getAttribute('src')){ camFail++; setTimeout(camera,Math.min(3000*camFail,30000)) } };
 document.addEventListener('visibilitychange',()=>{ camera(); if(!document.hidden) filRead() });
 self.modeShown=()=>{for(const k in last)if(/\.(sp|path)$/.test(k))delete last[k];if(v)draw()};

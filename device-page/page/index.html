@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="20-5ee2a943"><head><meta charset="utf-8">
+<html lang="en" data-build="22-6c0747c6"><head><meta charset="utf-8">
 <title>Sovol M1D device page</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>{
@@ -14,8 +14,8 @@ mode(); M.addEventListener('change',()=>mode()); new MutationObserver(()=>mode()
 @font-face{font-family:Barlow;font-weight:400;src:url(barlow-latin-400-normal.woff2)}
 @font-face{font-family:Barlow;font-weight:500;src:url(barlow-latin-500-normal.woff2)}
 @font-face{font-family:Barlow;font-weight:600;src:url(barlow-latin-600-normal.woff2)}
-:root{color-scheme:dark;--bg:#000;--panel:#262c33;--btn:#46505b;--press:#5c6874;--line:#56616d;--muted:#d3d9de;--ink:#fff;--dark:#121518;--ok:#5bd898;--hot:#ffbd73;--bad:#ff7a70;--stop:#d12f2f;--time:#a5dbff;--push:#c58bff;--frame:#8b949d;--faded:#66727f;--main:#fff;--mainT:#121518;--mainD:#c9ced3;--well:#181c21;--rule:#3b444e;--hov:#ffffff0d;--hollow:#121518;--tube:#121518;--core:#3a4149;--pic:#000;--onbad:#121518}
-:root[data-mode=light]{color-scheme:light;--bg:#e1e6ea;--panel:#fff;--btn:#bcc8d2;--press:#9bacb9;--line:#8494a1;--muted:#3d4852;--ink:#121518;--ok:#0b7a43;--hot:#8f4700;--bad:#c0261c;--time:#0d3f7a;--push:#7a35c4;--frame:#66727f;--faded:#a9b4be;--main:#1b2229;--mainT:#fff;--mainD:#3c4650;--well:#e1e6ea;--rule:#cfd7dd;--hov:#0000000d;--hollow:#fff;--tube:#a9b4be;--core:#cfd7dd;--pic:#e1e6ea;--onbad:#fff}
+:root{color-scheme:dark;--bg:#000;--panel:#262c33;--btn:#46505b;--press:#5c6874;--line:#56616d;--muted:#d3d9de;--ink:#fff;--dark:#121518;--ok:#5bd898;--hot:#ffbd73;--bad:#ff7a70;--stop:#d12f2f;--time:#a5dbff;--push:#c58bff;--frame:#8b949d;--faded:#66727f;--main:#fff;--mainT:#121518;--mainD:#c9ced3;--well:#181c21;--rule:#3b444e;--hov:#ffffff0d;--hollow:#121518;--tube:#121518;--core:#3a4149;--pic:#000;--onbad:#121518;--edge:#66727f}
+:root[data-mode=light]{color-scheme:light;--bg:#e1e6ea;--panel:#fff;--btn:#bcc8d2;--press:#9bacb9;--line:#8494a1;--muted:#3d4852;--ink:#121518;--ok:#0b7a43;--hot:#8f4700;--bad:#c0261c;--time:#0d3f7a;--push:#7a35c4;--frame:#66727f;--faded:#a9b4be;--main:#1b2229;--mainT:#fff;--mainD:#3c4650;--well:#e1e6ea;--rule:#cfd7dd;--hov:#0000000d;--hollow:#fff;--tube:#a9b4be;--core:#cfd7dd;--pic:#e1e6ea;--onbad:#fff;--edge:#000}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.35 Barlow,"Helvetica Neue",Arial,sans-serif;display:flex;flex-direction:column;overflow-x:clip}
@@ -89,7 +89,7 @@ input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:var(
 #pad{display:flex;gap:14px;justify-content:center}.cross,.z{flex:none}
 .cross{display:grid;grid-template-columns:repeat(3,54px);grid-auto-rows:50px;gap:6px}
 .cross .b,.z .b{padding:0;min-height:0;flex-direction:row;gap:4px;font-size:15px}
-.z{display:grid;grid-template-rows:repeat(3,50px);gap:6px;width:92px;text-align:center}
+.z{display:grid;grid-template-rows:repeat(3,50px);gap:6px;width:112px;text-align:center}
 .z div{align-self:center;font-size:14px;line-height:1.25}
 .sizes{display:flex;gap:6px;justify-content:center;margin-top:10px}.sizes .b{min-height:36px;padding:0 14px;font-size:15px}
 .sizes [aria-pressed=true]{background:var(--main);color:var(--mainT)}
@@ -160,11 +160,15 @@ dialog.steps3{width:min(780px,calc(100vw - 32px))}dialog.wide,dialog.ask{width:m
 #job{grid-template-columns:104px minmax(0,1fr) 118px;column-gap:14px}#pic{width:104px;height:104px}#acts{width:118px}#pc{font-size:36px}#left{font-size:18px}}
 @media(max-width:1080px){main{grid-template-columns:minmax(0,1fr);min-height:0;align-content:start}#job{grid-template-columns:150px minmax(0,1fr) 136px}#pic{width:150px;height:130px}#acts{width:136px}#pc{font-size:46px}#left{font-size:22px}#cam{flex:none;min-height:0}}
 @media(max-width:1240px){#nav button{min-width:0;padding:0 12px}}@media(max-width:1000px){#nav button{padding:0 6px}}
-@media(max-width:900px){.hl,.hr{display:contents}#nav{order:9;width:100%}#nav button{padding:0 6px}#state{flex:1}.rows .card{grid-template-columns:60px minmax(0,1fr)}.rows .low{grid-column:2;display:flex;text-align:left;justify-content:flex-start}}
+@media(max-width:900px){.hl,.hr{display:contents}#nav{order:9;width:100%}#nav button{padding:0 6px}#state{flex:1}.rows .card{grid-template-columns:60px minmax(0,1fr)}.rows .low{grid-column:2;display:flex;text-align:left;justify-content:flex-start}.rows .card{row-gap:0}.rows .pi{grid-row:1/3}}
 @media(max-width:560px){#nav .i{display:none}#nav button{font-size:15px;gap:4px;padding:0 2px}#nav .count{min-width:16px;padding:0 4px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ph p{text-align:left;flex:1 0 100%}#page{padding-inline:12px}header,main{padding-inline:12px}#job{grid-template-columns:84px minmax(0,1fr)}#pic{width:84px;height:80px}#job.plain>div:nth-child(2){min-height:143.7px;display:grid;align-content:center}#job.plain #name{font-size:20px}#acts{grid-column:1/-1;flex-direction:row;width:auto;min-height:0;align-self:stretch}#acts .b{flex:1}#ctl{grid-template-columns:minmax(0,1fr)}#ctl .ctab{margin-top:12px}.p{padding:12px}#fil{padding-inline:4px}.h .mat{font-size:13px}.h svg.sp{width:44px;height:42px}.h .id{font-size:16px}#pc{font-size:36px}#left{font-size:18px}#ctl .ctab{height:304px}#fil .head{flex-wrap:wrap}#heads{overflow-x:auto;grid-template-columns:repeat(7,74px)}}
 /* the temperatures stay easy to read when a job holds the printer */
 #bed.read,#noz.read{opacity:1}
 @media(min-width:1081px) and (max-width:1160px){#job.plain #name{font-size:21px;letter-spacing:-.02em}#what{letter-spacing:-.02em;font-size:15px}}
+#toMain{background:#000;color:#fff;box-shadow:inset 0 0 0 1px var(--edge)}#toMain:hover{background:#2b2f34}.logo{width:23px;height:20px;flex:none}
+.ver details summary{cursor:pointer;padding:6px 0}.ver details p{display:flex;justify-content:space-between;gap:16px;max-width:420px;line-height:24px}
+.nm{display:flex;align-items:center;gap:8px}.nm .name{flex:1}.cs{display:flex;gap:4px;flex:none}.grid .card{position:relative}.grid .cs{position:absolute;left:18px;top:18px;flex-direction:column}.cs i{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px #0005}:root:not([data-mode=light]) .cs i{box-shadow:inset 0 0 0 1px #fff6}
+#mL .todo{margin:6px 0}#fS{width:180px;height:44px;border:0;border-radius:10px;background:var(--panel);padding:0 12px;font-weight:500;color:var(--ink)}.tot{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:14px 0;border-bottom:1px solid var(--rule)}.tot>div{display:grid;gap:2px}.tot b{font-size:24px;font-weight:600}@media(max-width:700px){.tot{grid-template-columns:1fr 1fr}}@media(max-width:560px){#fS{flex:1 0 100%}.grid .cs{gap:3px;top:16px;left:16px}.grid .cs i{width:11px;height:11px}}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="i-nozzle" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="11" rx="2"/><path d="M8 14l3 5h2l3-5"/></symbol>
@@ -199,12 +203,14 @@ dialog.steps3{width:min(780px,calc(100vw - 32px))}dialog.wide,dialog.ask{width:m
 <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
 <symbol id="i-cpu" viewBox="0 0 24 24"><path d="M12 20v2" /> <path d="M12 2v2" /> <path d="M17 20v2" /> <path d="M17 2v2" /> <path d="M2 12h2" /> <path d="M2 17h2" /> <path d="M2 7h2" /> <path d="M20 12h2" /> <path d="M20 17h2" /> <path d="M20 7h2" /> <path d="M7 20v2" /> <path d="M7 2v2" /> <rect x="4" y="4" width="16" height="16" rx="2" /> <rect x="8" y="8" width="8" height="8" rx="1" /></symbol>
 <symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+<!-- The Mainsail logo, unchanged. From github.com/mainsail-crew/mainsail, GPL version 3 -->
+<symbol id="i-mainsail" viewBox="0 0 599.38 523.11"><path fill="#D41216" d="M382.29,142.98L132.98,522.82L0,522.68L344.3,0l0,0C352.18,49.06,365.2,97.68,382.29,142.98"/><path fill="#D41216" d="M413.28,213.54L208.5,522.92l132.94,0.19l135.03-206.33l0,0C452.69,284.29,431.53,249.77,413.28,213.54 L413.28,213.54"/><path fill="#D41216" d="M599.38,447.69l-49.25,75.42L417,522.82l101.6-153.67l0,0C543.48,397.35,570.49,423.61,599.38,447.69 L599.38,447.69z"/></symbol>
 </svg>
 
 <header><div class="hl"><h1>Sovol M1D</h1><span id="state" class="muted"></span><span class="sp" id="noNav" hidden></span></div>
 <nav class="tabs" id="nav" aria-label="Pages"><button data-v="status"><svg class="i"><use href="#i-gauge"/></svg><span>Status</span></button><button data-v="files" id="files"><svg class="i"><use href="#i-hard-drive"/></svg><span>Files</span></button><button data-v="messages" id="bell"><svg class="i"><use href="#i-bell"/></svg><span>Messages</span><b class="count" id="news" hidden></b></button><button data-v="versions"><svg class="i"><use href="#i-cpu"/></svg><span>Versions</span></button></nav><div class="hr">
 <button class="b" id="files2" hidden><svg class="i"><use href="#i-hard-drive"/></svg>Files</button><button class="b sq" id="bell2" aria-label="Messages" hidden></button>
-<button class="b" id="toMain">Mainsail</button></div></header>
+<button class="b" id="toMain"><svg class="logo" aria-hidden="true"><use href="#i-mainsail"/></svg>Mainsail</button></div></header>
 
 <main><div class="col">
 <section class="p" id="cam" aria-label="Camera">
@@ -241,8 +247,8 @@ dialog.steps3{width:min(780px,calc(100vw - 32px))}dialog.wide,dialog.ask{width:m
  <span></span><button class="b" data-m="1,1"><svg class="i"><use href="#i-arrow-up"/></svg>Y</button><span></span>
  <button class="b" data-m="0,-1"><svg class="i"><use href="#i-arrow-left"/></svg>X</button><button class="b" id="home" aria-label="Home axes" title="Home axes"><svg class="i"><use href="#i-locate-fixed"/></svg></button><button class="b" data-m="0,1">X<svg class="i"><use href="#i-arrow-right"/></svg></button>
  <span></span><button class="b" data-m="1,-1"><svg class="i"><use href="#i-arrow-down"/></svg>Y</button><span></span></div>
- <div class="z"><button class="b" data-m="2,-1"><svg class="i"><use href="#i-arrow-up"/></svg>Raise</button><div class="muted">Bed gap<br><b id="gap" style="color:var(--ink)"></b></div><button class="b" data-m="2,1"><svg class="i"><use href="#i-arrow-down"/></svg>Lower</button></div></div>
- <div class="sizes" id="sizes"></div><p class="why" id="movWhy"></p></div>
+ <div class="z"><button class="b" data-m="2,-1"><svg class="i"><use href="#i-arrow-up"/></svg>Bed up</button><div class="muted">Gap<br><b id="gap" style="color:var(--ink)"></b></div><button class="b" data-m="2,1"><svg class="i"><use href="#i-arrow-down"/></svg>Bed down</button></div></div>
+ <div class="sizes" id="sizes"></div><div class="sizes" id="toHome" hidden><button class="b main" id="homeB"><svg class="i"><use href="#i-locate-fixed"/></svg>Home axes</button></div><p class="why" id="movWhy"></p></div>
 </div></section>
 <section class="p" id="fil" aria-label="Filament"><div class="head"><h2>Filament</h2><span id="filNote" class="muted" style="font-size:14px"></span></div><div id="heads"></div></section>
 </div></main>
@@ -250,4 +256,4 @@ dialog.steps3{width:min(780px,calc(100vw - 32px))}dialog.wide,dialog.ask{width:m
 <iframe id="mainsail" title="Mainsail" hidden></iframe>
 <dialog id="dlg" tabindex="-1"></dialog>
 <!-- Tabs: take a name out of the list to leave that tab out. Files and Messages then open as windows, as in version 10 -->
-<script>M1D_FILAMENT_SAVE=true;M1D_TABS=['files','messages','versions']</script><script src="app.js?v=5ee2a943"></script></body></html>
+<script>M1D_FILAMENT_SAVE=true;M1D_TABS=['files','messages','versions']</script><script src="app.js?v=6c0747c6"></script></body></html>

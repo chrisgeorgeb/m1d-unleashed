@@ -1213,6 +1213,7 @@ REPORT_TEXT = """Help improve by allowing anonymous error reporting. This is opt
           that identifies your printer. The receiver sees your network address when a message
           arrives, like every website. The reports are stored without it.
   When:   at most once a day, in one message to %s. Never during a print.
+          The first one goes out soon after the install, and one after each update.
   Example, a toolhead could not be picked up:
     {"type": "error", "day": "2027-01-15", "version": "0.1.6", "firmware": "186",
      "cause": "pick_up", "count": 1, "step": null, "error": null, "where": [],
@@ -1249,23 +1250,34 @@ def ask_reports(pkg):
             return REPORT_CHOICES['on' if said[0] == 'y' else 'off']
 
 def save_reports(pkg, choice):
+    counted = load_json(REPORTS + 'choice.json', {}).get('counted')
+    if not choice:
+        # An install that wasn't sent yet is deleted here, so nobody knows of it
+        if any(r.get('type') == 'install' for f in ('queue.json', 'installs.json')
+               for r in load_json(REPORTS + f, []) if isinstance(r, dict)):
+            counted = None
     write(REPORTS + 'choice.json', json.dumps(dict(
-        on=choice, text=pkg.manifest['reports']['text'], day=time.strftime('%Y-%m-%d', time.gmtime()))))
+        on=choice, text=pkg.manifest['reports']['text'],
+        day=time.strftime('%Y-%m-%d', time.gmtime()), counted=counted)))
     if not choice:
         for f in ('queue.json', 'installs.json'):
             if os.path.exists(REPORTS + f):
                 os.remove(REPORTS + f)
 
-def count_install(pkg, before, failed=False):
-    """For m1d_report, which puts it with the others"""
-    if not report_choice(pkg) or (before == pkg.version and not failed):
+def count_install(pkg, what, again=False):
+    """For m1d_report, which sends it soon. The same version again only counts if the owner
+    allowed reports after its install"""
+    choice = load_json(REPORTS + 'choice.json', {})
+    if not report_choice(pkg) or (again and choice.get('counted') == pkg.version):
         return
     try:
         firmware = re.match(r'(\d{1,6})(?:_\d+)*\Z', sovol_version())      # 187 for 187_10_1001
         write(REPORTS + 'installs.json', json.dumps(load_json(REPORTS + 'installs.json', []) + [dict(
             type='install', day=time.strftime('%Y-%m-%d', time.gmtime()), version=pkg.version,
             firmware=firmware.group(1) if firmware else 'unknown',
-            what='failed' if failed else 'update' if before else 'new')]))
+            what=what)]))
+        if what != 'failed':
+            write(REPORTS + 'choice.json', json.dumps(dict(choice, counted=pkg.version)))
     except (OSError, TypeError):
         pass                            # never a reason to stop an install
 
@@ -1275,6 +1287,9 @@ def cmd_reports(pkg, args):
         return
     if args.choice:
         save_reports(pkg, REPORT_CHOICES[args.choice])
+        state = load_json(STATE + 'state.json', {})
+        if state.get('version') == pkg.version:
+            count_install(pkg, state.get('how', 'new'), again=True)
     choice = report_choice(pkg)
     print(report_text(pkg))
     print("\nReports are %s%s." % ('on' if choice else 'off',
@@ -1559,15 +1574,19 @@ def cmd_install(pkg, args):
                     print("NOTE: left out %s, because %s" % (n, pkg.no_place(n)))
                 else:
                     args.with_.append(n)
+    before, how = printer.state.get('version'), printer.state.get('how', 'new')
     asked = printer.state.get('asked', {'with': [], 'without': []})
     if all_back:
         asked = dict(asked, without=[])
     if saved and not printer.state:
         # The disk was cleared as well: what was in then goes in again
         state = saved[0].get('m1d-unleashed-state/state.json', b'{}').decode()
-        asked = json.loads(state).get('asked', asked)
+        state = json.loads(state)
+        asked, before = state.get('asked', asked), state.get('version')
         asked['with'] = asked['with'] + [n for n in saved[1]['parts'] if n in pkg.add_ons
                                          and pkg.add_ons[n]['kind'] == 'trial']
+    if before != pkg.version:
+        how = 'update' if before else 'new'
     # Earlier choices stay, unless an add-on no longer exists
     asked = {k: set(v) & set(pkg.add_ons) for k, v in asked.items()}
     with_ = sorted((asked['with'] | set(args.with_)) - set(args.without))
@@ -1644,7 +1663,7 @@ def cmd_install(pkg, args):
     writes[STATE + 'installed/Macro.cfg.patch'] = pkg.patch
     writes[STATE + 'sovol/Macro.cfg'] = printer.macro
     writes[STATE + 'state.json'] = json.dumps(dict(
-        version=pkg.version, add_ons=chosen, files=files, macro_defaults=defaults,
+        version=pkg.version, how=how, add_ons=chosen, files=files, macro_defaults=defaults,
         places={f: os.path.relpath(pkg.path(f), HOME) for f in files},
         services=services.was, moonraker=lines, sovol=sovol_package(),
         asked={'with': with_, 'without': without},
@@ -1702,13 +1721,12 @@ def cmd_install(pkg, args):
     if 'm1d_report' in chosen and pkg.manifest['reports']['address']:
         print("Reports are %s. Change it: python3 m1d.py reports %s"
               % (('on', 'off') if reports else ('off', 'on')))
-    before = printer.state.get('version')
     try:
         finish(args, keep, services, moon, pkg.fetched.values())
     except Stop:
-        count_install(pkg, before, failed=True)
+        count_install(pkg, 'failed')
         raise
-    count_install(pkg, before)
+    count_install(pkg, how, again=before == pkg.version)
     keep_package()
     if not set_units('m1d_update' in chosen):
         print("NOTE: after a firmware update by Sovol, the upgrades can't come back by themselves."

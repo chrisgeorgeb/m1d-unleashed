@@ -5,7 +5,7 @@
 // m1d.py decides everything about the printer: if the package fits, if a print is running, and
 // what to put back after a fault.
 //
-// The window is a page in your browser. This program serves it, and only to this computer.
+// The window shows page.html, see window.go. This program serves the page, and only to this computer.
 // The password stays in memory and is gone when the program ends.
 //
 // build.py makes the programs. test/window.mjs tests it on a pretend printer.
@@ -17,7 +17,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
-	_ "embed"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -37,6 +37,12 @@ import (
 //go:embed page.html
 var page []byte
 
+//go:embed scene.js
+var scene []byte
+
+//go:embed fonts/*.woff2
+var fonts embed.FS
+
 //go:embed LICENSE-go.txt
 var licence []byte
 
@@ -44,6 +50,11 @@ var (
 	mu   sync.Mutex
 	pr   = &printer{}
 	seen = time.Now() // when the page asked for something
+
+	windowed bool                // the page is in our own window, not in a browser
+	closing  bool                // the owner wants to close the window in the middle of a job
+	refused  = map[string]bool{} // printers that refused the standard password
+	greet    sync.Once
 )
 
 func current() *printer {
@@ -58,7 +69,50 @@ func quit() {
 	os.Exit(0)
 }
 
+// removeLater deletes the folder of a web view that has just stopped and may still hold its files
+func removeLater(folder string) {
+	for i := 0; i < 20 && os.RemoveAll(folder) != nil; i++ {
+		time.Sleep(150 * time.Millisecond)
+	}
+}
+
+// inBrowser shows the page in a tab of the browser, and ends the program when that is closed
+func inBrowser(at string) {
+	mu.Lock()
+	windowed, seen = false, time.Now()
+	mu.Unlock()
+	openBrowser(at)
+	for { // a page that is gone without a word
+		time.Sleep(20 * time.Second)
+		mu.Lock()
+		gone := time.Since(seen) > 5*time.Minute
+		mu.Unlock()
+		if gone && !busy() {
+			quit()
+		}
+	}
+}
+
+// Only these pages can be opened from the window
+var pages = regexp.MustCompile(`^https://(chrisgbrown\.com|github\.com/chrisgeorgeb)/m1d-unleashed(/[A-Za-z0-9/_.-]*)?(#[a-z0-9-]*)?$`)
+
+func openPage(r io.Reader) (any, error) {
+	var q struct{ Page string }
+	json.NewDecoder(r).Decode(&q)
+	switch {
+	case q.Page == "settings" && runtime.GOOS == "darwin":
+		q.Page = "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork"
+	case !pages.MatchString(q.Page):
+		return nil, errors.New("There is no such page.")
+	}
+	openBrowser(q.Page)
+	return "ok", nil
+}
+
 func openBrowser(at string) {
+	if at == "" {
+		return
+	}
 	switch runtime.GOOS {
 	case "windows":
 		exec.Command("rundll32", "url.dll,FileProtocolHandler", at).Start()
@@ -91,8 +145,25 @@ func signIn(r io.Reader) (any, error) {
 	if !f.M1D && !q.Sure {
 		return map[string]any{"unsure": true}, nil
 	}
+	// Without a password: try the standard one, only on an M1D, and only until it was refused once
+	first := q.Password == ""
+	if first {
+		mu.Lock()
+		known := refused[q.Address]
+		mu.Unlock()
+		if !f.M1D || known {
+			return map[string]any{"password": true, "name": f.Name}, nil
+		}
+		q.Password = standardPassword
+	}
 	p := &printer{address: q.Address, password: q.Password}
 	if _, err := p.connect(); err != nil {
+		if first && err == errRefused {
+			mu.Lock()
+			refused[q.Address] = true
+			mu.Unlock()
+			return map[string]any{"password": true, "name": f.Name}, nil
+		}
 		return nil, err
 	}
 	mu.Lock()
@@ -101,11 +172,14 @@ func signIn(r io.Reader) (any, error) {
 	return map[string]string{"name": f.Name}, nil
 }
 
+func init() { runtime.LockOSThread() } // a window belongs to the first thread
+
 func main() {
 	only := flag.String("look", "", "for tests: look only at this address")
 	flag.StringVar(&sshPort, "ssh", sshPort, "for tests: SSH port of the printer")
 	flag.StringVar(&moonPort, "moonraker", moonPort, "for tests: Moonraker's port")
 	flag.StringVar(&releases, "from", releases, "for tests: where the releases are")
+	flag.IntVar(&refuse, "refuse", 0, "for tests: so many searches are refused, as on a Mac that waits for an answer")
 	quiet := flag.Bool("no-browser", false, "only print the address of the window")
 	flag.Parse()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -116,7 +190,11 @@ func main() {
 	b := make([]byte, 16)
 	rand.Read(b)
 	key, host := hex.EncodeToString(b), l.Addr().String()
-	at := "http://" + host + "/#" + key
+	at := "http://" + host + "/"
+	if runtime.GOOS == "darwin" || refuse > 0 {
+		at += "?mac"
+	}
+	at += "#" + key
 
 	// Another page in the same browser must not be able to use this program: it doesn't know the
 	// key, and can't use another name for this address either
@@ -132,6 +210,7 @@ func main() {
 			mu.Lock()
 			seen = time.Now()
 			mu.Unlock()
+			greet.Do(func() { fmt.Println("The window is open") })
 			// Windows loses the answer if a part of the question was not read
 			body, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 10000))
 			v, err := f(bytes.NewReader(body))
@@ -150,8 +229,25 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
 		w.Write(page)
+	})
+	http.HandleFunc("/scene.js", func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != host {
+			http.Error(w, "no", 404)
+			return
+		}
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Write(scene)
+	})
+	http.HandleFunc("/fonts/", func(w http.ResponseWriter, r *http.Request) {
+		b, err := fonts.ReadFile(r.URL.Path[1:])
+		if r.Host != host || err != nil {
+			http.Error(w, "no", 404)
+			return
+		}
+		w.Header().Set("Content-Type", "font/woff2")
+		w.Write(b)
 	})
 	http.HandleFunc("/licences", func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host {
@@ -162,9 +258,8 @@ func main() {
 		fmt.Fprintf(w, "M1D Unleashed Setup is free software under the GNU General Public License, version 3, without any warranty.\nThe source and the full text are at https://github.com/chrisgeorgeb/m1d-unleashed\n\n%s", licence)
 	})
 	answer("/find", func(io.Reader) (any, error) {
-		fmt.Println("The window is open")
 		if *only != "" {
-			return find([]string{*only}), nil
+			return find([]string{*only}, nil), nil
 		}
 		return find(homeAddresses()), nil
 	})
@@ -188,13 +283,32 @@ func main() {
 		if now == nil {
 			return nil, nil
 		}
-		return *now, nil
+		mu.Lock()
+		defer mu.Unlock()
+		p := struct {
+			job
+			Closing bool `json:"closing"`
+		}{*now, closing}
+		closing = false
+		return p, nil
 	})
-	answer("/quit", func(io.Reader) (any, error) {
-		if busy() {
+	answer("/open", openPage)
+	answer("/quit", func(r io.Reader) (any, error) {
+		var q struct{ Sure bool }
+		json.NewDecoder(r).Decode(&q)
+		if busy() && !q.Sure {
 			return nil, errors.New("The printer is still busy. Wait until it is ready.")
 		}
-		time.AfterFunc(300*time.Millisecond, quit)
+		time.AfterFunc(300*time.Millisecond, func() {
+			mu.Lock()
+			w := windowed
+			mu.Unlock()
+			if w {
+				closeWindow()
+			} else {
+				quit()
+			}
+		})
 		return "ok", nil
 	})
 	// The page was closed or loaded again. Only a page that is loaded again asks for more
@@ -207,27 +321,29 @@ func main() {
 		left := time.Now()
 		time.AfterFunc(8*time.Second, func() {
 			mu.Lock()
-			back := seen.After(left)
+			back := seen.After(left) || windowed
 			mu.Unlock()
 			if !back && !busy() {
 				quit()
 			}
 		})
 	})
-	go func() { // a page that is gone without a word
-		for {
-			time.Sleep(20 * time.Second)
-			mu.Lock()
-			gone := time.Since(seen) > 5*time.Minute
-			mu.Unlock()
-			if gone && !busy() {
-				quit()
-			}
-		}
-	}()
+	go http.Serve(l, nil)
 	fmt.Println(at)
-	if !*quiet {
-		openBrowser(at)
+	if *quiet {
+		inBrowser("")
 	}
-	http.Serve(l, nil)
+	windowed = true
+	if openWindow(at) == nil {
+		quit()
+	}
+	fmt.Println("No web view here, so another program shows the page")
+	windowed = false
+	if plainWindow(at) != nil {
+		inBrowser(at)
+	}
+	for busy() { // the window is closed, and the printer works on
+		time.Sleep(time.Second)
+	}
+	quit()
 }

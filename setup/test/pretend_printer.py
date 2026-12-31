@@ -3,7 +3,8 @@ Moonraker, an SSH server and the releases on GitHub. python3 pretend_printer.py 
 Prints one JSON line, then
 reads commands: print, idle, bad (Klipper doesn't start next), other (not an M1D), m1d, lose (no
 network for 4 s), release VERSION SETUP (the newest release has these numbers), damaged (its
-download has a fault), none (nothing is published), newer and older (another version is installed), clean (is everything as before)"""
+download has a fault), none (nothing is published), newer and older (another version is installed), changed and standard (the password is 'right', or
+Sovol's), tries (the refused passwords), clean (is everything as before)"""
 import hashlib, http.server, io, json, os, shutil, subprocess, sys, tarfile, threading
 repo, program = [os.path.abspath(a) for a in sys.argv[1:3]]
 def use(name, *args):
@@ -39,7 +40,9 @@ bins = b.d + '/bin/'; os.makedirs(bins)
 for n, x in dict(sudo='[ "$1" = -n ] && shift\nexec "$@"', systemctl='echo "$@" >> %s/systemctl.log' % b.d).items():
     open(bins + n, 'w').write('#!/bin/sh\n' + x + '\n'); os.chmod(bins + n, 0o755)
 env = dict(os.environ, HOME=b.home, PATH=bins + ':' + os.environ['PATH'], M1D_HOME=b.home, M1D_START_WAIT='4', M1D_MOONRAKER='http://127.0.0.1:%d' % A['PORT'],
-           M1D_VERSION_FILE=b.d + '/version', M1D_ROOT=s.root, M1D_PROGRAM_SHA=s.env['M1D_PROGRAM_SHA'], PYTHONDONTWRITEBYTECODE='1')
+           M1D_VERSION_FILE=b.d + '/version', M1D_ROOT=s.root, M1D_PROGRAM_SHA=s.env['M1D_PROGRAM_SHA'], PYTHONDONTWRITEBYTECODE='1', PASSWORD=b.d + '/password')
+def password(p): open(b.d + '/password', 'w').write(p)
+password('sovol')
 ssh = subprocess.Popen([program], env=env, stdout=subprocess.PIPE)
 clean, screen = b.all(), s.all()
 print(json.dumps(dict(ssh=int(ssh.stdout.readline()), moonraker=A['PORT'], github=github.server_port, home=b.home)), flush=True)
@@ -53,6 +56,8 @@ for line in sys.stdin:
     if w == 'damaged': k = [x for x in files if x.endswith('.gz')][0]; files[k] = files[k][:-50]
     if w == 'none': files.clear()
     if w == 'asked': r = [x for x in asked if x.endswith('.gz')]
+    if w in ('changed', 'standard'): password('right' if w == 'changed' else 'sovol')
+    if w == 'tries': r = open(b.d + '/password.no').read().split() if os.path.exists(b.d + '/password.no') else []
     if w == 'lose': ssh.send_signal(10)
     if w in ('newer', 'older'):
         f = b.home + '/m1d-unleashed-state/state.json'; j = json.load(open(f)); j['version'] = '9.0.0' if w == 'newer' else '0.0.1'; json.dump(j, open(f, 'w'))

@@ -14,7 +14,7 @@ Item {
     property var chosen: []
     readonly property var picks: known || chosen.indexOf(0) >= 0 ? chosen : [0].concat(chosen)      // the bed sensor comes first if it was never done
     // How long a step takes: the same number as on the page that starts it
-    function secs(a) { var c = jobs.calibrations.filter(function(x) { return x.sovol === a[0] })[0]; return c ? c.seconds : a[2] * 60 }
+    function secs(a) { var c = jobs.calibrations.filter(function(x) { return x.sovol === a[0] })[0]; return (c ? c.seconds : a[2] * 60) - (a[0] === 4 && tipSoon ? ui.tipHomes : 0) }
     property int step: -1
     property real began: 0          // when this step started, and how long each one before it took
     property var took: ({})
@@ -52,7 +52,9 @@ Item {
     property real seen: 0           // the time of the last line that was read
     readonly property var heads: [0, 1, 2, 3, 4, 5, 6].filter(function(n) { return n === 0 || ui.active(n) || !ui.knows })
     readonly property int head: step !== 5 ? -1 : again >= 0 ? again : tip === 1 ? first : tip === 2 ? 0 : tip >= 3 && tip < 10 ? tip - 3 : -1
-    readonly property var tipTimes: ui.tipTimes
+    // After Axis Homing or X Carriage Alignment in the same run the preparation is short
+    readonly property bool tipSoon: picks.indexOf(1) >= 0 || picks.indexOf(3) >= 0
+    readonly property var tipTimes: ui.tipTimes.map(function(n, i) { return n - (i === 0 && page.tipSoon ? ui.tipHomes : 0) })
     readonly property real tipLeft: {
         if (step !== 5) return 0
         var m = again >= 0 ? Math.max(3, 95 + ui.tipMore - Math.max(0, tick - againFrom)) + tipTimes[10] : Math.max(3, tipTimes[tip] - Math.max(0, tick - tipFrom))

@@ -34,6 +34,11 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund --ignore-scripts puppeteer-core@26
           node test/window.mjs
+      - name: Its own window on Linux
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-0 xvfb
+          mkdir -p /tmp/linux && tar xzf setup/out/M1D-Unleashed-Setup-linux-x86_64.tar.gz -C /tmp/linux
+          xvfb-run -a python3 setup/test/start.py /tmp/linux/m1d-unleashed-setup/m1d-unleashed-setup
   windows:
     name: Build and start it on Windows
     runs-on: windows-latest

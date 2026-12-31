@@ -1,4 +1,4 @@
-// A pretend printer's SSH server: password "right", runs commands here with the given environment
+// A pretend printer's SSH server: the password is in the file PASSWORD, refusals go to PASSWORD.no. Runs commands here with the given environment
 package main
 
 import (
@@ -19,8 +19,13 @@ import (
 
 func main() {
 	c := &ssh.ServerConfig{PasswordCallback: func(m ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
-		if m.User() == "sovol" && string(p) == "right" {
+		f := os.Getenv("PASSWORD")
+		if want, _ := os.ReadFile(f); m.User() == "sovol" && string(p) == string(want) {
 			return nil, nil
+		}
+		if n, err := os.OpenFile(f+".no", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+			fmt.Fprintln(n, "no")
+			n.Close()
 		}
 		return nil, errors.New("no")
 	}}

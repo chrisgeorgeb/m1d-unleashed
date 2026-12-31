@@ -87,6 +87,51 @@ def t_install_is_counted():
     b.ok('install'); s.look(); assert installs(s) == ['new', 'update'], s.waits()
     one['Moon'].starts = ['error', 'ready']; assert b.run('install', '--restart') != 0; s.look()
     assert installs(s) == ['new', 'update', 'failed'], s.waits()
+class Ask:
+    def __init__(self, on): self.on = on
+    def get_boolean(self, n): assert n == 'on'; return self.on
+def t_first_yes():
+    """A yes after the install: the install goes out soon, once, and as what it was"""
+    soon = lambda s: json.load(open(s.folder + 'sent.json'))['next'] <= time.time() + 60
+    b, s = printer(None); choose = lambda on: asyncio.run(s.ways['choose'](Ask(on))); s.look(); assert not os.path.exists(s.folder + 'sent.json')
+    choose(True); assert installs(s) == ['new'] and soon(s), s.waits()
+    choose(True); s.look(); b.ok('install'); b.ok('reports', 'on'); s.look(); assert installs(s) == ['new'], s.waits()
+    choose(False); s.look(); assert s.waits() == []; choose(True); assert installs(s) == ['new'], 'it was never sent, so it counts now'
+    b.ok('reports', 'off'); s.look(); b.ok('reports', 'on'); s.look(); assert installs(s) == ['new'] and soon(s), s.waits()
+    json.dump([], open(s.folder + 'queue.json', 'w')); choose(False); choose(True); assert installs(s) == [], 'it was sent, so it does not count again'
+    # An update without an answer, then a yes: no new printer
+    b, s = printer(None); st = b.home + '/m1d-unleashed-state/state.json'; j = json.load(open(st)); assert j['how'] == 'new'
+    json.dump(dict(j, version='0.0.9'), open(st, 'w')); b.ok('install'); assert json.load(open(st))['how'] == 'update'; b.ok('install'); assert json.load(open(st))['how'] == 'update'
+    assert not os.path.exists(s.folder); choose(True); assert installs(s) == ['update'], s.waits()
+    b, s = printer(None); json.dump(dict(json.load(open(b.home + '/m1d-unleashed-state/state.json')), how='secret'), open(b.home + '/m1d-unleashed-state/state.json', 'w')); choose(True); assert installs(s) == ['new']; private(s)
+    # With the yes in the installer, on a version that is already in
+    b, s = printer(None); b.ok('install', '--reports', 'on'); s.look(); assert installs(s) == ['new'] and soon(s), s.waits()
+    b, s = printer(None); choose(False); s.look(); assert s.waits() == [] and os.listdir(s.folder) == ['choice.json']
+def t_update():
+    """An update restarts Moonraker and can go back: nothing goes out before it ended"""
+    got = []
+    def begin():
+        b, s = printer(); s.space['send'] = lambda r: got.append(r) or True; del got[:]; s.look(); new = s.waits()[0]['version']
+        json.dump({'next': time.time() - 1, 'reports': []}, open(s.folder + 'sent.json', 'w')); json.dump([], open(s.folder + 'queue.json', 'w'))
+        os.makedirs(b.home + '/m1d-unleashed-state/update', exist_ok=True)
+        run = {'id': '%d' % (time.time() * 1000), 'state': 'working', 'step': 'klipper', 'from': '0.0.9', 'to': new}
+        def tell(**more): run.update(more); json.dump(run, open(b.home + '/m1d-unleashed-state/update/run.json', 'w'))
+        def record(*what): json.dump([dict(type='install', day=time.strftime('%Y-%m-%d', time.gmtime()), version=v, firmware='186', what=w) for v, w in what], open(s.folder + 'installs.json', 'w'))
+        return b, s, new, tell, record
+    now = lambda s: (json.dump(dict(json.load(open(s.folder + 'sent.json')), next=time.time() - 1), open(s.folder + 'sent.json', 'w')), s.look())
+    what = lambda: [[(r['type'], r['version'], r.get('what') or r.get('step')) for r in m if r['type'] != 'active'] for m in got]
+    b, s, new, tell, record = begin(); tell(); record((new, 'update')); s.look(); s.look(); assert not got and s.waits() == [], 'it still runs'
+    tell(state='done'); s.look(); assert json.load(open(s.folder + 'sent.json'))['next'] <= time.time() + 60; now(s); assert what() == [[('install', new, 'update')]], got
+    # A second one on the same day waits for the usual time
+    at = json.load(open(s.folder + 'sent.json'))['next']; record((new, 'update')); s.look(); assert json.load(open(s.folder + 'sent.json'))['next'] == at; now(s); assert len(got) == 1 and len(s.waits()) == 1, 'twice on one day'
+    s.space['today'] = lambda: '2099-01-01'; now(s); assert len(got) == 2
+    # The new version went in and back out
+    b, s, new, tell, record = begin(); tell(back=True); record((new, 'update'), ('0.0.9', 'update')); s.look(); assert not got
+    tell(state='failed', step='screen'); s.look(); now(s); assert what() == [[('install', new, 'failed'), ('error', new, 'screen')]], got
+    # The installer reversed it itself
+    b, s, new, tell, record = begin(); tell(); record((new, 'failed')); s.look(); tell(state='failed'); s.look(); now(s); assert what() == [[('install', new, 'failed'), ('error', new, 'klipper')]], got
+    # A power cut left it: not for ever
+    b, s, new, tell, record = begin(); tell(id='%d' % ((time.time() - 4000) * 1000)); record((new, 'update')); s.look(); now(s); assert what() == [[('install', new, 'update')]], got
 def t_active():
     """In use: once in 7 days"""
     b, s = printer(); n = lambda: len([r for r in s.waits() if r['type'] == 'active']); s.look(); assert n() == 1
@@ -205,11 +250,8 @@ def t_change_the_choice():
     b.ok('install'); assert 'Reports are on' in b.out, b.out
     b.ok('reports', 'off'); s.look(); assert os.listdir(s.folder) == ['choice.json']
     b.ok('install'); assert 'Reports are off' in b.out, b.out
-    class Ask:
-        def __init__(self, on): self.on = on
-        def get_boolean(self, n): assert n == 'on'; return self.on
     status = lambda: asyncio.run(s.ways['status'](None))
-    asyncio.run(s.ways['choose'](Ask(True))); st = status(); assert st['on'] and st['asked'] and st['sending'] and st['waiting'] == [], st
+    asyncio.run(s.ways['choose'](Ask(True))); st = status(); assert st['on'] and st['asked'] and st['sending'] and [r['type'] for r in st['waiting']] == ['install'], st
     assert [r['type'] for r in st['example']] == ['error', 'install', 'active'] and st['about'].startswith('https://')
     s.look(); asyncio.run(s.ways['choose'](Ask(False))); st = status(); assert not st['on'] and st['asked'] and st['waiting'] == [], st
     b.ok('reports', 'on')
@@ -261,7 +303,8 @@ def t_sending():
         def log_message(self, *a): pass
     web = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Web); threading.Thread(target=web.serve_forever, daemon=True).start()
     b, s = printer(); at = 'http://127.0.0.1:%d/v1' % web.server_port; s.space['ENDPOINT'] = at; p = s.folder + 'sent.json'; now = time.time
-    s.look(); first = json.load(open(p))['next']; assert not got and now() - 60 < first < now() + 86400, 'the first time is random'
+    first = json.load(open(p))['next']; assert not got and first <= now() + 60, 'an install goes soon'
+    os.remove(p); s.look(); first = json.load(open(p))['next']; assert not got and now() - 60 < first < now() + 86400, 'else the first time is random'
     s.look(); assert json.load(open(p))['next'] == first, 'the time must stay'
     due = lambda: json.dump({'next': now() - 1, 'reports': []}, open(p, 'w'))
     due(); s.job = {'state': 'printing'}; s.look(); assert not got, 'in a print'
@@ -273,7 +316,13 @@ def t_sending():
     json.dump({'next': 9e12}, open(p, 'w')); s.line('!! Failed to grab nozzle T3 after retries'); s.look(); assert json.load(open(p))['next'] < now() + 86401, 'the clock was wrong'
     due(); want = s.waits(); s.look(); assert len(got) == 3
     assert asyncio.run(s.ways['status'](None))['last'] == want
-    b.ok('reports', 'off'); s.look(); s.line('!! Failed to grab nozzle T3 after retries'); s.look(); assert len(got) == 3
+    # No, and yes again: not twice on one day. Version 3 kept no day
+    b.ok('reports', 'off'); s.look(); s.line('!! Failed to grab nozzle T3 after retries'); s.look(); assert len(got) == 3 and set(json.load(open(p))) == {'day'}
+    b.ok('reports', 'on'); s.look(); s.line('!! Failed to grab nozzle T3 after retries'); s.look(); j = json.load(open(p)); json.dump(dict(j, next=now() - 1), open(p, 'w')); s.look(); assert len(got) == 3 and s.waits()
+    assert s.part._sent_day({'next': now() + 86400, 'reports': want}) == s.space['today']()
+    # No network: again in an hour or two, also on the same day
+    s.space['ENDPOINT'] = 'http://127.0.0.1:9/v1'; due(); s.look(); j = json.load(open(p)); assert now() + 3500 < j['next'] < now() + 7201 and j['day'] is None and s.waits(), j
+    s.space['ENDPOINT'] = at; json.dump(dict(j, next=now() - 1), open(p, 'w')); s.look(); assert len(got) == 4 and s.waits() == []; b.ok('reports', 'off'); s.look()
     for bad in ('http://example.com/', 'ftp://x', 'file:///etc/passwd'):
         s.space['ENDPOINT'] = bad; assert not s.space['send']([])
     web.shutdown()

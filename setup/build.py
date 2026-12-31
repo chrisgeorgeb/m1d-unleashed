@@ -9,6 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)) + '/'
 REPO = os.path.dirname(HERE[:-1])
 OUT = HERE + 'out/'
 NAME = 'M1D Unleashed Setup'
+MAC = '13.0'     # the oldest macOS that Go supports
 WINRES = 'github.com/tc-hib/go-winres@v0.3.3'   # puts the icon and version into the Windows program
 
 def run(*command, **env):
@@ -18,9 +19,9 @@ def package_version():
     with open(REPO + '/manifest.json') as f:
         return json.load(f)['version']
 
-def go(system, machine, to, flags=''):
+def go(system, machine, to, flags='', **env):
     run('go', 'build', '-trimpath', '-ldflags', '-s -w ' + flags, '-o', to, '.',
-        GOOS=system, GOARCH=machine, CGO_ENABLED='0')
+        **dict(dict(GOOS=system, GOARCH=machine, CGO_ENABLED='0'), **env))
 
 def windows(version):
     four = version + '.0'
@@ -61,7 +62,8 @@ def mac(version):
     shutil.rmtree(OUT + NAME + '.app', ignore_errors=True)
     os.makedirs(app + 'MacOS'); os.makedirs(app + 'Resources')
     for machine in ('amd64', 'arm64'):
-        go('darwin', machine, OUT + machine)
+        # The window is Objective-C, so this needs the compiler of the Mac
+        go('darwin', machine, OUT + machine, CGO_ENABLED='1', MACOSX_DEPLOYMENT_TARGET=MAC)
     run('lipo', '-create', '-output', app + 'MacOS/setup', OUT + 'amd64', OUT + 'arm64')
     with open(HERE + 'icon.png', 'rb') as f:
         png = f.read()
@@ -74,8 +76,10 @@ def mac(version):
             CFBundleName=NAME, CFBundleDisplayName=NAME, CFBundleExecutable='setup',
             CFBundleIdentifier='io.github.chrisgeorgeb.m1d-unleashed-setup', CFBundlePackageType='APPL',
             CFBundleShortVersionString=version, CFBundleVersion=version, CFBundleIconFile='icon',
-            LSMinimumSystemVersion='12.0', LSUIElement=True,     # its window is in the browser
-            NSLocalNetworkUsageDescription='To find your printer and install the upgrades on it.'), f)
+            LSMinimumSystemVersion=MAC, NSHighResolutionCapable=True,
+            LSApplicationCategoryType='public.app-category.utilities',
+            NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True),     # the page comes from this program
+            NSLocalNetworkUsageDescription='This is how the program finds your printer and installs M1D Unleashed on it. It connects to nothing else in your network.'), f)
     # Not a paid signature. Without any, a Mac says that the program is damaged
     run('codesign', '--force', '--sign', '-', OUT + NAME + '.app')
     run('codesign', '--verify', '--strict', OUT + NAME + '.app')

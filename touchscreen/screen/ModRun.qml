@@ -33,6 +33,22 @@ Item {
     readonly property bool returns: runs && r.back === true
     readonly property var steps: (o.steps || []).filter(function(x) { return ours || ["save", "firmware"].indexOf(x[0]) >= 0 })
     readonly property int step: { for (var i = 0; i < steps.length; i++) if (r && steps[i][0] === r.step) return i; return 0 }
+    // How far it is. The seconds of each step, as updates on a printer took them. The printer tells when the step began, so a screen
+    // that starts in the middle goes on from there. A step that takes longer waits near its end, and the time never says more than is known
+    readonly property var usual: ({ download: 3, check: 2, save: 5, install: 9, klipper: 46, screen: 18 })
+    readonly property bool timed: runs && !readies && !returned && steps.length > 0 && steps.every(function(x) { return usual[x[0]] > 0 })
+    property real now: 0
+    property real began: 0
+    readonly property string place: runs ? r.id + " " + r.step : ""
+    onPlaceChanged: { now = Date.now() / 1000; began = r && r.time > 0 && r.time <= now && now - r.time < 600 ? r.time : now }
+    Timer { interval: 500; repeat: true; running: work.runs && !ui.dark; triggeredOnStart: true; onTriggered: work.now = Date.now() / 1000 }
+    readonly property real inside: !timed ? 0 : Math.max(steps[step][0] === "download" ? r.share || 0 : 0, Math.min(0.95, Math.max(0, now - began) / usual[steps[step][0]]))
+    function sum(from, to) { var n = 0; for (var i = from; i < to; i++) n += usual[steps[i][0]]; return n }
+    readonly property real toGo: timed ? sum(step + 1, steps.length) + (1 - inside) * usual[steps[step][0]] : 0
+    readonly property real part: fine ? 1 : timed ? 1 - toGo / sum(0, steps.length) : steps.length ? step / steps.length : 0
+    // The lines of what is new belong to the newest version: only shown for that one
+    readonly property string words: fine && !readies && !returned && r.to === o.newest ? (o.changes || []).map(function(x) { return String(x).replace(/\s+/g, " ").trim() }).filter(function(x) { return x !== "" }).join("\n") : ""
+    readonly property var news: words === "" ? [] : words.split("\n")
     // An automatic update says so for a minute before it starts
     readonly property int soon: runs ? 0 : o.soon || 0
     property bool notNow: false
@@ -65,40 +81,80 @@ Item {
         visible: work.at !== ""; anchors.fill: parent; color: T.bg
         MouseArea { anchors.fill: parent }
         Txt { x: 30; y: 14; height: 54; size: 34; bold: 600; text: work.readies ? "Firmware Update" : "M1D Unleashed Update" }
-        Rectangle {
-            visible: work.runs && !work.returns; x: 30; y: 82; width: 390; height: 366; radius: 14; color: T.panel
-            Steps {
-                x: 22; y: 14; width: 346
-                list: work.steps.map(function(s, i) { return { name: s[1], state: i < work.step ? "done" : i === work.step ? "now" : "", side: s[0] === "download" && work.step === i ? Math.round(100 * (work.r ? work.r.share || 0 : 0)) + "%" : "" } })
+        // At work: what it installs and how far it is at the left, the steps at the right
+        Item {
+            visible: work.runs && !work.returns; anchors.fill: parent
+            Rectangle {
+                x: 30; y: 82; width: 430; height: 222; radius: 14; color: T.panel
+                Seven { x: 27; y: 22; share: work.part }
+                Txt { y: 130; width: 430; height: 38; horizontalAlignment: Text.AlignHCenter; size: 28; bold: 600; text: work.readies ? "Sovol Firmware" : "M1D Unleashed" }
+                Txt { y: 168; width: 430; height: 32; horizontalAlignment: Text.AlignHCenter; size: 21; color: T.muted; text: !work.r ? "" : !work.readies && !work.returned && work.r.from && work.r.from !== work.r.to ? "Version " + work.r.from + " to " + work.r.to : work.r.to ? "Version " + work.r.to : "" }
+            }
+            Times { x: 30; y: 312; width: 430; bigSize: work.timed ? 42 : 26; size: 21; big: work.timed ? Math.floor(100 * work.part) + "%" : work.steps.length ? "Step " + (work.step + 1) + " of " + work.steps.length : ""; rest: work.timed ? ui.about(work.toGo) : "" }
+            Bar { x: 30; y: 366; width: 430; share: work.part }
+            Txt { x: 30; y: 388; width: 430; height: 30; bold: 600; color: T.hot; text: "Do not switch the printer off" }
+            Txt { x: 30; y: 416; width: 430; height: 48; verticalAlignment: Text.AlignTop; wrapMode: Text.WordWrap; maximumLineCount: 2; size: 18; color: T.muted; text: work.readies ? work.ours ? "The original screen shows for some minutes. Then these pages come back" : "Then the original screen shows" : "This screen goes dark for a short time near the end" }
+            Rectangle {
+                x: 470; y: 82; width: 354; height: 366; radius: 14; color: T.panel
+                Steps {
+                    x: 20; y: 15; width: 314
+                    list: work.steps.map(function(s, i) { return { name: s[1], state: i < work.step ? "done" : i === work.step ? "now" : "", side: "" } })
+                }
             }
         }
-        Rectangle {
-            visible: work.runs && !work.returns; x: 430; y: 82; width: 394; height: 366; radius: 14; color: T.panel
-            Image {
-                x: 169; y: 64; width: 56; height: 56; smooth: true; mipmap: true; source: T.icon("refresh-cw")
-                RotationAnimation on rotation { running: !ui.dark && work.runs && !work.returns; from: 0; to: 360; duration: 2000; loops: Animation.Infinite }
+        // Installed: the version at the left, what is new in it at the right
+        Item {
+            visible: work.fine; anchors.fill: parent
+            Rectangle {
+                x: 30; y: 82; width: work.news.length ? 330 : 794; height: 296; radius: 14; color: T.panel
+                Image { x: (parent.width - 84) / 2; y: 34; width: 84; height: 84; source: T.okIcon; smooth: true; mipmap: true }
+                Txt { x: 16; y: 126; width: parent.width - 32; height: 40; horizontalAlignment: Text.AlignHCenter; size: 26; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18; bold: 600; color: T.ok; text: !work.r ? "" : work.returned ? "M1D Unleashed " + work.r.to + " is back" : "Version " + work.r.to + " is installed" }
+                Txt {
+                    x: 20; y: 174; width: parent.width - 40; height: 108; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignTop; wrapMode: Text.WordWrap; maximumLineCount: 4; size: 19; color: T.muted
+                    text: !work.r ? "" : work.returned ? "Sovol Firmware " + work.r.firmware + " is installed.\n" + work.doAgain : (work.r.auto === true ? "The printer installed it automatically. " : "") + "Your settings and calibrations are the same as before"
+                }
             }
-            Txt { x: 20; y: 140; width: 354; height: 40; horizontalAlignment: Text.AlignHCenter; size: 28; bold: 600; text: (work.readies ? "Sovol Firmware " : "Version ") + (work.r ? work.r.to : "") }
-            Txt { x: 20; y: 184; width: 354; height: 60; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; maximumLineCount: 2; color: T.hot; text: "Do not switch the printer off" }
-            Txt { x: 20; y: 250; width: 354; height: 60; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; maximumLineCount: 2; size: 19; color: T.muted; text: work.readies ? work.ours ? "The original screen shows for some minutes. Then these pages come back" : "Then the original screen shows" : "This screen goes dark for a short time near the end" }
+            Rectangle {
+                visible: work.news.length > 0; x: 370; y: 82; width: 454; height: 296; radius: 14; color: T.panel
+                Txt { x: 20; y: 12; width: 400; height: 36; size: 23; bold: 600; text: "What Is New" }
+                // Each line in full. A long list scrolls, and its lower edge fades while more is below
+                Scroll {
+                    id: told
+                    x: 20; y: 54; width: 422; height: 232; length: lines.height + 6
+                    Column {
+                        id: lines
+                        width: 408; spacing: 6
+                        Repeater {
+                            model: work.news.length
+                            Item {
+                                width: 408; height: line.implicitHeight
+                                Rectangle { x: 2; y: 9; width: 7; height: 7; radius: 4; color: T.updateTintText }
+                                Txt { id: line; x: 22; width: 384; height: implicitHeight; size: 19; verticalAlignment: Text.AlignTop; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: work.news[index] || "" }
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    visible: told.length - told.at > told.height + 2; x: 20; y: 238; width: 416; height: 48
+                    gradient: Gradient { GradientStop { position: 0; color: Qt.rgba(T.panel.r, T.panel.g, T.panel.b, 0) } GradientStop { position: 1; color: T.panel } }
+                }
+            }
         }
+        // It failed, or the old version comes back
         Rectangle {
-            visible: !work.runs || work.returns; x: 30; y: 82; width: 794; height: 290; radius: 14; color: T.panel
+            visible: !work.fine && (!work.runs || work.returns); x: 30; y: 82; width: 794; height: 290; radius: 14; color: T.panel
             Image {
                 id: sign
-                x: 369; y: 34; width: 56; height: 56; smooth: true; mipmap: true; source: work.fine ? T.okIcon : work.returns ? T.icon("refresh-cw") : T.icon("triangle-alert")
+                x: 369; y: 34; width: 56; height: 56; smooth: true; mipmap: true; source: work.returns ? T.icon("refresh-cw") : T.icon("triangle-alert")
                 RotationAnimation on rotation { running: !ui.dark && work.returns; from: 0; to: 360; duration: 2000; loops: Animation.Infinite; onRunningChanged: if (!running) sign.rotation = 0 }
             }
-            Txt {
-                y: 106; width: 794; height: 40; horizontalAlignment: Text.AlignHCenter; size: 28; bold: 600; color: work.fine ? T.ok : work.returns ? T.text : T.bad
-                text: work.fine && work.returned ? "M1D Unleashed " + work.r.to + " is back" : work.fine ? "Version " + work.r.to + " is installed" : work.returns ? "Putting the old version back" : "The update failed"
-            }
+            Txt { y: 106; width: 794; height: 40; horizontalAlignment: Text.AlignHCenter; size: 28; bold: 600; color: work.returns ? T.text : T.bad; text: work.returns ? "Putting the old version back" : "The update failed" }
             Txt {
                 x: 60; y: 154; width: 674; height: 110; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignTop; wrapMode: Text.WordWrap; maximumLineCount: 4; lineHeight: 1.15; color: work.returns ? T.hot : T.muted
-                text: work.fine && work.returned ? "Sovol Firmware " + work.r.firmware + " is installed.\n" + work.doAgain : work.fine ? (work.r.auto === true ? "The printer installed it automatically. " : "") + "Your settings and calibrations are the same as before" : work.returns ? "Do not switch the printer off" : work.r ? work.r.text || "" : ""
+                text: work.returns ? "Do not switch the printer off" : work.r ? work.r.text || "" : ""
             }
         }
-        Btn { visible: !work.runs; x: 537; y: 392; width: 287; height: 76; kind: "main"; label: work.fine ? "OK" : "Close"; onTapped: work.finish() }
+        Btn { visible: !work.runs; x: 537; y: 392; width: 287; height: 76; kind: "main"; label: work.fine ? "OK" : "Close"; onTapped: { var good = work.fine; work.finish(); if (good) ui.askReports() } }
     }
     Rectangle {
         visible: work.soon > 0 && !work.notNow && work.at === ""; anchors.fill: parent; color: T.bg

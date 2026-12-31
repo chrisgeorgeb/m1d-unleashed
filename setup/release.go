@@ -42,6 +42,7 @@ type release struct {
 	sum     string
 	pack    []byte
 	parts   []part // the parts on request
+	changes string // CHANGELOG.md
 	address string // where reports go. Empty: the owner isn't asked
 }
 
@@ -59,7 +60,7 @@ var (
 	errNoContact = errors.New("The newest version could not be downloaded from GitHub. Is this computer on the internet?")
 	errNoRelease = errors.New("There is no version to download on GitHub at the moment. Try again later.")
 	errDamaged   = errors.New("The download is damaged. Nothing was copied to the printer. Try again.")
-	errTooOld    = errors.New("The newest version needs a newer setup program. Download it from " + releases)
+	errTooOld    = errors.New("The newest version needs a newer setup program. " + releases)
 )
 
 func fetch(from string, most int64) ([]byte, error) {
@@ -127,12 +128,23 @@ func (r *release) read() error {
 	if err != nil {
 		return errDamaged
 	}
+	fits := false
 	for t := tar.NewReader(z); ; {
 		h, err := t.Next()
+		if err == io.EOF && fits {
+			return nil
+		}
 		if err != nil {
 			return errDamaged
 		}
-		if path.Base(h.Name) != "manifest.json" || strings.Count(path.Clean(h.Name), "/") != 1 {
+		if strings.Count(path.Clean(h.Name), "/") != 1 {
+			continue
+		}
+		if path.Base(h.Name) == "CHANGELOG.md" {
+			b, _ := io.ReadAll(io.LimitReader(t, 1<<20))
+			r.changes = string(b)
+		}
+		if path.Base(h.Name) != "manifest.json" {
 			continue
 		}
 		var m struct {
@@ -157,8 +169,27 @@ func (r *release) read() error {
 				r.parts = append(r.parts, part{Name: n, Title: m.AddOns[n].Title})
 			}
 		}
-		return nil
+		fits = true
 	}
+}
+
+var (
+	versionLine = regexp.MustCompile(`^## (\d+\.\d+\.\d+)\b`)
+	boldStart   = regexp.MustCompile(`^- \*\*(.+?)\*\*`)
+)
+
+// since gives the words in bold of all versions after the installed one, as on the touchscreen
+func (r *release) since(installed string) []string {
+	out, wanted := []string{}, false
+	for _, line := range strings.Split(r.changes, "\n") {
+		if m := versionLine.FindStringSubmatch(line); m != nil {
+			wanted = number(m[1]) > number(installed)
+		}
+		if m := boldStart.FindStringSubmatch(line); m != nil && wanted && len(out) < 4 {
+			out = append(out, m[1])
+		}
+	}
+	return out
 }
 
 // chosen is the release that the last check copied to the printer
