@@ -2,28 +2,21 @@
 """Makes M1D Unleashed Setup for Windows, Mac and Linux. Needs Go and git.
     python3 build.py               all programs, in out/. The Mac program only on a Mac
     python3 build.py windows       one of them: windows, linux or mac
-    python3 build.py package       only package.tar.gz, from the files that are committed
-The names have no version, so that a link to the newest release always works."""
+The names have no version: https://github.com/chrisgeorgeb/m1d-unleashed/releases/latest/download/NAME
+always works. The programs hold no package, so a release uses the last ones again if setup/ didn't change."""
 import json, os, plistlib, re, shutil, subprocess, sys, tarfile
 HERE = os.path.dirname(os.path.abspath(__file__)) + '/'
 REPO = os.path.dirname(HERE[:-1])
 OUT = HERE + 'out/'
 NAME = 'M1D Unleashed Setup'
 WINRES = 'github.com/tc-hib/go-winres@v0.3.3'   # puts the icon and version into the Windows program
-# What the printer doesn't need
-LEAVE_OUT = [':(exclude)' + p for p in ('setup', 'tests', 'docs', 'enhancements', 'slicer-profiles')]
 
 def run(*command, **env):
     subprocess.run(command, cwd=HERE, check=True, env=dict(os.environ, **env))
 
-def package():
-    with open(HERE + 'package.tar.gz', 'wb') as f:
-        subprocess.run(['git', 'archive', '--format=tar.gz', '--prefix=m1d-unleashed/', 'HEAD', '--', '.']
-                       + LEAVE_OUT, cwd=REPO, stdout=f, check=True)
+def package_version():
     with open(REPO + '/manifest.json') as f:
-        version = json.load(f)['version']
-    print("package.tar.gz, version %s, %d bytes" % (version, os.path.getsize(HERE + 'package.tar.gz')))
-    return version
+        return json.load(f)['version']
 
 def go(system, machine, to, flags=''):
     run('go', 'build', '-trimpath', '-ldflags', '-s -w ' + flags, '-o', to, '.',
@@ -49,7 +42,7 @@ def windows(version):
         os.remove(HERE + 'rsrc_windows_amd64.syso')
         os.remove(OUT + 'winres.json')
 
-def linux(version):
+def linux(_):
     for machine, name in (('amd64', 'x86_64'), ('arm64', 'arm64')):
         go('linux', machine, OUT + 'm1d-unleashed-setup')
         with tarfile.open(OUT + 'M1D-Unleashed-Setup-linux-%s.tar.gz' % name, 'w:gz') as t:
@@ -94,11 +87,9 @@ def mac(version):
 def main():
     what = sys.argv[1] if len(sys.argv) > 1 else 'all'
     make = dict(windows=windows, linux=linux, mac=mac)
-    if what not in ('all', 'package', *make) or len(sys.argv) > 2:
+    if what not in ('all', *make) or len(sys.argv) > 2:
         sys.exit(__doc__)
-    version = package()
-    if what == 'package':
-        return
+    version = package_version()
     os.makedirs(OUT, exist_ok=True)
     for name in make:
         if what == name or what == 'all' and (name != 'mac' or sys.platform == 'darwin'):

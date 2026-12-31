@@ -158,15 +158,10 @@ Rectangle {
             Steps { size: 20; visible: !all.several; x: 16; y: 8; width: 252; list: visible ? all.withHand(all.ends ? all.steps : ui.jobSteps, "") : []; tall: Math.min(52, 220 / Math.max(1, list.length)) }
             JobList { visible: all.several; x: 16; y: 8; job: all }
         }
-        Txt { x: 30; y: 360; width: 150; height: 60; size: 58; bold: 600; text: Math.floor(100 * all.share) + "%" }
-        Column {
-            x: 190; y: 362
-            Txt { width: 340; height: 28; size: 22; bold: 600; color: T.timeTint; text: all.timeText + (all.several && all.timeText !== "" && all.toGo >= 3 ? " for all" : "") }
-            Row {
-                spacing: 28
-                Txt { visible: all.several; height: 28; size: 20; color: T.muted; text: all.good.length + " of " + all.heads.length + " finished" }
-                Txt { visible: all.now >= 0 && ui.heads[all.now].temperature > 0; height: 28; size: 20; color: T.muted; text: all.now < 0 ? "" : "Nozzle " + (["heat", "cool", "home", "change", ""].indexOf(ui.fillStage) >= 0 ? ui.heat(ui.heads[all.now]) : Math.round(ui.heads[all.now].temperature) + "\u00b0") }
-            }
+        Times {
+            x: 30; y: 360; width: 500; big: Math.floor(100 * all.share) + "%"; rest: all.timeText; ends: all.timeText !== "" && all.toGo >= 3 ? ui.readyText : ""
+            readonly property string nozzle: all.now < 0 || !(ui.heads[all.now].temperature > 0) ? "" : "Nozzle " + (["heat", "cool", "home", "change", ""].indexOf(ui.fillStage) >= 0 ? ui.heat(ui.heads[all.now]) : Math.round(ui.heads[all.now].temperature) + "\u00b0")
+            note: [all.several ? all.good.length + " of " + all.heads.length + " finished" : "", nozzle].filter(function(x) { return x !== "" }).join("    ")
         }
         Rectangle {
             x: 30; y: 434; width: 500; height: 14; radius: 7; color: T.button

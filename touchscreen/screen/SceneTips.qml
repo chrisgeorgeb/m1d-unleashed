@@ -33,15 +33,6 @@ Item {
         }
     }
     Rectangle { readonly property real f: art.clamp((s.c - 1.9) / 0.7); visible: f > 0 && f < 1; x: 237 - width / 2; y: 118 - height / 2; width: 90 + 90 * f; height: width; radius: width / 2; color: "transparent"; border.width: 3; border.color: s.green; opacity: 1 - f }
-    Column {
-        x: 394; y: 11; spacing: 5
-        Repeater {
-            model: 7
-            Rectangle {
-                readonly property bool past: index < s.head || (index === s.head && s.good > 0.5 && art.nth < 0)
-                width: 26; height: 26; radius: 13; color: past ? T.ok : index === s.head ? T.hot : T.button
-                Txt { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; size: 16; bold: 600; color: !past && index !== s.head ? T.muted : T.lit ? T.white : T.dark; text: index }
-            }
-        }
-    }
+    // Which nozzle it is, if no list beside the picture says it
+    Txt { visible: art.nth < 0; x: 380; y: 90; width: 100; height: 56; size: 40; bold: 600; color: s.mark; opacity: s.come * (1 - s.go); text: "T" + s.head }
 }

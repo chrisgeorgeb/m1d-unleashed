@@ -49,7 +49,7 @@ Item {
             Txt { width: 702; size: 26; bold: 600; color: page.on ? T.text : page.failed ? T.bad : page.r.state === "passed" ? T.ok : T.hot
                   text: page.on ? (ui.trial ? ui.trial.line : "") : page.r.state === "passed" ? ({ slower: "Your printer needs a slower speed than Fast", same: "Your printer can use Fast, but not more", faster: "Your printer can go faster than Fast" }[page.r.verdict] || "Finished") : page.failed ? "It stopped at a problem" : "Stopped" }
             Txt { width: 702; visible: text !== ""; wrapMode: Text.WordWrap; maximumLineCount: 2; size: 19; color: T.muted
-                  text: page.on ? (ui.trial ? ui.trial.count + (page.t.seconds_left > 0 ? ". About " + T.time(page.t.seconds_left) + " left" : "") : "") : page.r.problem ? page.r.problem : page.r.average ? page.r.average.toFixed(1) + " s for each toolhead change" : "" }
+                  text: page.on ? (ui.trial ? ui.trial.count + (page.t.seconds_left > 0 ? "    " + ui.about(page.t.seconds_left) : "") : "") : page.r.problem ? page.r.problem : page.r.average ? page.r.average.toFixed(1) + " s for each toolhead change" : "" }
         }
     }
     // After a problem: what to do by hand, in the words of the test

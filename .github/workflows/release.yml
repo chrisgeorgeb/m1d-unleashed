@@ -72,6 +72,8 @@ jobs:
             --draft --target "$GITHUB_SHA" --title "NOT READY, DO NOT PUBLISH: M1D Unleashed $v$beta" --notes-file notes.md
     outputs:
       version: ${{ steps.pack.outputs.version }}
+  # The programs download the newest version themselves. If setup/ is the same as in the last release,
+  # its files are used again, byte for byte
   setup:
     name: Add the setup programs
     needs: release
@@ -86,12 +88,28 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Use the programs of the last release, if nothing changed
+        id: last
+        run: |
+          last="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true)"
+          [ -n "$last" ] && git diff --quiet "$last" HEAD -- setup ':(exclude)setup/test' || exit 0
+          mkdir -p setup/out && cd setup/out
+          gh release download "$last" --repo "$GITHUB_REPOSITORY" --pattern 'M1D-Unleashed-Setup*' --pattern SHA256SUMS
+          grep ' M1D-Unleashed-Setup' SHA256SUMS > programs && test "$(wc -l < programs)" -eq 4
+          shasum -a 256 -c programs
+          rm SHA256SUMS programs
+          echo "same=yes" >> "$GITHUB_OUTPUT"
+          echo "The setup programs are the ones of $last" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-go@v7
+        if: steps.last.outputs.same != 'yes'
         with:
           go-version: '1.27'
           cache: false
       - run: python3 setup/build.py
+        if: steps.last.outputs.same != 'yes'
       - name: Does it start
+        if: steps.last.outputs.same != 'yes'
         run: python3 setup/test/start.py "setup/out/M1D Unleashed Setup.app"
       - name: Add them to the draft, and their checksums
         run: |

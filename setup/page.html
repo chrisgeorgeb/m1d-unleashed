@@ -69,25 +69,38 @@ function signin(p, bad, sure) {
 // Every version below 1.0 is a beta
 const named = v => v + (/^0\./.test(v) ? " Beta" : "")
 async function check() {
-  wait(2, "Checking the printer", "Nothing is changed yet.")
+  wait(2, "Checking the printer", "The newest version comes from GitHub first. Nothing is changed on the printer yet.")
   try { state = await call("/check") } catch (e) { return show(2, el("h2", {}, "The check stopped"), error(e.message), row(button("Try again", check, true), button("Back", find))) }
   const s = state, why = reason(s.text), more = s.installed ? [button("Back up settings", () => run({ job: "backup" })), button("Remove the upgrades", remove)] : []
   if (!s.ok) return show(2, el("h2", {}, "The upgrades don't fit this printer"), el("p", {}, "Nothing was changed."), error(why || "The check failed."), details("Show all details", s.text), row(button("Check again", check, true), ...more, button("Close", quit)))
-  if (s.newer) return show(2, el("h2", {}, "The printer has a newer version"), el("p", {}, "Version " + named(s.installed) + " is on the printer, and this program has version " + named(s.package) + ". Download the newest program to install or repair."), details("Show all details", s.text), row(...more, button("Close", quit, true)))
+  if (s.newer) return show(2, el("h2", {}, "The printer has a newer version"), el("p", {}, "Version " + named(s.installed) + " is on the printer. The newest one on GitHub is version " + named(s.package) + ", so there is nothing to install."), details("Show all details", s.text), row(...more, button("Close", quit, true)))
   const agree = el("input", { type: "checkbox", id: "agree" })
-  const errors = el("input", { type: "checkbox", id: "errors", checked: s.errors }), usage = el("input", { type: "checkbox", id: "usage", checked: s.usage })
-  const go = button(!s.installed ? "Install" : s.installed === s.package ? "Install again" : "Update", () => run({ job: "install", errors: errors.checked, usage: usage.checked }), true)
+  const go = button(!s.installed ? "Install" : s.installed === s.package ? "Install again" : "Update", () => s.address && !s.reports ? reports(s) : run({ job: "install" }), true)
   go.disabled = true; agree.addEventListener("change", () => go.disabled = !agree.checked)
   show(2, el("h2", {}, s.installed ? "Version " + named(s.installed) + " is on the printer" : "The printer is ready for version " + named(s.package)), el("p", { className: "good" }, "The upgrades and the new touchscreen fit this printer and its firmware."),
-    s.installed && s.installed !== s.package ? el("p", {}, "This program has version " + named(s.package) + ".") : null,
+    s.installed && s.installed !== s.package ? el("p", {}, "Version " + named(s.package) + " is the newest one.") : null,
     /^0\./.test(s.package) ? el("p", {}, "This is a beta. It has been tested on one printer so far, so you may find faults.") : null,
     el("p", {}, "Your calibration stays. The printer keeps a backup of Sovol's settings files, and you can take the upgrades off again."),
     s.installed ? null : el("p", {}, "The screen goes dark for a moment at the end. Later versions then install by themselves when the printer is idle. You can switch that off on the screen, under Settings, System."),
-    el("label", { className: "tick" }, errors, el("span", {}, "Error reports", el("br"), el("span", { className: "muted" }, "What failed, in which part of the software, and the versions. This helps to correct faults."))),
-    el("label", { className: "tick" }, usage, el("span", {}, "Usage counts", el("br"), el("span", { className: "muted" }, "Each install, and once a week which parts are on and how many prints."))),
-    el("p", { className: "muted", style: "margin:10px 0 0 36px" }, "No file names, pictures, names, network addresses or log text. This version sends nothing: the reports stay on the printer and are deleted after 14 days. Take a tick out if you don't want them. ", el("a", { href: "https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports", target: "_blank", rel: "noreferrer" }, "What is in them")),
     el("label", { className: "tick" }, agree, el("span", {}, "I install this at my own risk. It changes the software on my printer and can affect the warranty. M1D Unleashed is not made or supported by Sovol.")),
     details("Show all details", s.text), row(go, ...more, button("Close", quit)))
+}
+// Asked only once: the touchscreen and "m1d.py reports" change it later. Two equal buttons and no answer to begin with: a yes counts only if the owner gives it
+const repo = "https://github.com/chrisgeorgeb/m1d-unleashed/blob/main/"
+const link = (label, path) => el("a", { href: path.startsWith("https:") ? path : repo + path, target: "_blank", rel: "noreferrer" }, label)
+const example = `{"type": "error", "day": "2027-01-15", "version": "0.1.6", "firmware": "186", "cause": "pick_up", "count": 1, "step": null, "error": null, "where": [], "log": ["27b0c8e3 Nozzle_3 220 219.6"]}`
+function reports(s) {
+  const pick = answer => () => run({ job: "install", reports: answer })
+  show(2, el("h2", {}, "Help improve by allowing anonymous error reporting"),
+    el("p", {}, "This is optional. Everything works the same without it."),
+    el("p", {}, el("b", {}, "Why: "), "Reports show which faults happen on other printers, so that they can be corrected."),
+    el("p", {}, el("b", {}, "What: "), "Errors, with the place in the software and the last messages of the log before it, as numbers from a public list. Each install or update, and if it worked. Once a week, that it is in use. Always with our version and Sovol's firmware version."),
+    el("p", {}, el("b", {}, "Never: "), "File names, pictures, names, passwords, the text of messages and logs, or a number that identifies your printer."),
+    el("p", {}, el("b", {}, "When: "), "At most once a day, in one message to " + new URL(s.address).hostname + ". Never during a print. The receiver sees your network address when a message arrives, like every website. The reports are stored without it."),
+    el("details", {}, el("summary", {}, "See an example"), el("p", { className: "muted", style: "margin:10px 0 0" }, "A toolhead could not be picked up:"), el("pre", {}, example), el("p", { className: "muted", style: "margin:10px 0 0" }, "The last line is a message of the log: Heater Nozzle_3 set to 220, measured 219.6")),
+    el("p", { style: "margin-top:16px" }, link("Every field that can be sent", "https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports"), ", the source code ", link("on the printer", "add-ons/m1d_report/m1d_report.py"), " and ", link("of the receiver", "receiver/worker.js"), ", and ", link("privacy", "https://chrisgbrown.com/m1d-unleashed/privacy"), "."),
+    el("p", {}, "Nothing is sent now. You can change your answer at any time on the touchscreen, under Settings, System."),
+    row(button("No Thanks", pick("off")), button("Allow", pick("on"))))
 }
 function remove() {
   show(2, el("h2", {}, "Remove the upgrades?"), el("p", {}, "The printer goes back to Sovol's own software and screen. Your calibration stays."), row(button("Remove", () => run({ job: "remove" }), true), button("Back", check)))

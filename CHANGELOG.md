@@ -2,6 +2,28 @@
 
 Versions below 1.0 are betas. Version 1.0 will be the first full version. On the touchscreen, you see the words in bold.
 
+## 0.1.6 Beta
+
+### New
+
+- **You can send error reports, if you want.** The installers and the touchscreen ask you once. The question shows what is sent and why, and nothing is sent without your yes. [Reports](https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports)
+
+### Better
+
+- **Toolhead Offsets shows every step and the time left.** A list shows which toolheads are measured, and which one is next.
+- **The Device page checks the filaments before a print.** It has the same three steps as the touchscreen. It also has the reason of a pause, Skip Objects, the settings of the print and your earlier prints. [Device page](https://chrisgbrown.com/m1d-unleashed/device-page)
+- The setup program always installs the newest version. It downloads the version from GitHub and checks it, so you only need the program once. [Setup program](https://chrisgbrown.com/m1d-unleashed/setup-program)
+- Moving pictures show how to clean the nozzles
+- The time left and the finish time look the same on all pages
+- X Carriage Alignment shows a list of its parts
+- While the printer homes, the screen says which axis it is
+
+### Fixed
+
+- **Move goes to the real ends of the X axis.** T0 goes further to the left, and T1 to T6 further to the right.
+- **Spaghetti detection waits for its start height.** It no longer looks at the bed while the printer cleans and purges before layer 1. [Spaghetti detection](https://chrisgbrown.com/m1d-unleashed/spaghetti-detection)
+- During a print, you can't change the filament of a toolhead by mistake. The remaining filament can still be corrected, and a pause opens the rest
+
 ## 0.1.5 Beta
 
 M1D Unleashed is a free set of upgrades for the Sovol M1D. It goes on top of Sovol's own firmware, keeps your calibration, and can be removed again.

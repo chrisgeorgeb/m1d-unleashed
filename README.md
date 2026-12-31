@@ -113,6 +113,16 @@ The first install saves a copy of your original files. Uninstalling puts everyth
 - **A firmware update from Sovol removes it.** Your settings are [backed up](https://chrisgbrown.com/m1d-unleashed/firmware-update-backup), and it [can go back on](https://chrisgbrown.com/m1d-unleashed/firmware-updates) once it supports the new firmware.
 - **Some features have only been tested in a simulation so far.** The [status list](https://chrisgbrown.com/m1d-unleashed/status-and-settings#status-of-each-upgrade) shows which, and there is a list of [known limits](https://chrisgbrown.com/m1d-unleashed/known-limits).
 
+## Error reports are your choice
+
+The installer and the touchscreen ask you once if you allow anonymous error reports. They show me which faults happen on other printers, so that I can correct them. Nothing is sent unless you choose **Allow**, and everything works the same without it.
+
+![The way of a report. 1: you choose No Thanks or Allow. 2: your printer collects versions, install results, errors and log messages as numbers. At most once a day, encrypted and never in a print, it sends them. 3: the receiver checks every field and adds it to totals, without your network address, and deletes them after 365 days. 4: once a day, a private repository gets one issue for each fault in the software, and one overview](docs/reports.svg)
+
+- **[What is sent, and why](https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports#what-is-in-a-report)**<br>Every field is listed with its reason. File names, pictures, G-code, network addresses and serial numbers are never sent.
+- **[Change your answer](https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports#your-choice)**<br>There is a switch on the touchscreen under Settings, System.
+- **Check it yourself**<br>The source code of [the part on the printer](add-ons/m1d_report/m1d_report.py) and of [the receiver](receiver/README.md) is here.
+
 ## All enhancements
 
 One install gives you all of this. Click a name for the details, pictures and settings.
@@ -144,7 +154,7 @@ A few things stay as Sovol has them until you switch them on: the [tool change s
 |---|---|---|
 | [Print in three steps](https://chrisgbrown.com/m1d-unleashed/print-setup) | Shows the file, compares its colours with the filament you have loaded, and lets you swap toolheads | With seven toolheads it is easy to print with the wrong colour |
 | [Finish time and adjustments](https://chrisgbrown.com/m1d-unleashed/finish-time-and-print-control) | Shows when the print will finish and how much filament each spool still needs. Pause at a layer, or change nozzle height and flow | The usual estimate ignores the tool changes |
-| [Device page for the slicer](https://chrisgbrown.com/m1d-unleashed/device-page) | Shows the camera, the print and all seven toolheads in SovolSlicer, with the controls you use most | Mainsail is made for every printer, not for seven toolheads |
+| [Device page for the slicer](https://chrisgbrown.com/m1d-unleashed/device-page) | Shows the camera, the print and all seven toolheads in SovolSlicer. You can check the filaments and start a print from it | Mainsail is made for every printer, not for seven toolheads |
 | [Skip objects](https://chrisgbrown.com/m1d-unleashed/skip-object) | Tap a failed object on a map of the bed, and the rest carries on | One failed part doesn't waste the whole plate |
 | [Missing toolhead](https://chrisgbrown.com/m1d-unleashed/missing-toolhead) | Waits for a toolhead that isn't in its dock, or carries on if the print doesn't need it | Sovol's software stops every multicolour print, even if that toolhead isn't used |
 | [Spaghetti detection](https://chrisgbrown.com/m1d-unleashed/spaghetti-detection) | Uses Sovol's camera check, but remembers your setting and wants several pictures to agree | Fewer false alarms |
@@ -176,6 +186,7 @@ A few things stay as Sovol has them until you switch them on: the [tool change s
 | [Print Stats](https://chrisgbrown.com/m1d-unleashed/print-stats) | Keeps the tool change times, filament and results of your last prints | Shows if a faster setting saves time on your printer |
 | [Settings backup](https://chrisgbrown.com/m1d-unleashed/firmware-update-backup) | Saves your settings on the printer and on a USB stick | A firmware update overwrites them |
 | [Everyday options](https://chrisgbrown.com/m1d-unleashed/everyday-options) | Light timeout, automatic clean-up of old logs, and safer saving of settings | Less to do by hand |
+| [Error reports](https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports) | If you allow it, sends errors and install results, without anything that identifies you | Faults that happen on other printers can be found and corrected |
 | ["Timer too close"](https://chrisgbrown.com/m1d-unleashed/timer-too-close) | Lets Klipper send its commands before it does anything else | Late commands leave these warnings in the log |
 | [SimplyPrint](https://chrisgbrown.com/m1d-unleashed/simplyprint-pause-reason) | If you use SimplyPrint, its message also says why the print paused | Otherwise you only know that it paused |
 
@@ -188,4 +199,4 @@ There are also draft [slicer profiles](https://chrisgbrown.com/m1d-unleashed/sli
 - **You want to change a setting:** see [settings](https://chrisgbrown.com/m1d-unleashed/status-and-settings#change-a-setting) and the list of [macros](https://chrisgbrown.com/m1d-unleashed/macros).
 - **You want to know how it works:** see the [developer guide](docs/developers.md) and the [list of changes](CHANGELOG.md).
 
-M1D Unleashed is free and open source under the [GPL version 3](LICENSE). It builds on [Klipper](https://www.klipper3d.org) and on the work of other people, who are named on the [licences page](docs/licences.md). It doesn't send any data to me, and the [privacy page](https://chrisgbrown.com/m1d-unleashed/privacy) has the details. Sovol, M1D and SovolSlicer are names of Sovol, and this project isn't connected with them.
+M1D Unleashed is free and open source under the [GPL version 3](LICENSE). It builds on [Klipper](https://www.klipper3d.org) and on the work of other people, who are named on the [licences page](docs/licences.md). It only sends reports to me if you choose to, and the [privacy page](https://chrisgbrown.com/m1d-unleashed/privacy) has the details. Sovol, M1D and SovolSlicer are names of Sovol, and this project isn't connected with them.

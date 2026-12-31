@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of the error reports and usage counts (m1d_report.py) with a stand-in for Moonraker, and
+"""Tests of the reports (m1d_report.py) with a stand-in for Moonraker, and
 of the owner's choice in m1d.py. Nothing leaves this computer.
     python3 tests/test_reports.py            all tests
     python3 tests/test_reports.py t_off      only the tests with these names"""
@@ -14,6 +14,7 @@ exec(compile(text[:text.index('\nSERVER = ')], 'test_installer.py', 'exec'), one
 Box, m1d = one['Box'], one['m1d']
 PART = REPO + '/add-ons/m1d_report/m1d_report.py'
 
+ADDRESS = 'http://127.0.0.1:9/v1'       # nobody listens there. t_sending has its own
 class State:
     def __init__(self, name, message=''):
         self.name, self.message = name, message
@@ -25,7 +26,7 @@ class Server:
     def __init__(self, box):
         self.state, self.job, self.printer, self.handlers, self.ways = State('ready'), {'state': 'standby'}, {}, {}, {}
         self.asked = 0
-        os.environ.update(M1D_HOME=box.home, M1D_VERSION_FILE=box.d + '/version', M1D_ROOT=box.d + '/root')
+        os.environ.update(M1D_HOME=box.home, M1D_VERSION_FILE=box.d + '/version', M1D_ROOT=box.d + '/root', M1D_REPORTS=ADDRESS)
         self.space = {'__name__': 'm1d_report', '__file__': PART}
         exec(compile(open(PART).read(), 'm1d_report.py', 'exec'), self.space)
         self.part = self.space['load_component'](self)
@@ -47,10 +48,6 @@ class Server:
     # What the tests do
     def look(self): asyncio.run(self.look_(0.))
     def line(self, l): self.handlers['server:gcode_response'](l)
-    def ends(self, how, **more):
-        self.job = dict(more, state=how); self.handlers['job_state:state_changed'](how, {}, self.job)
-    def begins(self):
-        self.job = {'state': 'printing'}; self.handlers['job_state:state_changed']('started', {}, self.job)
     def stop_with(self, message):
         self.state = State('shutdown', message); self.handlers['server:klippy_shutdown']()
     def write(self, text):
@@ -67,8 +64,10 @@ def printer(which='on'):
         f.write('[server]\n\n[authorization]\n')
     with open(b.d + '/version', 'w') as f:
         f.write('firmware_version = 186\n')
-    b.ok('install', *(['--reports', which] if which else []))
+    address(b); b.ok('install', *(['--reports', which] if which else []))
     s = Server(b); s.look(); return b, s
+def address(b, to=ADDRESS):
+    p = b.pkg + '/manifest.json'; j = json.load(open(p)); j['reports']['address'] = to; json.dump(j, open(p, 'w'))
 def trace(b, file='extras/print_guard.py', message='KeyError: secret-model.gcode', end='\n'):
     return ('Internal error on command:"SECRET"\nTraceback (most recent call last):\n'
             '  File "%s/klipper/klippy/%s", line 12, in _check\n    x = d["secret"]\n'
@@ -79,28 +78,44 @@ def private(s):
     t = json.dumps(s.waits())
     assert not [w for w in SECRETS if w in t], t
 
+def errors(s): return [r for r in s.waits() if r['type'] == 'error']
+def installs(s): return [r['what'] for r in s.waits() if r['type'] == 'install']
 def t_install_is_counted():
-    b, s = printer(); r = s.waits()
-    assert len(r) == 1 and r[0]['what'] == 'new' and r[0]['before'] is None and r[0]['firmware'] == '186', r
-    b.ok('install'); s.look(); r = s.waits(); assert r[-1]['what'] == 'again' and r[-1]['before'] == json.load(open(REPO + '/manifest.json'))['version'], r
+    b, s = printer(); r = s.waits(); assert sorted(x['type'] for x in r) == ['active', 'install'] and installs(s) == ['new'] and r[0]['firmware'] == '186', r
+    b.ok('install'); s.look(); assert installs(s) == ['new'], 'the same version again is nothing new'
     st = b.home + '/m1d-unleashed-state/state.json'; j = json.load(open(st)); j['version'] = '0.0.9'; json.dump(j, open(st, 'w'))
-    b.ok('install'); s.look(); assert s.waits()[-1]['what'] == 'update', s.waits()
+    b.ok('install'); s.look(); assert installs(s) == ['new', 'update'], s.waits()
     one['Moon'].starts = ['error', 'ready']; assert b.run('install', '--restart') != 0; s.look()
-    assert s.waits()[-1]['what'] == 'failed', s.waits()
+    assert installs(s) == ['new', 'update', 'failed'], s.waits()
+def t_active():
+    """In use: once in 7 days"""
+    b, s = printer(); n = lambda: len([r for r in s.waits() if r['type'] == 'active']); s.look(); assert n() == 1
+    p = s.folder + 'active.json'; at = json.load(open(p))['at']; json.dump({'at': at - 6.9 * 86400}, open(p, 'w')); s.look(); assert n() == 1
+    json.dump({'at': at - 7.1 * 86400}, open(p, 'w')); s.look(); s.look(); assert n() == 2
 def t_off():
-    """No yes: nothing is kept, not even the usage of today"""
+    """No yes: nothing is kept"""
     for which in ('off', None):
         b, s = printer(which); s.write(trace(b)); s.look(); s.line('!! Failed to grab nozzle T3 after retries')
-        s.begins(); s.ends('complete', total_duration=4000.); s.stop_with('Lost communication with MCU'); s.look()
+        s.stop_with('Lost communication with MCU'); s.look()
         assert [f for f in (os.listdir(s.folder) if os.path.isdir(s.folder) else []) if f != 'choice.json'] == [], which
-        assert which or 'error reports are off, usage counts are off' in b.out, b.out
+        assert 'Reports are off' in b.out, b.out
+        # An answer in an installer is enough: the touchscreen asks only without one
+        assert asyncio.run(s.ways['status'](None))['asked'] == (which == 'off')
+    b, s = printer('on'); assert asyncio.run(s.ways['status'](None))['asked']
+def t_no_address():
+    """Without an address: no question, nothing is kept, also not after an old yes"""
+    b, s = printer(); s.space['ENDPOINT'] = ''; s.look(); s.line('!! Failed to grab nozzle T3 after retries'); s.look()
+    assert os.listdir(s.folder) == ['choice.json'] and not asyncio.run(s.ways['status'](None))['sending']
+    b = Box(); os.makedirs(b.home + '/moonraker/moonraker/components')
+    with open(b.c + 'moonraker.conf', 'w') as f: f.write('[server]\n\n[authorization]\n')
+    address(b, ''); code, out = terminal(b, []); assert code == 0 and 'eports' not in out.replace('m1d_report', '').split('Version')[-1] and not os.path.exists(b.home + '/m1d-unleashed-state/reports'), out
+    b.ok('reports', 'on'); assert 'makes no reports' in b.out and not os.path.exists(b.home + '/m1d-unleashed-state/reports'), b.out
 def t_faults():
-    b, s = printer('errors'); assert s.waits() == [], 'an install was counted without a yes'
-    s.write(trace(b)); s.look(); r = s.waits()
+    b, s = printer(); s.write(trace(b)); s.look(); r = errors(s)
     assert len(r) == 1 and r[0]['error'] == 'KeyError' and r[0]['where'] == ['print_guard.py:_check:12', 'other:7'], r
-    s.write(trace(b)); s.look(); assert [x['count'] for x in s.waits()] == [2]
+    s.write(trace(b)); s.look(); assert [x['count'] for x in errors(s)] == [2]
     # A file that nobody else has isn't named
-    s.write(trace(b, 'extras/my_secret_part.py')); s.look(); assert s.waits()[-1]['where'] == ['other:12', 'other:7'], s.waits()
+    s.write(trace(b, 'extras/my_secret_part.py')); s.look(); assert errors(s)[-1]['where'] == ['other:12', 'other:7'], s.waits()
     # Written in two halves
     t = trace(b, message='ValueError: 10.0.0.9'); s.write(t[:150]); s.look(); n = len(s.waits())
     s.write(t[150:]); s.look(); assert len(s.waits()) == n + 1 and s.waits()[-1]['error'] == 'ValueError', s.waits()
@@ -108,11 +123,39 @@ def t_faults():
     # Klipper began a new log
     os.rename(s.log, s.log + '.1'); s.write(trace(b, message='OSError: x')); s.look(); assert s.waits()[-1]['error'] == 'OSError'
     private(s)
+STATS = ('Stats 99.5: gcodein=0 mcu: mcu_awake=0.018 bytes_retransmit=7 bytes_invalid=0 main_mcu: bytes_retransmit=5 bytes_invalid=1 Nozzle_3: target=220 temp=219.6 pwm=0.4'
+         ' Nozzle_2: target=0 temp=20.0 secret_heater: target=99 temp=98.0 sd_pos=1 heater_bed: target=55 temp=54.9 print_time=9.1 buffer_time=2.131 sysload=0.73 cputime=4.4\n')
+def t_log_lines():
+    """With a fault go the last messages before it, but only what the software itself wrote"""
+    b, s = printer(); words = lambda: [l for r in asyncio.run(s.ways['status'](None))['waiting'] if r['type'] == 'error' for l in r['log']]
+    s.write('Heater Nozzle_5 within range of 111.000\n'); s.look()
+    s.write('Heater Nozzle_3 approaching new target of 220.000\nmy secret note\nExtruder \'secret_one\' now syncing with \'extruder\'\n' + STATS
+            + 'Heater Nozzle_3 within range of 220.000\nStarting secret.gcode 10.0.0.4 hunter2\nd\xe9j\xe0 vu within range\n' + trace(b) + 'Heater Nozzle_4 within range of 200.000\n')
+    s.look(); r = errors(s); assert len(r) == 1, r
+    assert words() == ['Heater Nozzle_5 within range of 111.000', 'Heater Nozzle_3 approaching new target of 220.000', "Extruder '?' now syncing with 'extruder'",
+                       'Heater Nozzle_3 within range of 220.000', 'Internal error on command:"?"', 'Load 0.73, motion buffer 2.131 s, repeated messages to the boards 12, damaged messages 1',
+                       'Heater Nozzle_3 set to 220, measured 219.6', 'Heater heater_bed set to 55, measured 54.9'], words()
+    private(s)
+    # A message on the console: up to that message, also if the log went on. The same fault again keeps the first lines
+    b, s = printer(); s.write("Heater Nozzle_3 within range of 220.000\nFailed to grab nozzle T3 after retries\nHeater Nozzle_4 within range of 200.000\n")
+    s.line('!! Failed to grab nozzle T3 after retries'); s.look(); w = words(); assert w and 'Nozzle_4' not in str(w) and 'Nozzle_3 within' in w[0], w
+    s.write('Heater Nozzle_6 within range of 200.000\n'); s.line('!! Something else'); time.sleep(.01); s.part.last = None, 0.; s.line('!! Failed to grab nozzle T3 after retries'); s.look()
+    assert errors(s)[0]['count'] == 2 and words() == w, errors(s)
+    # Nothing from before the yes
+    b, s = printer('off'); s.write('Heater Nozzle_5 within range of 111.000\n'); b.ok('reports', 'on'); s.look(); s.write(trace(b)); s.look(); assert len(errors(s)) == 1 and 'Nozzle_5' not in str(words()), words()
+    # Much of it: at most 30 lines, and quickly
+    s.write(''.join('Heater Nozzle_%d within range of %d.000\n' % (i % 7, i) + STATS for i in range(20000)) + trace(b, message='OSError: x')); t = time.time(); s.look()
+    n = len(errors(s)[-1]['log']); assert 20 <= n <= 30 and time.time() - t < 3, (n, time.time() - t)
+def t_messages_list():
+    """The list has only texts of the software, and each number is right"""
+    import hashlib
+    l = json.load(open(REPO + '/add-ons/m1d_report/messages.json')); assert len(l) > 1000
+    assert all(hashlib.sha256(t.encode()).hexdigest()[:8] == n and t.isascii() and '\n' not in t and '`' not in t for n, t in l.items())
 def t_before_ready():
     """Klipper says some things while it starts that are no faults"""
     new = 'Start printer at Wed (1.0 1.0)\n'; stats = 'Stats 5.0: gcodein=0\n'
-    b, s = printer('errors'); button = trace(b, 'extras/gcode_button.py', 'CommandError: Printer is not ready')
-    faults = lambda: [x for x in s.waits() if x['cause'] == 'fault']
+    b, s = printer(); button = trace(b, 'extras/gcode_button.py', 'CommandError: Printer is not ready')
+    faults = lambda: [x for x in errors(s) if x['cause'] == 'fault']
     def starts(*pieces, state='ready'):
         s.state = State('startup')
         for p in pieces: s.write(p); s.look()
@@ -124,75 +167,56 @@ def t_before_ready():
     starts(new, button, state='error'); assert sum(x['count'] for x in faults()) == 3, faults()
     s.look(); assert sum(x['count'] for x in faults()) == 3, 'counted twice'
     # Moonraker began in the middle of a start
-    b, s = printer('errors'); s.part.reader = None; s.state = State('startup'); s.look(); s.write(button); s.look()
+    b, s = printer(); s.part.reader = None; s.state = State('startup'); s.look(); s.write(button); s.look()
     s.state = State('ready'); s.write(stats); s.look(); assert faults() == [], faults()
     s.write(button); s.look(); assert len(faults()) == 1, faults(); private(s)
 def t_messages():
-    b, s = printer('errors'); s.begins()
-    for l, cause, head in (('!! Failed to grab nozzle T3 after retries', 'pick_up', 3), ("!! T5 couldn't be put back in its dock. Check", 'put_back', 5),
-                           ("// Feeder 2's filament is stuck. Check for", 'clog', 2), ('!! secret-model.gcode hunter2 at 10.0.0.4', 'unknown', None),
-                           ('// AuxFeed Load Failed - /home/x', 'load', None), ('!! Channel 1 Filament Broken', 'runout', 1)):
-        n = len(s.waits()); s.line(l); r = s.waits()
-        assert len(r) == n + 1 and (r[-1]['cause'], r[-1]['head']) == (cause, head), (l, r[-1:])
+    b, s = printer()
+    for l, cause in (('!! Failed to grab nozzle T3 after retries', 'pick_up'), ("!! T5 couldn't be put back in its dock. Check", 'put_back'),
+                     ("// Feeder 2's filament is stuck. Check for", 'clog'), ('// AuxFeed Load Failed - /home/x', 'load')):
+        n = len(s.waits()); s.line(l); s.look(); r = s.waits(); assert len(r) == n + 1 and r[-1]['cause'] == cause, (l, r[-1:])
     n = s.waits()
-    for l in ('// Homing', 'ok T:20', '!! Must home axis first: 1 2 3', '!! Unknown command:"SECRET"', 'echo: secret', '', None): s.line(l)
-    assert s.waits() == n; private(s)
-def t_typed_wrong():
-    """A command that somebody typed wrong is no error of the printer"""
-    b, s = printer('errors'); wrong = "!! Error evaluating 'gcode_macro X:gcode': secret"
-    for l in (wrong, '!! HEAD_LIMIT_TEST needs BED=EMPTY', "!! Option 'secret' is needed"): s.line(l)
-    assert s.waits() == [], s.waits()
-    s.line('!! Failed to grab nozzle T3 after retries'); assert [r['cause'] for r in s.waits()] == ['pick_up'], s.waits()
-    s.begins(); s.line(wrong); assert [(r['cause'], r['printing']) for r in s.waits()] == [('pick_up', False), ('unknown', True)], s.waits()
-    s.ends('complete'); s.line(wrong.replace('X', 'Y')); assert len(s.waits()) == 2
-    # What an older version counted goes out, and the real errors stay
-    old = dict(s.waits()[1], printing=False, version='0.1.1'); keep = [dict(old, printing=True), dict(old, cause='heater'), dict(old, version='0.1.4')]
-    json.dump([old, dict(old, version='0.1.2')] + keep, open(s.folder + 'queue.json', 'w')); s.look(); assert s.waits() == keep, s.waits(); private(s)
+    # Not faults: filament that ran out, answers to a command, and what somebody typed wrong
+    for l in ('// Homing', 'ok T:20', '!! Must home axis first: 1 2 3', '!! Unknown command:"SECRET"', 'echo: secret', '', None, '!! Channel 1 Filament Broken',
+              '!! secret-model.gcode hunter2 at 10.0.0.4', "!! Error evaluating 'gcode_macro X:gcode': secret"): s.line(l)
+    s.look(); assert s.waits() == n; private(s)
 def t_stop():
-    b, s = printer(); s.begins(); s.line('!! Lost communication with MCU \'secret\''); s.stop_with("Lost communication with MCU 'secret'"); s.look(); s.look()
-    r = [x for x in s.waits() if x['type'] == 'error']; assert len(r) == 1 and r[0]['count'] == 1 and r[0]['cause'] == 'board_lost' and r[0]['printing'], r
-    assert json.load(open(s.folder + 'week.json'))['failed'] == 1
-    s.state, s.job = State('ready'), {'state': 'standby'}; s.look(); s.stop_with('Shutdown due to webhooks request'); s.look()
-    assert len([x for x in s.waits() if x['type'] == 'error']) == 1, 'a stop by the owner is no fault'
-    s.state = State('ready'); s.look(); s.state = State('error', "Section 'secret' is not a valid config section"); s.look()
-    assert s.waits()[-1]['cause'] == 'configuration'; private(s)
-def t_usage():
-    b, s = printer('usage'); n = len(s.waits())
-    s.write(trace(b)); s.line('!! Failed to grab nozzle T3 after retries'); s.look(); assert len(s.waits()) == n, 'an error without a yes'
-    for how in ('complete', 'complete', 'cancelled', 'error'):
-        s.begins(); s.ends(how, filename='secret.gcode', total_duration=9000.)
-    s.begins(); s.job = {'state': 'standby'}; s.look()      # Klipper was restarted in this one
-    p = s.folder + 'week.json'; w = json.load(open(p)); w['week'] = '2020-01'; json.dump(w, open(p, 'w'))
-    s.printer = {'head_change_speed': {'level': 'fast'}, 'head_change_stats': {'prints': [
-        {'file': 'secret.gcode', 'finished': time.time() - 99, 'changes': 40, 'retries': 1}, {'file': 'x', 'finished': 5, 'changes': 9}]}}
-    s.look(); s.look(); u = [r for r in s.waits() if r['type'] == 'usage']
-    assert len(u) == 1, u; u = u[0]
-    assert (u['complete'], u['cancelled'], u['failed'], u['changes'], u['retries'], u['hours'], u['speed']) == (2, 1, 2, 40, 1, '10-49', 'fast'), u
-    assert 'm1d_report' in u['parts'] and not u['screen']; private(s)
+    b, s = printer(); s.line('!! Lost communication with MCU \'secret\''); s.stop_with("Lost communication with MCU 'secret'"); s.look(); s.look()
+    r = errors(s); assert len(r) == 1 and r[0]['count'] == 1 and r[0]['cause'] == 'board_lost', r
+    s.state = State('ready'); s.look(); s.stop_with('Shutdown due to webhooks request'); s.look()
+    assert len(errors(s)) == 1, 'a stop by the owner is no fault'
+    s.state = State('ready'); s.look(); s.state = State('error', "Section 'secret' is not a valid config section"); s.look(); s.look()
+    assert errors(s)[-1]['cause'] == 'configuration'
+    s.state = State('ready'); s.look(); s.stop_with('Something secret'); s.look(); assert errors(s)[-1]['cause'] == 'unknown'; private(s)
 def t_only_the_fields():
-    b, s = printer(); fits = s.space['fits']; good = s.waits()[0]
+    b, s = printer(); fits = s.space['fits']; keep = s.waits(); good = dict({k: keep[0][k] for k in ('day', 'version', 'firmware')}, type='error', count=1, cause='fault', step=None, error='KeyError', where=['a.py:b:1'], log=['0123abcd T3 1.5 ?'])
     assert fits(good) and not fits(dict(good, more=1)) and not fits({}) and not fits([]) and not fits(None)
     for k in good:
         for bad in ('10.0.0.4', 'a b', {'a': 1}, ['x'], -1, '0.1.0\n'):
             assert not fits(dict(good, **{k: bad})), (k, bad)
-    s.part._add('error', cause='my secret', head=None, step=None, error=None, where=[], count=1, printing=False)
-    assert s.waits() == [good]
+    for l in ('0123abcd secret', 'secret', '0123abcd 10.0.0.4', '0123abcd 1\n', '0123abcd' + ' 1' * 9): assert not fits(dict(good, log=[l])), l
+    s.part._add('error', cause='my secret', step=None, error=None, where=[], count=1, log=[])
+    assert s.waits() == keep
     # What somebody else wrote in the file, and what is too old, goes out
     json.dump([good, dict(good, day='2020-01-01'), {'type': 'x', 'secret': 1}, 5], open(s.folder + 'queue.json', 'w')); s.look(); assert s.waits() == [good]
 def t_change_the_choice():
-    b, s = printer(); s.line('!! Failed to grab nozzle T3 after retries'); assert len(s.waits()) == 2
-    b.ok('reports'); assert '2 reports wait' in b.out and 'pick_up' in b.out and 'error reports are on, usage counts are on' in b.out, b.out
-    b.ok('reports', 'usage'); s.look(); assert [r['type'] for r in s.waits()] == ['install']
-    b.ok('install'); assert 'error reports are off, usage counts are on' in b.out, b.out
-    b.ok('reports', 'off'); assert s.waits() == []; s.look(); assert os.listdir(s.folder) == ['choice.json']
+    b, s = printer(); s.line('!! Failed to grab nozzle T3 after retries'); s.look(); assert len(s.waits()) == 3
+    b.ok('reports'); assert '3 reports wait' in b.out and 'pick_up' in b.out and 'Reports are on' in b.out, b.out
+    b.ok('install'); assert 'Reports are on' in b.out, b.out
+    b.ok('reports', 'off'); s.look(); assert os.listdir(s.folder) == ['choice.json']
+    b.ok('install'); assert 'Reports are off' in b.out, b.out
     class Ask:
-        def get_boolean(self, n): return n == 'errors'
-    asyncio.run(s.ways['choose'](Ask())); st = asyncio.run(s.ways['status'](None))
-    assert st['errors'] and not st['usage'] and st['asked'] and not st['sending'] and st['waiting'] == [], st
+        def __init__(self, on): self.on = on
+        def get_boolean(self, n): assert n == 'on'; return self.on
+    status = lambda: asyncio.run(s.ways['status'](None))
+    asyncio.run(s.ways['choose'](Ask(True))); st = status(); assert st['on'] and st['asked'] and st['sending'] and st['waiting'] == [], st
+    assert [r['type'] for r in st['example']] == ['error', 'install', 'active'] and st['about'].startswith('https://')
+    s.look(); asyncio.run(s.ways['choose'](Ask(False))); st = status(); assert not st['on'] and st['asked'] and st['waiting'] == [], st
+    b.ok('reports', 'on')
     # A new question makes the old answer invalid
-    c = json.load(open(s.folder + 'choice.json')); json.dump(dict(c, text=99), open(s.folder + 'choice.json', 'w'))
+    c = json.load(open(s.folder + 'choice.json')); json.dump(dict(c, text=1), open(s.folder + 'choice.json', 'w')); assert not status()['asked']
     s.line('!! Failed to grab nozzle T3 after retries'); s.look(); assert s.waits() == []
-    b.ok('install'); assert 'error reports are off, usage counts are off' in b.out
+    b.ok('install'); assert 'Reports are off' in b.out
     b.ok('undo'); assert not os.path.exists(s.folder)
 def terminal(b, answers):
     """m1d.py install at a terminal, as a person sees it"""
@@ -210,7 +234,7 @@ def terminal(b, answers):
         if not more:
             break
         out += more
-        if out.count(b'/N] ') + out.count(b'/n] ') > 0 and out.endswith(b'] ') and answers:
+        if out.endswith(b'yes or no: ') and answers:
             time.sleep(.3)      # like a person. Python misses a Ctrl+C that comes just before it reads
             os.write(fd, answers.pop(0))
     code = os.waitpid(pid, 0)[1]; os.close(fd); return code, out.decode()
@@ -218,15 +242,14 @@ def t_question():
     def fresh():
         b = Box(); os.makedirs(b.home + '/moonraker/moonraker/components')
         with open(b.c + 'moonraker.conf', 'w') as f: f.write('[server]\n\n[authorization]\n')
-        return b
+        address(b, 'https://reports.example.com/v1'); return b
     path = '/m1d-unleashed-state/reports/choice.json'
-    for answers, want in (([b'\n', b'\n'], (True, True)), ([b'n\n', b'what\n', b'N\n'], (False, False)), ([b'y\n', b'no\n'], (True, False))):
+    for answers, want in (([b'\n', b'what\n', b'yes\n'], True), ([b'N\n'], False), ([b'y\n'], True)):
         b = fresh(); code, out = terminal(b, answers); c = json.load(open(b.home + path))
-        assert code == 0 and (c['errors'], c['usage']) == want and 'THIS VERSION SENDS NOTHING' in out, out
-    code, out = terminal(b, []); assert code == 0 and '[Y/n]' not in out and 'error reports are on, usage counts are off' in out, 'asked again: ' + out
+        assert code == 0 and c['on'] == want and 'one message to reports.example.com' in out and out.count('yes or no') == len(answers), out
+    code, out = terminal(b, []); assert code == 0 and 'yes or no' not in out and 'Reports are on' in out, 'asked again: ' + out
     b = fresh(); before = b.all(); code, out = terminal(b, [b'\x03']); assert code and 'nothing was changed' in out and b.all() == before, out
-    b = fresh(); p = b.pkg + '/manifest.json'; j = json.load(open(p)); j['reports']['ticked'] = False; json.dump(j, open(p, 'w'))
-    code, out = terminal(b, [b'\n', b'\n']); c = json.load(open(b.home + path)); assert '[y/N]' in out and not c['errors'] and not c['usage'], out
+    b = fresh(); b.ok('install'); assert 'yes or no' not in b.out and not os.path.exists(b.home + path) and 'Reports are off' in b.out, b.out
 def t_sending():
     """Without an address: nothing. With one, once a day, and only after a yes"""
     got = []
@@ -237,22 +260,27 @@ def t_sending():
             self.send_response(Web.code); self.send_header('Location', '/x'); self.end_headers()
         def log_message(self, *a): pass
     web = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Web); threading.Thread(target=web.serve_forever, daemon=True).start()
-    real = {'__name__': 'x'}; exec(open(PART).read(), real); assert real['ENDPOINT'] == '' and not real['send']([]), 'it has an address'
-    b, s = printer(); assert s.space['ENDPOINT'] == ''; s.look(); assert not got and not os.path.exists(s.folder + 'sent.json')
-    at = 'http://127.0.0.1:%d/v1' % web.server_port
-    s.space['ENDPOINT'] = at; s.job = {'state': 'printing'}; s.look(); assert not got, 'in a print'
+    b, s = printer(); at = 'http://127.0.0.1:%d/v1' % web.server_port; s.space['ENDPOINT'] = at; p = s.folder + 'sent.json'; now = time.time
+    s.look(); first = json.load(open(p))['next']; assert not got and now() - 60 < first < now() + 86400, 'the first time is random'
+    s.look(); assert json.load(open(p))['next'] == first, 'the time must stay'
+    due = lambda: json.dump({'next': now() - 1, 'reports': []}, open(p, 'w'))
+    due(); s.job = {'state': 'printing'}; s.look(); assert not got, 'in a print'
     s.job = {'state': 'standby'}; Web.code = 307; s.look(); assert len(got) == 1 and s.waits(), 'followed to another place'
+    n = json.load(open(p))['next']; assert now() + 86000 < n < now() + 90100, n
     Web.code = 200; s.look(); assert len(got) == 1, 'twice on one day'
-    os.remove(s.folder + 'sent.json'); want = s.waits(); s.look(); assert len(got) == 2 and s.waits() == [] and got[-1][1] == {'reports': want}, got
-    assert set(got[-1][0]) <= {'Accept-Encoding', 'Content-Length', 'Host', 'User-Agent', 'Content-Type', 'Connection'} and got[-1][0]['User-Agent'] == 'm1d-unleashed', got[-1]
+    due(); want = s.waits(); s.look(); assert len(got) == 2 and s.waits() == [] and got[-1][1] == {'reports': want}, got
+    due(); s.look(); assert len(got) == 2, 'nothing new'
+    json.dump({'next': 9e12}, open(p, 'w')); s.line('!! Failed to grab nozzle T3 after retries'); s.look(); assert json.load(open(p))['next'] < now() + 86401, 'the clock was wrong'
+    due(); want = s.waits(); s.look(); assert len(got) == 3
     assert asyncio.run(s.ways['status'](None))['last'] == want
-    b.ok('reports', 'off'); s.look(); s.line('!! Failed to grab nozzle T3 after retries'); s.look(); assert len(got) == 2
+    b.ok('reports', 'off'); s.look(); s.line('!! Failed to grab nozzle T3 after retries'); s.look(); assert len(got) == 3
     for bad in ('http://example.com/', 'ftp://x', 'file:///etc/passwd'):
         s.space['ENDPOINT'] = bad; assert not s.space['send']([])
     web.shutdown()
 def t_same_question():
     real = {'__name__': 'x'}; exec(open(PART).read(), real)
-    assert real['TEXT'] == json.load(open(REPO + '/manifest.json'))['reports']['text']
+    os.environ.pop('M1D_REPORTS', None); real = {'__name__': 'x'}; exec(open(PART).read(), real); mine = json.load(open(REPO + '/manifest.json'))['reports']
+    assert (real['TEXT'], real['ENDPOINT']) == (mine['text'], mine['address'])
     # The page has to name what the reports hold
     page = REPO + '/enhancements/error-and-usage-reports.md'
     if not os.path.exists(page):

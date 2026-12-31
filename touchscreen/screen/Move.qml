@@ -12,8 +12,8 @@ Item {
     readonly property color state3: works ? T.hot : ui.homed ? T.ok : T.hot
 
     // The position updates a few times a second at most, so quick taps are added up here
-    property var goals: [-1, -1, -1]
-    Timer { id: settle; interval: 2500; onTriggered: pad.goals = [-1, -1, -1] }
+    property var goals: [null, null, null]
+    Timer { id: settle; interval: 2500; onTriggered: pad.goals = [null, null, null] }
     function send(i, to, now) {
         var g = goals.slice(), step = to - now
         g[i] = to
@@ -25,13 +25,22 @@ Item {
     // The bed moves, not the heads: raising it brings Z down, towards the nozzle.
     // Big steps stop 1 mm short of the nozzle. Only the 1 mm button goes closer.
     function height(by) {
-        var now = goals[2] < 0 ? Math.max(0, at[2]) : goals[2]
+        var now = goals[2] === null ? Math.max(0, at[2]) : goals[2]
         send(2, by < 0 ? Math.min(now, Math.max(by < -1 ? 1 : 0, now + by)) : Math.max(now, Math.min(ui.topZ, now + by)), now)
     }
-    // To the edges and no further. At the back it stops before the docks.
+    // How far the selected toolhead goes in X. The printer gives the limits that count now: T0 and T1 to T6 have a carriage each,
+    // and one stops before the other. axis_maximum is only for T0. The ends are the parking places, 2 mm before the frame.
+    // The limits are for the machine position, the page shows the position with the offsets
+    function range(i) {
+        if (i) return [0, 295]                       // at the back it stops before the docks
+        var a = ui.s.axis_limit || {}, m = (ui.s.gcode_move || {}).position, off = m && at[0] != null ? m[0] - at[0] : 0
+        if (typeof a.X_min !== "number" || typeof a.X_max !== "number") return [0, ((ui.s.toolhead || {}).axis_maximum || [300])[0]]
+        return [Math.ceil(Math.max(-11, a.X_min) - off), Math.floor(Math.min(370, a.X_max) - off)]
+    }
+    // To the edges and no further
     function go(i, by) {
-        var now = goals[i] < 0 ? at[i] : goals[i], most = Math.min(i ? 295 : 1000, ((ui.s.toolhead || {}).axis_maximum || [350, 295])[i])
-        send(i, by < 0 ? Math.min(now, Math.max(0, now + by)) : Math.max(now, Math.min(most, now + by)), now)
+        var now = goals[i] === null ? at[i] : goals[i], ends = range(i)
+        send(i, by < 0 ? Math.min(now, Math.max(ends[0], now + by)) : Math.max(now, Math.min(ends[1], now + by)), now)
     }
     function place(i) { return !ui.homed && !pad.works ? "?" : T.minus(Math.round(pad.at[i])) }
 

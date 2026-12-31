@@ -103,12 +103,9 @@ Rectangle {
     }
     Txt { visible: over.parts.length > 0; x: 30; y: 360; width: 490; height: 60; size: 22; wrapMode: Text.WordWrap; maximumLineCount: 2; text: T.wide(over.o.why || "") }
     Txt { visible: over.parts.length > 0 && over.o.took > 0; x: 30; y: 424; width: 490; height: 30; size: 20; bold: 600; color: T.timeTint; text: "Took " + (over.o.took < 90 ? T.shortTime(over.o.took || 0) : T.time(over.o.took || 0)) }
-    Txt { visible: over.on && over.percent >= 0 && !over.short0; x: 30; y: 360; width: 150; height: 60; size: 58; bold: 600; text: Math.floor(over.percent) + "%" }
-    Column {
-        visible: over.on && over.buttons.length === 0; x: over.percent >= 0 && !over.short0 ? 190 : 30; y: 362
-        Txt { width: 340; height: 28; size: 22; bold: 600; text: / 1 of 1$/.test(over.o.step) ? "" : over.o.step || ""
-            Txt { visible: over.on && !over.o.stopping; anchors.right: parent.right; height: 28; size: 22; bold: 600; color: T.timeTint; text: over.o.you ? "" : ui.readyText } }
-        Txt { width: 340; height: 28; size: 22; bold: 600; color: T.timeTint; text: over.o.you ? "" : ui.countText }
+    Times {
+        visible: over.on && over.buttons.length === 0; x: 30; y: 360; width: 500; big: over.percent >= 0 && !over.short0 ? Math.floor(over.percent) + "%" : ""
+        note: / 1 of 1$/.test(over.o.step) ? "" : over.o.step || ""; rest: over.o.you ? "" : ui.countText; ends: over.o.you || over.o.stopping ? "" : ui.readyText
     }
     Bar { visible: over.on && over.percent >= 0; x: 30; y: 434; width: 500; height: 14; share: over.percent / 100 }
     // A guide: what to do now, and the button for the next step

@@ -4,19 +4,13 @@
 package main
 
 import (
-	"archive/tar"
 	"bytes"
-	"compress/gzip"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"path"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -29,61 +23,6 @@ import (
 const user, folder = "sovol", "m1d-unleashed-setup"
 
 var sshPort, moonPort = "22", "7125"
-
-// ---- The package in this program ----
-
-type part struct {
-	Name  string `json:"name"`
-	Title string `json:"title"`
-	On    bool   `json:"on"`
-}
-
-var (
-	version string
-	parts   []part // the parts on request
-	// The question about reports: which one it is, and if the boxes have a tick at first
-	question struct {
-		Text   int
-		Ticked bool
-	}
-)
-
-var partName = regexp.MustCompile(`^[a-z0-9_]{1,40}$`)
-
-func readPackage() error {
-	z, err := gzip.NewReader(bytes.NewReader(pack))
-	if err != nil {
-		return err
-	}
-	for t := tar.NewReader(z); ; {
-		h, err := t.Next()
-		if err != nil {
-			return errors.New("the package in this program has no manifest.json")
-		}
-		if path.Base(h.Name) != "manifest.json" || strings.Count(path.Clean(h.Name), "/") != 1 {
-			continue
-		}
-		var m struct {
-			Version string
-			Order   []string
-			AddOns  map[string]struct{ Kind, Title string } `json:"add_ons"`
-			Reports struct {
-				Text   int
-				Ticked bool
-			}
-		}
-		if err := json.NewDecoder(t).Decode(&m); err != nil {
-			return err
-		}
-		version, question = m.Version, m.Reports
-		for _, n := range m.Order {
-			if m.AddOns[n].Kind == "trial" && partName.MatchString(n) {
-				parts = append(parts, part{Name: n, Title: m.AddOns[n].Title})
-			}
-		}
-		return nil
-	}
-}
 
 // ---- Find the printer ----
 
@@ -256,14 +195,12 @@ func stopped(err error) bool {
 	return errors.As(err, &e)
 }
 
-func (p *printer) copyPackage() error {
-	sum := sha256.Sum256(pack)
-	want := hex.EncodeToString(sum[:])
+func (p *printer) copyPackage(n *release) error {
 	// The lock: an installer from an earlier try may still work in that folder
 	out, err := p.run("umask 077 && mkdir -p ~/"+folder+" && cd ~/"+folder+" && flock -n lock true && "+
 		"rm -rf package package.tar.gz ended log && mkdir package && cat > package.tar.gz && sha256sum package.tar.gz && "+
-		"tar xzf package.tar.gz -C package --strip-components=1", bytes.NewReader(pack))
-	if err == nil && strings.HasPrefix(out, want+" ") {
+		"tar xzf package.tar.gz -C package --strip-components=1", bytes.NewReader(n.pack))
+	if err == nil && strings.HasPrefix(out, n.sum+" ") {
 		return nil
 	}
 	if err != nil && !stopped(err) {
@@ -302,11 +239,11 @@ func (p *printer) leave() {
 type checked struct {
 	OK        bool   `json:"ok"`
 	Installed string `json:"installed"`
-	Newer     bool   `json:"newer"` // the printer has a newer version than this program
+	Newer     bool   `json:"newer"` // the printer has a newer version than the newest release
 	Package   string `json:"package"`
 	Parts     []part `json:"parts"`
-	Errors    bool   `json:"errors"` // the owner's choice about reports, or the start value
-	Usage     bool   `json:"usage"`
+	Address   string `json:"address"` // where reports go. Empty: don't ask
+	Reports   string `json:"reports"` // what the owner chose before: on, off, or nothing yet
 	Text      string `json:"text"`
 }
 
@@ -317,10 +254,14 @@ func number(v string) (n int) {
 }
 
 func check(p *printer) (*checked, error) {
-	if err := p.copyPackage(); err != nil {
+	n, err := getNewest()
+	if err != nil {
 		return nil, err
 	}
-	r := &checked{Package: version, Parts: []part{}}
+	if err := p.copyPackage(n); err != nil {
+		return nil, err
+	}
+	r := &checked{Package: n.version, Parts: []part{}}
 	in := "cd ~/" + folder + "/package && "
 	out, err := p.run(in+"python3 -B m1d.py check", nil)
 	if err != nil && !stopped(err) {
@@ -351,15 +292,15 @@ func check(p *printer) (*checked, error) {
 		return nil, lost(err)
 	}
 	var choice struct {
-		Text          int
-		Errors, Usage bool
+		Text int
+		On   bool
 	}
-	r.Errors, r.Usage = question.Ticked, question.Ticked
-	if json.Unmarshal([]byte(out), &choice) == nil && choice.Text == question.Text {
-		r.Errors, r.Usage = choice.Errors, choice.Usage
+	r.Address = n.address
+	if json.Unmarshal([]byte(out), &choice) == nil && choice.Text == reportsText {
+		r.Reports = map[bool]string{true: "on", false: "off"}[choice.On]
 	}
-	r.Newer = number(state.Version) > number(version)
-	for _, x := range parts {
+	r.Newer = number(state.Version) > number(n.version)
+	for _, x := range n.parts {
 		x.On = slices.Contains(state.AddOns, x.Name)
 		r.Parts = append(r.Parts, x)
 	}
@@ -372,8 +313,7 @@ type order struct {
 	Job     string   `json:"job"`
 	With    []string `json:"with"`
 	Without []string `json:"without"`
-	Errors  bool     `json:"errors"`
-	Usage   bool     `json:"usage"`
+	Reports string   `json:"reports"` // on, off, or nothing if the owner wasn't asked
 }
 
 func (o order) command() (string, error) {
@@ -383,14 +323,24 @@ func (o order) command() (string, error) {
 	case "backup":
 		return "python3 -B -u m1d.py save", nil
 	case "install":
-		c := "python3 -B -u m1d.py install --restart --reports " + map[[2]bool]string{
-			{true, true}: "on", {true, false}: "errors", {false, true}: "usage", {false, false}: "off"}[[2]bool{o.Errors, o.Usage}]
+		c := "python3 -B -u m1d.py install --restart"
+		switch o.Reports {
+		case "on", "off":
+			c += " --reports " + o.Reports
+		case "":
+		default:
+			return "", errors.New("There is no such answer.")
+		}
+		n := chosen()
+		if n == nil {
+			return "", errors.New("Check the printer first.")
+		}
 		for i, names := range [][]string{o.With, o.Without} {
-			for _, n := range names {
-				if !slices.ContainsFunc(parts, func(p part) bool { return p.Name == n }) {
+			for _, name := range names {
+				if !slices.ContainsFunc(n.parts, func(p part) bool { return p.Name == name }) {
 					return "", errors.New("There is no such part.")
 				}
-				c += []string{" --with ", " --without "}[i] + n
+				c += []string{" --with ", " --without "}[i] + name
 			}
 		}
 		return c, nil

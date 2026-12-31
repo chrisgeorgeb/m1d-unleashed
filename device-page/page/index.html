@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="15-ac7328e6"><head><meta charset="utf-8">
+<html lang="en" data-build="20-5ee2a943"><head><meta charset="utf-8">
 <title>Sovol M1D device page</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>{
@@ -35,8 +35,9 @@ header .sp{flex:1}
 .b[aria-disabled=true]:hover,.t[aria-disabled=true]:hover{background:none}.b:disabled,.b[aria-disabled=true],.b[aria-disabled=true]:hover{opacity:.38;cursor:default;background:var(--btn);color:var(--ink)}
 .count{background:var(--bad);color:var(--onbad);border-radius:9px;min-width:18px;padding:0 5px;font-size:13px}
 
-header h1,#state{white-space:nowrap}#state{width:150px;overflow:hidden;text-overflow:ellipsis}
-#nav{display:grid;grid-auto-flow:column;flex:none;margin:0 auto;background:var(--panel)}#nav button{display:flex;align-items:center;justify-content:center;gap:8px;padding:0 18px;min-width:132px;white-space:nowrap}#nav button:hover{background:var(--hov)}#nav button[aria-current=page]{background:var(--btn)}#nav button>*{flex:none}#toMain{margin-left:0}
+header h1,#state{white-space:nowrap}#state{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#nav{display:grid;grid-auto-flow:column;flex:none;margin:0;background:var(--panel)}#nav button{display:flex;align-items:center;justify-content:center;gap:8px;padding:0 18px;min-width:132px;white-space:nowrap}#nav button:hover{background:var(--hov)}#nav button[aria-current=page]{background:var(--btn)}#nav button>*{flex:none}/* The same width at both sides, so the menu is in the middle of the page and stays there */
+@media(min-width:901px){header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.hr{grid-column:3;justify-content:flex-end}}.hl,.hr{display:flex;align-items:center;gap:12px;min-width:0}
 #page{flex:1;min-height:0;overflow:auto;padding:4px 16px 16px}#page .wrap{max-width:900px;margin:0 auto}
 .ph{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;min-height:44px}.ph .tabs{margin:0;background:var(--panel)}.ph .tabs button{padding:0 18px;min-width:88px}.ph .sq[aria-pressed=true]{background:var(--main);color:var(--mainT)}.ph p{flex:1;text-align:right;font-size:15px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(206px,1fr));gap:12px}
@@ -131,14 +132,35 @@ select,.ed input{height:44px;width:100%;border:0;border-radius:10px;background:v
 #more h3{margin:0 0 6px;font-size:16px;font-weight:600;color:var(--muted)}#more .t{min-height:44px}
 .steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:0 24px}.steps.small{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}.steps div{padding-left:2px;display:flex;align-items:center;gap:10px;height:32px}.steps span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.steps .i{width:16px;height:16px}.steps .now{color:var(--hot);font-weight:600}.steps .wait{color:var(--muted)}.steps b{font-weight:500;color:var(--muted)}
 .steps u{width:16px;height:16px;border-radius:50%;flex:none;border:2px solid var(--frame)}.steps .now u{border-color:var(--hot);background:var(--hot)}
+/* windows of a print */
+dialog.steps3{width:min(780px,calc(100vw - 32px))}dialog.wide,dialog.ask{width:min(620px,calc(100vw - 32px))}.long{overflow-wrap:anywhere;white-space:normal}.dh p{font-size:15px}
+.patch{display:block;width:64px;height:44px;border-radius:9px;flex:none}.patch.big{width:88px;height:64px}.patch.wide{width:100%;height:36px}.patch.mini{display:inline-block;width:22px;height:14px;border-radius:4px;vertical-align:-2px}
+.sign{display:grid;place-items:center;flex:none}.sign .i{width:26px;height:26px;stroke-width:2.4}
+.file{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:20px}.file .pi{background:var(--pic);border-radius:12px;aspect-ratio:1;overflow:hidden;display:grid;place-items:center;color:var(--faded)}.file .pi>.i{width:64px;height:64px}
+.fs{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin:12px 0}.fs dt{color:var(--muted);font-size:15px}.fs dd{margin:0;font-size:19px;font-weight:600}
+.pal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:6px;text-align:center;font-size:14px}.pal .patch{width:100%;height:34px}
+.line{min-height:22px;margin-bottom:10px}.pairs{display:grid;gap:6px}.pair,.ptop{display:grid;grid-template-columns:64px minmax(0,1fr) 28px minmax(0,1.5fr);gap:14px;align-items:center}.ptop{font-size:15px}.ptop span:first-child{grid-column:1/3}.ptop span:nth-child(2){grid-column:3}
+.pair p{font-size:15px}.pair b{display:block;line-height:1.25}.to{display:grid;grid-template-columns:44px minmax(0,1fr) 20px;gap:12px;align-items:center;min-height:58px;padding:5px 10px;border:0;border-radius:12px;background:var(--btn);text-align:left;cursor:pointer}.to:hover{background:var(--press)}.to.framed{box-shadow:inset 0 0 0 2px var(--ink)}.to svg:first-child{width:44px;height:42px}.to span span{font-size:15px;margin-right:10px}
+.infile{display:flex;align-items:center;gap:14px;background:var(--well);border-radius:12px;padding:12px;min-height:88px}.infile .says{flex:1}
+.seven{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.tile{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;border-radius:12px;background:var(--btn);padding:8px 3px;font-size:14px;line-height:1.25;text-align:center;min-width:0}.tile>*{max-width:100%}.tile b{font-size:18px}.tile svg:not(.i){width:52px;height:49px}button.tile{cursor:pointer;min-height:164px}button.tile:hover{background:var(--press)}.tile[aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--ink)}.tile[aria-disabled=true]{opacity:.5;cursor:default;background:var(--btn)!important}
+.last{display:flex;gap:6px;justify-content:center}.last .tile{flex:0 1 112px}.making{padding:20px 0}.making .bar{margin-top:18px}.goes{width:35%!important;background:var(--hot)!important;animation:go 1.4s ease-in-out infinite alternate}@keyframes go{to{margin-left:65%}}
+.todo{margin:12px 0 0;padding-left:22px;display:grid;gap:6px}.three{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}.two .b{white-space:normal;line-height:1.2}
+.bedpic{position:relative;border-radius:12px;overflow:hidden;background:var(--pic);margin:12px 0;min-height:120px;display:grid;place-items:center}.bedpic img{display:block;width:100%}.bedpic i{position:absolute;border:3px solid var(--push);border-radius:50%}.guess{display:flex;gap:12px;align-items:center}.guess b.time{margin-left:auto}
+.docks{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:12px 0;text-align:center}.docks div{background:var(--well);border-radius:10px;padding:10px 2px;font-size:14px}.docks b{display:block;font-size:18px}.docks .gone{box-shadow:inset 0 0 0 3px var(--hot);color:var(--hot)}
+.skip{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px}.skip .bed{width:100%;background:var(--btn);border-radius:12px;display:block}.ob{cursor:pointer}.ob polygon{fill:var(--frame);stroke:var(--muted);stroke-width:1.5}.ob text{font:600 15px Barlow,sans-serif;text-anchor:middle;fill:#fff}.ob circle{fill:#0009}.ob.now polygon{stroke:var(--ok);stroke-width:3}.ob.w1 polygon{fill:var(--main)}.ob.w2 polygon{fill:var(--hot)}.ob.w3{cursor:default;opacity:.45}.ob.w3 polygon{fill:none;stroke-dasharray:4 3}.front{font:500 13px Barlow,sans-serif;text-anchor:middle;fill:var(--muted)}
+.obs{max-height:min(420px,50vh);overflow:auto}.obs .t .no{margin:0;width:24px;text-align:center}.obs .t span b{display:block;margin:0;font-size:16px}.obs small{font-size:14px}.obs .t[aria-pressed=true]{background:var(--btn);border-radius:10px}.box{margin-left:auto;width:24px;height:24px;border-radius:6px;border:2px solid var(--muted);display:grid;place-items:center;flex:none}[aria-pressed=true]>.box{background:var(--main);color:var(--mainT);border-color:var(--main)}.box .i{width:16px;height:16px}
+.set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;min-height:62px;padding:8px 0;border-bottom:1px solid var(--rule)}.set p{font-size:15px}.set select{width:auto;max-width:230px}dialog h3{margin:16px 0 0;font-size:16px;color:var(--muted);font-weight:600}.plainb .sw{display:block}.plainb{border:0;background:none;padding:9px 0;cursor:pointer}.stepper{display:flex;align-items:center;gap:8px}.stepper>b{min-width:52px;text-align:center;font-size:18px}
+#fO{width:auto;background:var(--panel)}.ph .tabs button{min-width:74px}details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}
+@media(max-width:640px){dialog{padding:14px}.docks{grid-template-columns:repeat(4,1fr)}.to svg:first-child{display:none}.to{grid-template-columns:minmax(0,1fr) 14px!important}.file{grid-template-columns:minmax(0,1fr);gap:12px}.file .pi{aspect-ratio:2}.file .pi img{width:100%;height:100%;object-fit:contain}.pair,.ptop{grid-template-columns:40px minmax(0,1fr) 22px minmax(0,1.5fr);gap:8px}.patch{width:40px}.to{grid-template-columns:30px minmax(0,1fr) 14px;gap:8px;padding:5px 7px}.to svg:first-child{width:30px}.seven{grid-template-columns:repeat(4,minmax(0,1fr))}.skip{grid-template-columns:minmax(0,1fr)}.last{flex-wrap:wrap}.last .tile{flex:0 0 calc(25% - 5px)}.infile{flex-wrap:wrap}.infile .says{flex:1 0 100%}.three{grid-auto-flow:row}.set{gap:8px}}
+.file .pi img{width:100%;height:100%;object-fit:contain}
 /* two columns in a smaller window */
 @media(max-width:1500px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#fil{padding-inline:8px}#fil .head{padding-inline:8px}.h .deg{font-size:16px}
 #job{grid-template-columns:130px minmax(0,1fr) 126px;column-gap:16px}#pic{width:130px}#acts{width:126px}#acts .b{padding:0 8px}}
 @media(max-width:1240px){.h .deg{font-size:14px}#ctl{grid-template-columns:minmax(0,208px) minmax(0,1fr);column-gap:14px}.cross{grid-template-columns:repeat(3,44px)}#pad{gap:10px}
 #job{grid-template-columns:104px minmax(0,1fr) 118px;column-gap:14px}#pic{width:104px;height:104px}#acts{width:118px}#pc{font-size:36px}#left{font-size:18px}}
 @media(max-width:1080px){main{grid-template-columns:minmax(0,1fr);min-height:0;align-content:start}#job{grid-template-columns:150px minmax(0,1fr) 136px}#pic{width:150px;height:130px}#acts{width:136px}#pc{font-size:46px}#left{font-size:22px}#cam{flex:none;min-height:0}}
-@media(max-width:1240px){#nav button{min-width:0;padding:0 12px}#state{width:110px}}
-@media(max-width:900px){#nav{order:9;width:100%}#nav button{padding:0 6px}#state{flex:1}.rows .card{grid-template-columns:60px minmax(0,1fr)}.rows .low{grid-column:2;display:flex;text-align:left;justify-content:flex-start}}
+@media(max-width:1240px){#nav button{min-width:0;padding:0 12px}}@media(max-width:1000px){#nav button{padding:0 6px}}
+@media(max-width:900px){.hl,.hr{display:contents}#nav{order:9;width:100%}#nav button{padding:0 6px}#state{flex:1}.rows .card{grid-template-columns:60px minmax(0,1fr)}.rows .low{grid-column:2;display:flex;text-align:left;justify-content:flex-start}}
 @media(max-width:560px){#nav .i{display:none}#nav button{font-size:15px;gap:4px;padding:0 2px}#nav .count{min-width:16px;padding:0 4px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ph p{text-align:left;flex:1 0 100%}#page{padding-inline:12px}header,main{padding-inline:12px}#job{grid-template-columns:84px minmax(0,1fr)}#pic{width:84px;height:80px}#job.plain>div:nth-child(2){min-height:143.7px;display:grid;align-content:center}#job.plain #name{font-size:20px}#acts{grid-column:1/-1;flex-direction:row;width:auto;min-height:0;align-self:stretch}#acts .b{flex:1}#ctl{grid-template-columns:minmax(0,1fr)}#ctl .ctab{margin-top:12px}.p{padding:12px}#fil{padding-inline:4px}.h .mat{font-size:13px}.h svg.sp{width:44px;height:42px}.h .id{font-size:16px}#pc{font-size:36px}#left{font-size:18px}#ctl .ctab{height:304px}#fil .head{flex-wrap:wrap}#heads{overflow-x:auto;grid-template-columns:repeat(7,74px)}}
 /* the temperatures stay easy to read when a job holds the printer */
 #bed.read,#noz.read{opacity:1}
@@ -176,12 +198,13 @@ select,.ed input{height:44px;width:100%;border:0;border-radius:10px;background:v
 <symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><path d="M10 5H3" /> <path d="M12 19H3" /> <path d="M14 3v4" /> <path d="M16 17v4" /> <path d="M21 12h-9" /> <path d="M21 19h-5" /> <path d="M21 5h-7" /> <path d="M8 10v4" /> <path d="M8 12H3" /></symbol>
 <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
 <symbol id="i-cpu" viewBox="0 0 24 24"><path d="M12 20v2" /> <path d="M12 2v2" /> <path d="M17 20v2" /> <path d="M17 2v2" /> <path d="M2 12h2" /> <path d="M2 17h2" /> <path d="M2 7h2" /> <path d="M20 12h2" /> <path d="M20 17h2" /> <path d="M20 7h2" /> <path d="M7 20v2" /> <path d="M7 2v2" /> <rect x="4" y="4" width="16" height="16" rx="2" /> <rect x="8" y="8" width="8" height="8" rx="1" /></symbol>
+<symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
 </svg>
 
-<header><h1>Sovol M1D</h1><span id="state" class="muted"></span>
-<nav class="tabs" id="nav" aria-label="Pages"><button data-v="status"><svg class="i"><use href="#i-gauge"/></svg><span>Status</span></button><button data-v="files" id="files"><svg class="i"><use href="#i-hard-drive"/></svg><span>Files</span></button><button data-v="messages" id="bell"><svg class="i"><use href="#i-bell"/></svg><span>Messages</span><b class="count" id="news" hidden></b></button><button data-v="versions"><svg class="i"><use href="#i-cpu"/></svg><span>Versions</span></button></nav><span class="sp" hidden></span>
+<header><div class="hl"><h1>Sovol M1D</h1><span id="state" class="muted"></span><span class="sp" id="noNav" hidden></span></div>
+<nav class="tabs" id="nav" aria-label="Pages"><button data-v="status"><svg class="i"><use href="#i-gauge"/></svg><span>Status</span></button><button data-v="files" id="files"><svg class="i"><use href="#i-hard-drive"/></svg><span>Files</span></button><button data-v="messages" id="bell"><svg class="i"><use href="#i-bell"/></svg><span>Messages</span><b class="count" id="news" hidden></b></button><button data-v="versions"><svg class="i"><use href="#i-cpu"/></svg><span>Versions</span></button></nav><div class="hr">
 <button class="b" id="files2" hidden><svg class="i"><use href="#i-hard-drive"/></svg>Files</button><button class="b sq" id="bell2" aria-label="Messages" hidden></button>
-<button class="b" id="toMain">Mainsail</button></header>
+<button class="b" id="toMain">Mainsail</button></div></header>
 
 <main><div class="col">
 <section class="p" id="cam" aria-label="Camera">
@@ -204,6 +227,7 @@ select,.ed input{height:44px;width:100%;border:0;border-radius:10px;background:v
 <button class="t" id="bed"><svg class="i"><use href="#i-heater"/></svg>Bed<b></b></button>
 <button class="t" id="noz"><svg class="i"><use href="#i-nozzle"/></svg><span></span><b></b></button>
 <button class="t" id="light" role="switch"><svg class="i"><use href="#i-lightbulb"/></svg>Light<span class="sw"></span></button>
+<button class="t" id="opts"><svg class="i"><use href="#i-sliders-horizontal"/></svg>Print Settings</button>
 <button class="b" id="cool" style="width:100%;margin-top:12px">Turn heat off</button>
 </div>
 <div class="ctab"><div class="tabs" role="tablist"><button role="tab" id="tA">Adjust</button><button role="tab" id="tM">Move</button></div>
@@ -226,4 +250,4 @@ select,.ed input{height:44px;width:100%;border:0;border-radius:10px;background:v
 <iframe id="mainsail" title="Mainsail" hidden></iframe>
 <dialog id="dlg" tabindex="-1"></dialog>
 <!-- Tabs: take a name out of the list to leave that tab out. Files and Messages then open as windows, as in version 10 -->
-<script>M1D_FILAMENT_SAVE=true;M1D_TABS=['files','messages','versions']</script><script src="app.js?v=ac7328e6"></script></body></html>
+<script>M1D_FILAMENT_SAVE=true;M1D_TABS=['files','messages','versions']</script><script src="app.js?v=5ee2a943"></script></body></html>

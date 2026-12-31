@@ -10,7 +10,7 @@
 | `sovol-versions/` | Fingerprints of each Sovol firmware the package fits |
 | `touchscreen/` | The new touchscreen pages, with their own installer |
 | `slicer-profiles/` | Draft profiles for SovolSlicer |
-| `setup/` | The [setup program](https://chrisgbrown.com/m1d-unleashed/setup-program) for Windows, Mac and Linux. `python3 setup/build.py` makes it, with Go and git |
+| `setup/` | The [setup program](https://chrisgbrown.com/m1d-unleashed/setup-program) for Windows, Mac and Linux. It downloads the newest release. `python3 setup/build.py` makes it, with Go |
 | `tests/` | Tests of both installers on a pretend printer, and a check of the package's files |
 | `.github/` | Automatic tests, releases, labels for [pull requests](../CONTRIBUTING.md#what-happens-with-a-pull-request), and the forms for issues |
 
@@ -67,11 +67,14 @@ The touchscreen has its own check: the checksums of Sovol's program and main pag
 - A part for Moonraker has no `.cfg`. It goes to its folder with `to`, and gets its section with `moonraker`.
 - A measured value from one printer never goes in as a default. Switch that part off instead, and document how to find the value.
 
-## Error reports and usage counts
+## Error and install reports
 
-- `reports` in `manifest.json` has the question for the owner: `ticked` is the start value of both boxes and of both questions in `m1d.py`, and `text` is the number of the question.
-- Raise `text` there and `TEXT` in `m1d_report.py` together when the question or the content of a report changes. Every earlier yes then counts as no, until the owner is asked again.
-- `ENDPOINT` in `m1d_report.py` is empty, so nothing is sent. Before it gets an address: a privacy notice, new texts here, in the README and in the installers, and the question again for each owner, with both boxes empty.
+- `reports` in `manifest.json` has the number of the question for the owner (`text`) and the address that gets the reports. They must be the same as `TEXT` and `ENDPOINT` in `m1d_report.py`. Without an address nobody is asked, and nothing is kept.
+- Raise `text`, `TEXT`, and `reportsText` in `setup/release.go` together when the question or the content of a report changes. Every earlier yes then counts as no, until the owner is asked again.
+- No answer may be chosen for the owner, and both buttons look the same.
+- A new field needs a format in `FIELDS`, the same in `receiver/worker.js`, and a line with its reason on the [page for owners](https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports). Put the receiver in place before the release.
+- `messages.json` is made when the package is built, from the texts in the source code.
+- The [receiver](../receiver/README.md) runs on Cloudflare.
 
 ## Tests
 
@@ -84,7 +87,8 @@ The touchscreen has its own check: the checksums of Sovol's program and main pag
 | `python3 tests/test_touchscreen.py` | The same for the touchscreen installer, and the return to Sovol's own screen |
 | `npm ci && npm test` in `tests/touchscreen/` | Every page and link of the touchscreen in Chrome, with a simulated printer. Needs Node.js 22 or newer |
 | `python3 tests/test_update.py` | The [update from the touchscreen](https://chrisgbrown.com/m1d-unleashed/update-from-touchscreen), with a stand-in for GitHub: damaged files, a failed start, a power cut |
-| `python3 tests/test_reports.py` | The [error reports and usage counts](https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports): what goes in, that nothing private does, the owner's choice, and that nothing is sent without an address |
+| `python3 tests/test_reports.py` | The [error and install reports](https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports): what goes in, that nothing private does, the owner's choice, and that nothing is sent without a yes |
+| `npm install miniflare@4`, then `node tests/test.mjs` in `receiver/` | The receiver: what it refuses, its limits, that it has the same formats as the printer, and the issues it makes, with a stand-in for GitHub |
 | `python3 tests/test_update_download.py` | What that update refuses: other addresses, wrong sizes, wrong checksums, strange archives |
 | `node setup/test/window.mjs` | The setup program in Chrome, with the real installer on a pretend printer: a wrong password, a running print, a lost network, install, update, backup, remove. Needs Go and `npm install puppeteer-core` in `setup/` |
 | `python3 tests/test_pull_requests.py` | Which labels a pull request gets, and that no workflow gives a stranger's code more than reading |

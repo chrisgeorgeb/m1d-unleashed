@@ -77,7 +77,7 @@ Item {
     Rectangle {
         visible: page.on; y: 80; width: 738; height: 92; radius: 14; color: T.panel
         Txt { id: part; x: 14; y: 6; height: 54; size: 44; bold: 600; text: Math.floor(100 * page.share) + "%" }
-        Txt { x: 124; y: 12; height: 30; bold: 600; text: page.t.stopping ? "Stops after this change" : page.t.state === "homing" ? "Homing first" : page.t.state === "checking" ? "Homing again to check" : page.t.seconds_left > 0 ? T.time(page.t.seconds_left) + " left" : "" }
+        Txt { x: 124; y: 12; height: 30; bold: 600; text: page.t.stopping ? "Stops after this change" : ui.homingOn ? ui.homingSays : page.t.state === "homing" ? "Homing" : page.t.state === "checking" ? "Homing again to check" : ui.about(page.t.seconds_left) }
         Txt { x: 124; y: 38; width: 346; height: 26; size: 19; color: T.muted; text: page.on ? "Change " + Math.min(page.t.done + 1, page.t.count) + " of " + page.t.count : "" }
         Rectangle { x: 14; y: 70; width: 456; height: 9; radius: 4; color: T.line; Rectangle { visible: page.share > 0; width: Math.max(9, 456 * page.share); height: 9; radius: 4; color: T.ok } }
         Btn { x: 484; y: 11; width: 242; size: 20; icon: "square"; label: page.t.stopping ? "Stopping" : "Stop after this one"; enabled: !page.t.stopping

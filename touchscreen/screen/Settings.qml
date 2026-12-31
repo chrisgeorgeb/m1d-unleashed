@@ -201,6 +201,7 @@ Item {
                 Line { title: "Wi-Fi"; full: true; help: "Connects the printer to your network"; value: ui.wifi ? "Connected" : "Not connected"; onTapped: ui.openWifi() }
                 Line { title: "Firmware Updates"; full: true; help: ui.modBack ? "Updates the Sovol firmware and M1D Unleashed" : "Installs new firmware. This removes M1D Unleashed"; value: (qmlWebSocketParseProfiles.parseOtaInfoProfile() || {}).have_latest || ui.newMod !== "" ? "New version" : ""; onTapped: ui.open("updates") }
                 ModUpdates { }
+                ReportLine { }
                 Line { visible: ui.s.upgrade_backup != null; title: "Settings Backup"; full: true; help: "Keeps a copy of your settings and calibration values"; value: (ui.s.upgrade_backup || {}).time > 0 ? T.when(ui.s.upgrade_backup.time) : "None yet"; onTapped: ui.open("backup") }
                 Line { title: "Storage and Logs"; full: true; help: "Shows the free space, and removes old files"; onTapped: ui.open("storage") }
                 Choices { id: motorLine; visible: ui.hasMotors; key: "motors"; title: "Motor Timeout"; help: "The motors go off after this time without movement. A print starts sooner while they are on"

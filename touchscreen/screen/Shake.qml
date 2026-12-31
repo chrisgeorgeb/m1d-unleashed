@@ -67,8 +67,8 @@ Item {
     }
     Rectangle {
         visible: page.on; y: 80; width: 738; height: 376; radius: 14; color: T.panel
-        Txt { x: 18; y: 120; width: 702; size: 28; bold: 600; text: ui.homingNow ? "Homing first" : page.t.measuring ? "Shaking " + ui.shakeName(page.t.measuring) : "Getting ready" }
-        Txt { x: 18; y: 164; width: 702; color: T.muted; text: ui.trial ? ui.trial.count + (ui.trial.left > 0 ? "    About " + T.time(ui.trial.left) + " left" : "") : "" }
+        Txt { x: 18; y: 120; width: 702; size: 28; bold: 600; text: ui.homingOn ? ui.homingSays : page.t.measuring ? "Shaking " + ui.shakeName(page.t.measuring) : "Getting ready" }
+        Txt { x: 18; y: 164; width: 702; color: T.muted; text: ui.trial ? ui.trial.count + (ui.trial.left > 0 ? "    " + ui.about(ui.trial.left) : "") : "" }
         Rectangle {
             x: 18; y: 212; width: 702; height: 14; radius: 7; color: T.button
             Rectangle { height: 14; radius: 7; color: T.hot; visible: ui.trial !== null && ui.trial.percent > 0; width: ui.trial ? parent.width * Math.max(0, ui.trial.percent) / 100 : 0 }

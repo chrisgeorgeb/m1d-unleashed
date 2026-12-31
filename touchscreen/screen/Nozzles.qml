@@ -7,7 +7,7 @@ Rectangle {
     id: cover
     property var guide: null        // Sovol's guide
     property var flow: null         // its list of steps
-    property int minutes: 0
+    property real lasts: 0            // seconds for the whole run
     property int step: -1
     property real since: 0          // when this step began
     property real tick: 0
@@ -25,7 +25,7 @@ Rectangle {
         flow = null
         for (var i = 0; i < g.contentData.length; i++) if (g.contentData[i] && g.contentData[i].runNodePro !== undefined) flow = g.contentData[i]
         if (!flow) { g.open(); return }
-        guide = g; minutes = m; step = -1; broke = false
+        guide = g; lasts = m; step = -1; broke = false
         g.nozzleClearProcessDone = false
         visible = true
     }
@@ -80,7 +80,7 @@ Rectangle {
     }
     function leave() { if (guide && ui.ready) cold(); visible = false }
     function next() {
-        ask.show("Is the bed empty?", "Everything moves for about " + minutes + " min. After that the printer software restarts to save the result.", "Start", "Cancel", function() {
+        ask.show("Is the bed empty?", "Everything moves for about " + T.time(lasts) + ". After that the printer software restarts to save the result.", "Start", "Cancel", function() {
             cover.cold(); cover.visible = false; cover.guide.startCalibration()
         })
     }
@@ -98,6 +98,10 @@ Rectangle {
     }
     Timer { interval: 1000; repeat: true; running: cover.visible && cover.going; onTriggered: cover.tick = Date.now() / 1000 }
     MouseArea { anchors.fill: parent }
+    // The four pictures move one after the other, so that the printer has little to draw
+    property real show: 0           // seconds
+    readonly property int now: Math.floor(show / 6) % 4
+    Clock { on: cover.visible; onMoved: cover.show += seconds }
 
     Txt { x: 30; y: 14; height: 54; size: 34; bold: 600; text: "Clean the nozzles" }
     Txt {
@@ -111,7 +115,7 @@ Rectangle {
             model: ["Remove filament from the toolhead 0 nozzle", "Take out toolheads 1 to 6, one at a time", "Put each toolhead back when its nozzle is clean", "Clean the calibration camera if it is dirty"]
             Rectangle {
                 width: 278; height: 148; radius: 14; color: T.panel; clip: true
-                Image { x: 8; y: 8; width: 262; height: 82; fillMode: Image.PreserveAspectCrop; source: "qrc:/images/resources/lib/icons/nozzle_clear_guide_" + (index + 1) + ".png"; smooth: true }
+                CleanStep { x: 8; y: 8; kind: index; nth: Math.floor(cover.show / 24) % 6; c: cover.now === index ? (2 + cover.show % 6) % 6 : 2 }
                 Rectangle { x: 14; y: 14; width: 30; height: 30; radius: 15; color: T.main; Txt { anchors.centerIn: parent; size: 19; bold: 600; color: T.mainText; text: index + 1 } }
                 Txt { x: 14; y: 92; width: 254; height: 54; size: 19; wrapMode: Text.WordWrap; maximumLineCount: 2; text: modelData }
             }
@@ -131,7 +135,7 @@ Rectangle {
                 }
             }
         }
-        Txt { visible: cover.going; x: 18; y: 258; width: 182; height: 36; bold: 600; color: T.timeTint; text: cover.remains < 60 ? "Less than 1 min" : "About " + Math.ceil(cover.remains / 60) + " min left" }
+        Txt { visible: cover.going; x: 18; y: 258; width: 182; height: 36; bold: 600; color: T.timeTint; text: ui.about(Math.max(1, cover.remains)) }
     }
     Row {
         x: 30; y: 392; spacing: 10

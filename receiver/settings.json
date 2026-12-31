@@ -1,0 +1,20 @@
+{
+  "script_name": "m1d-unleashed-reports",
+  "address": "reports.chrisgbrown.com, path /v1",
+  "database": { "name": "m1d-unleashed-reports", "jurisdiction": "eu", "tables": "schema.sql" },
+  "metadata": {
+    "main_module": "worker.js",
+    "compatibility_date": "2026-12-01",
+    "bindings": [
+      { "type": "d1", "name": "DB", "id": "THE ID OF THE DATABASE" },
+      { "type": "ratelimit", "name": "PER_SENDER", "namespace_id": "4201", "simple": { "limit": 5, "period": 60 } },
+      { "type": "ratelimit", "name": "ALL", "namespace_id": "4202", "simple": { "limit": 300, "period": 60 } },
+      { "type": "plain_text", "name": "GITHUB_REPO", "text": "OWNER/REPOSITORY, a private one" }
+    ],
+    "observability": { "enabled": false }
+  },
+  "secret_to_set_separately": { "type": "secret_text", "name": "GITHUB_TOKEN" },
+  "crons": ["10 5 * * *"],
+  "workers_dev": false,
+  "preview_urls": false
+}

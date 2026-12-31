@@ -128,7 +128,7 @@ Item {
                         Rectangle { width: 26; height: 8; radius: 4; color: index < ui.jobStep ? T.ok : index === ui.jobStep ? T.hot : T.line }
                     }
                     // For all the heads of this job together
-                    Txt { y: -9; leftPadding: 8; height: 24; topPadding: 0; size: 19; bold: 600; color: T.timeTint; text: ui.countText + (ui.jobPlace !== "" && ui.countText.indexOf("left") > 0 ? " in total" : "") }
+                    Txt { y: -9; leftPadding: 8; height: 24; topPadding: 0; size: 19; bold: 600; color: T.timeTint; text: ui.countText }
                 }
                 // A line of its own, so that each step and each problem shows in full
                 Txt { width: parent.width; size: 19; color: ui.jobProblem !== "" ? T.bad : T.muted; text: T.wide(ui.jobProblem !== "" ? ui.jobProblem : ui.jobText) }

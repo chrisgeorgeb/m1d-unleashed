@@ -10,10 +10,11 @@ Item {
     readonly property var all: [
         [0, "Bed Sensor", 2, "How far away the bed is", 0], [1, "Axis Homing", 1, "Checks X, Y and Z", 2],
         [2, "Input Shaping", 3, "Reduces ripples in prints", 3], [3, "X Carriage Alignment", 9, "Matches both carriages", 4],
-        [4, "Toolhead Offsets", 9, "Where each nozzle sits", 5], [5, "Bed Mesh", 4, "High and low spots", 6]]
+        [4, "Toolhead Offsets", 14, "Where each nozzle sits", 5], [5, "Bed Mesh", 4, "High and low spots", 6]]
     property var chosen: []
     readonly property var picks: known || chosen.indexOf(0) >= 0 ? chosen : [0].concat(chosen)      // the bed sensor comes first if it was never done
-    readonly property int minutes: { var m = 0; for (var i = 0; i < 6; i++) if (picks.indexOf(i) >= 0) m += all[i][2]; return m }
+    // How long a step takes: the same number as on the page that starts it
+    function secs(a) { var c = jobs.calibrations.filter(function(x) { return x.sovol === a[0] })[0]; return c ? c.seconds : a[2] * 60 }
     property int step: -1
     property real began: 0          // when this step started, and how long each one before it took
     property var took: ({})
@@ -23,11 +24,14 @@ Item {
     readonly property int at: { for (var i = 0; i < list.length; i++) if (list[i][4] === step) return i; return -1 }
     readonly property var cur: at >= 0 ? list[at] : null
     readonly property real gone: began > 0 ? Math.max(0, tick - began) : 0
-    readonly property int remaining: { var m = 0; for (var i = Math.max(0, at); i < list.length; i++) if (skipped.indexOf(list[i][0]) < 0) m += i === at ? Math.max(1, list[i][2] - Math.floor(gone / 60)) : list[i][2]; return m }
+    // Seconds that are left of this step, and of all
+    readonly property real stepLeft: !cur ? 0 : step === 5 ? tipLeft : Math.max(gone < secs(cur) ? 10 : 3, secs(cur) - gone)
+    readonly property real remaining: { var m = 0; for (var i = Math.max(0, at); i < list.length; i++) if (skipped.indexOf(list[i][0]) < 0) m += i === at ? stepLeft : secs(list[i]); return m }
+    property real most: 0           // the percentage never goes back
     readonly property bool canSkip: { if (!on || skipped.length || at < 0) return false; return at < list.length - 1 }
-    Timer { interval: 1000; repeat: true; running: page.on; onTriggered: { page.tick = Date.now() / 1000; page.follow() } }
+    Timer { interval: 1000; repeat: true; running: page.on; onTriggered: { page.tick = Date.now() / 1000; page.follow(); page.most = Math.max(page.most, page.far()) } }
     onOnChanged: {
-        if (on) { took = ({}); skipped = []; began = 0; return }
+        if (on) { took = ({}); skipped = []; began = 0; most = 0; return }
         // Sovol ends its work first and tells it then: finished() still needs the list
         Qt.callLater(clear)
     }
@@ -35,26 +39,65 @@ Item {
     function next(n) {
         var t = Date.now() / 1000
         if (began > 0) { var k = {}; for (var x in took) k[x] = took[x]; k[step] = t - began; took = k }
-        began = t; tick = t; step = n; said = ""; share = -1; head = -1; ui.scanSeen = false
+        began = t; tick = t; step = n; said = ""; share = -1; tip = 0; tipFrom = t; again = -1; seen = t - 1; ui.scanSeen = false
         follow()
     }
-    // Which head is measured: they go in order from T0, and one is done when a later one is selected
-    property int head: -1
-    readonly property int selected: ui.activeHead
-    onSelectedChanged: follow()
+    // Toolhead Offsets, from the lines of the printer and never from the selected toolhead: before the measurements it looks at T6 and T0
+    // for a moment. 0: it prepares, 1: first look at T6, 2: first look at T0, 3 to 9: it measures T0 to T6, 10: it checks the results
+    property int tip: 0
+    property real tipFrom: 0
+    property int again: -1          // this toolhead is measured a second time, because its height did not agree with the others
+    property real againFrom: 0
+    property int first: 6           // the toolhead of T1 to T6 that it looks at first: T6, or a different one if T6 is disabled
+    property real seen: 0           // the time of the last line that was read
+    readonly property var heads: [0, 1, 2, 3, 4, 5, 6].filter(function(n) { return n === 0 || ui.active(n) || !ui.knows })
+    readonly property int head: step !== 5 ? -1 : again >= 0 ? again : tip === 1 ? first : tip === 2 ? 0 : tip >= 3 && tip < 10 ? tip - 3 : -1
+    readonly property var tipTimes: ui.tipTimes
+    readonly property real tipLeft: {
+        if (step !== 5) return 0
+        var m = again >= 0 ? Math.max(3, 95 - Math.max(0, tick - againFrom)) + tipTimes[10] : Math.max(3, tipTimes[tip] - Math.max(0, tick - tipFrom))
+        for (var i = tip + 1; i < 11; i++) if (i < 3 || i === 10 || heads.indexOf(i - 3) >= 0) m += tipTimes[i]
+        return m
+    }
+    function tipTo(n, time) { if (n > tip) { tip = n; tipFrom = time } }
+    function readTip(l) {
+        var m = String(l.message), x
+        if (/VISION:? t0_x:/.test(m)) tipTo(3, l.time)
+        else if (x = /X_Y_MOVE_CAPT\w+:index:([0-6]),/.exec(m)) {
+            var n = Number(x[1])
+            if (again >= 0 || tip > 9) return
+            // After the first look at T0, a line of T1 to T6 is always a measurement, also if a line before it was missed
+            if (tip < 2 && n > 0 && (tip === 0 || n === first)) { first = n; tipTo(1, l.time) }
+            else tipTo(tip < 3 && n === 0 ? 2 : 3 + n, l.time)
+        }
+        else if (x = /regrabbing T(\d) and retrying/.exec(m)) { tipTo(10, l.time); again = Number(x[1]); againFrom = l.time; most = 0 }        // more time than before: the percentage goes back one time
+        else if (/no retry required|comparison skipped|calibration retry completed/.test(m)) { again = -1; tipTo(10, l.time) }
+    }
+    // Axis Homing alone: its list stays for the whole step
+    readonly property var homeParts: {
+        if (!ui.knowsHoming) return []
+        if (ui.homingOn) return ui.homeList
+        if (ui.homeBegan < began) return ui.planHome("").map(function(id) { return { name: ui.homeNames[id], state: "", side: "" } })
+        return ui.homeList.map(function(x, i, l) { return i === l.length - 1 ? { name: x.name, state: "now", side: "Now" } : x })
+    }
+    readonly property var tipParts: [{ name: "Prepare", state: tip < 3 ? "now" : "done", side: "" }].concat(heads.map(function(n) {
+        return { name: "Toolhead " + n, state: again === n || (again < 0 && tip === n + 3) ? "now" : tip > n + 3 ? "done" : "", side: again === n ? "Again" : "" } }))
+    // The parts of the step that runs. They always say the same as the line above the picture
+    readonly property var parts: step === 5 ? tipParts : step === 4 ? ui.outerParts.map(function(n, i) { return { name: n, state: i < motorPart ? "done" : i === motorPart ? "now" : "", side: "" } }) : step === 2 ? homeParts : []
+    readonly property int motorPart: share < 0 ? 0 : [1, 2, 2, 2, 3, 4, 4, 4][Math.min(7, Math.round(share * 8))]
     // What the step reports in the printer's lines, and how far that is, from 0 to 1
     property string said: ""
     property real share: -1
     property bool reading: false
     function follow() {
         if (!on) return
-        if (step === 5 && (selected === 0 && head < 0 || head >= 0 && selected > head)) head = selected
-        if (reading || step < 3 || step === 5) return
+        if (reading || step < 3) return
         reading = true
         var asked = step
-        ui.get("/server/gcode_store?count=60", function(r) {
+        ui.get("/server/gcode_store?count=" + (step === 5 ? 100 : 60), function(r) {
             page.reading = false
             if (!r || !r.gcode_store || page.step !== asked) return
+            if (asked === 5) { r.gcode_store.forEach(function(l) { if (l.time > page.seen) { page.seen = l.time; page.readTip(l) } }); return }
             var now = "", part = -1
             r.gcode_store.forEach(function(l) {
                 if (l.time < page.began - 1) return
@@ -67,8 +110,8 @@ Item {
             page.said = now; page.share = part
         })
     }
-    readonly property string words: ui.homingNow ? "Homing first" : step === 5 && head >= 0 ? (selected !== head && selected >= 0 ? "Checking the results" : "Measuring T" + head)
-        : said !== "" ? said : ui.message !== "" && ui.message !== "Measuring vibration" ? ui.message : step < 0 ? "Getting ready" : cur ? cur[3] : ""
+    readonly property string words: ui.homingOn ? ui.homingSays : step === 5 ? (again >= 0 ? "Measuring T" + again + " again" : tip === 10 ? "Checking the results" : tip >= 3 ? "Measuring T" + head : tip > 0 ? "First look at T" + head : ui.levelling ? "Levelling the bed" : "Getting ready")
+        : step === 2 ? (ui.homeBegan < began ? "Getting ready" : "Finishing") : said !== "" ? said : ui.message !== "" && ui.message !== "Measuring vibration" && !ui.homingNow ? ui.message : step < 0 ? "Getting ready" : cur ? cur[3] : ""
     // Sovol's flow looks at its list of choices before every step, so taking out what is left
     // makes it finish after this one, and save
     function skip() {
@@ -103,15 +146,19 @@ Item {
     }
     // For the full screen page
     readonly property var now: !on ? null : { id: "calibration", title: "Calibration", line: cur ? cur[1] + (words !== "" && words !== cur[3] ? ": " + words.charAt(0).toLowerCase() + words.slice(1).replace(/^t(\d)/, "T$1") : "") : "Getting ready", step: at < 0 ? "" : "Step " + (at + 1) + " of " + list.length,
-        percent: far(),
-        left: at < 0 ? 0 : remaining * 60, art: ui.homingNow ? "home" : { 0: "sensor", 2: "home", 3: "shake", 4: "ruler", 5: "tips", 6: "scan" }[step] || "home", nth: head, still: false, list: steps(), figures: [], risky: false, stopping: skipped.length > 0, after: "Stops after this step",
+        percent: Math.min(99, most), parts: parts, again: again >= 0,
+        left: at < 0 ? 0 : remaining, art: ui.homingOn ? "home" : step === 5 && head < 0 ? (tip === 0 && ui.levelling ? "bed" : "any") : { 0: "sensor", 2: "home", 3: "shake", 4: "ruler", 5: "tips", 6: "scan" }[step] || "home", nth: head, still: false, list: steps(), figures: [], risky: false, stopping: skipped.length > 0, after: "Stops after this step",
         cancel: canSkip ? askSkip : skipped.length ? null : ui.askHalt }
     onNowChanged: ui.calNow = now
-    function far() { var all = 0, past = 0; for (var i = 0; i < list.length; i++) { all += list[i][2] * 60; if (i < at) past += list[i][2] * 60 } return all ? Math.min(99, 100 * (past + (cur ? Math.min(gone, cur[2] * 57) : 0)) / all) : 0 }
+    function far() {
+        var past = gone
+        for (var i = 0; i < at; i++) past += took[list[i][4]] || secs(list[i])
+        return at < 0 ? 0 : 100 * past / Math.max(1, past + remaining)
+    }
     function steps() {
         return list.map(function(a, i) {
             var out = skipped.indexOf(a[0]) >= 0, past = !out && i < at
-            return { name: a[1], state: past ? "done" : i === at ? "now" : "", side: out ? "Left out" : past ? T.shortTime(took[a[4]] || 0) : i === at ? "Now" : a[2] + " min" }
+            return { name: a[1], state: past ? "done" : i === at ? "now" : "", side: out ? "Left out" : past ? T.shortTime(took[a[4]] || 0) : i === at ? "Now" : T.time(secs(a)) }
         })
     }
     // Starts these numbers of Sovol's list. all: the minutes of the whole run

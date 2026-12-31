@@ -3,7 +3,12 @@ import QtQuick 2.12
 // Homing: the beam goes to the back, each head goes to its end, and the bed comes up. A green light at each end
 Item {
     id: s
-    readonly property real c: art.t % 9.6
+    // The step that the printer does now, at the speed of the printer. Without that information, and as an example, all steps in 10 s
+    readonly property var part: !ui.homingOn || !ui.knowsHoming ? null : ({ y: [0.3, 1.9], x: [2.2, 5.5], t0: [5.5, 5.6], z: [5.8, 7.6], sel: [7.6, 7.7], end: [7.6, 7.7] })[ui.homeAt] || [0, 0.1]
+    readonly property string step: ui.homeAt
+    property real since: 0
+    onStepChanged: since = art.t
+    readonly property real c: part ? part[0] + (part[1] - part[0]) * art.clamp((art.t - since) / Math.max(1, ui.homeStepTime(step))) : art.t % 9.6
     readonly property real back: art.step(c, 0.3, 1.9) - art.step(c, 8.6, 9.6)
     readonly property real toLeft: art.step(c, 2.2, 3.7) - art.step(c, 8.6, 9.6)
     readonly property real toRight: art.step(c, 4, 5.5) - art.step(c, 8.6, 9.6)
@@ -31,8 +36,4 @@ Item {
         }
     }
     Pic { pic: "glow-g"; readonly property real f: s.c - 1.75; visible: f > 0 && f < 0.9; opacity: 1 - f / 0.9; width: 50 + 90 * art.clamp(f * 2); height: width; x: 395 - width / 2; y: s.rail + 13 * s.k - height / 2 }
-    Column {
-        x: 474; y: 118 - height / 2; spacing: 10
-        Repeater { model: 4; Rectangle { height: index === s.now ? 26 : 10; width: 10; radius: 5; color: index < s.now ? T.ok : index === s.now ? T.hot : T.line } }
-    }
 }

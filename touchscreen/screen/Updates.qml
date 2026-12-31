@@ -125,7 +125,7 @@ Item {
         Column {
             id: story; x: 14; width: 738 - go.width - 14 * 2 - 14; spacing: 6; anchors.verticalCenter: parent.verticalCenter
             Txt { width: parent.width; size: 19; wrapMode: Text.WordWrap; elide: Text.ElideNone; lineHeight: 1.1; text: page.says[0] }
-            Txt { width: parent.width; size: 19; wrapMode: Text.WordWrap; elide: Text.ElideNone; lineHeight: 1.1; color: page.risky || page.state === "mod" && page.m.autoNote ? T.hot : T.muted; text: page.says[1] }
+            Txt { width: parent.width; size: 19; wrapMode: Text.WordWrap; elide: Text.ElideNone; lineHeight: 1.1; color: page.risky || page.state === "mod" && page.m.autoNote && !page.again ? T.hot : T.muted; text: page.says[1] }
         }
         Btn { id: go; anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; width: 256; height: 70; kind: page.risky ? "plain" : "main"; icon: page.risky ? "triangle-alert" : ""; heats: page.risky; label: page.waits ? "Backing up" : page.sent ? "Starting" : page.says[2]; enabled: page.free; onTapped: page.update() }
     }

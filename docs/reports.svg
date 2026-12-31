@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 780" width="420" height="780" role="img" aria-labelledby="t"><title id="t">The way of a report: you choose, your printer collects, the receiver adds it to totals, and I see what to correct</title><style>text{font-family:Barlow,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;fill:#111416}.g{fill:#eceeef}.b{fill:#fff;stroke:#d5d9dc}.t{font-size:18px;font-weight:600}.i{font-size:15.5px}.s{font-size:15px;fill:#50585f}.n{fill:#111416}.d{font-size:15px;font-weight:600;fill:#fff}.p{fill:#50585f}.a{fill:none;stroke:#50585f;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(prefers-color-scheme:dark){text{fill:#f3f4f4}.g{fill:#14171a}.b{fill:#22272c;stroke:#363d43}.s{fill:#b3bbc1}.n{fill:#f3f4f4}.d{fill:#111416}.p{fill:#b3bbc1}.a{stroke:#b3bbc1}}</style><rect class="g" width="420" height="780" rx="18"/><rect class="b" x="16" y="16" width="388" height="139" rx="14"/><circle class="n" cx="44" cy="46" r="14"/><text class="d" x="44" y="51" text-anchor="middle">1</text><text class="t" x="70" y="52">You choose</text>
+<text class="s" x="34" y="80">No Thanks or Allow. No answer is chosen for</text>
+<text class="s" x="34" y="102">you, and you can change it at any time.</text>
+<circle class="p" cx="38" cy="123" r="3"/><text class="i" x="52" y="128">With No Thanks, it stops here.</text>
+<path class="a" d="M44 161v32m-7-8 7 8 7-8"/><text class="s" x="66" y="183">Only if you allow it</text>
+<rect class="b" x="16" y="201" width="388" height="162" rx="14"/><circle class="n" cx="44" cy="231" r="14"/><text class="d" x="44" y="236" text-anchor="middle">2</text><text class="t" x="70" y="237">Your printer collects</text>
+<circle class="p" cx="38" cy="260" r="3"/><text class="i" x="52" y="265">Both versions, and if an install worked</text>
+<circle class="p" cx="38" cy="285" r="3"/><text class="i" x="52" y="290">Errors, and their place in the software</text>
+<circle class="p" cx="38" cy="310" r="3"/><text class="i" x="52" y="315">Log messages, as numbers from a public list</text>
+<circle class="p" cx="38" cy="335" r="3"/><text class="i" x="52" y="340">Once a week: that it is in use</text>
+<path class="a" d="M44 369v32m-7-8 7 8 7-8"/><text class="s" x="66" y="391">At most once a day, encrypted, never in a print</text>
+<rect class="b" x="16" y="409" width="388" height="167" rx="14"/><circle class="n" cx="44" cy="439" r="14"/><text class="d" x="44" y="444" text-anchor="middle">3</text><text class="t" x="70" y="445">The receiver adds it to totals</text>
+<text class="s" x="34" y="473">At Cloudflare, with a database in the EU.</text>
+<circle class="p" cx="38" cy="494" r="3"/><text class="i" x="52" y="499">Checks every field, refuses all others</text>
+<circle class="p" cx="38" cy="519" r="3"/><text class="i" x="52" y="524">Stores it without your network address</text>
+<circle class="p" cx="38" cy="544" r="3"/><text class="i" x="52" y="549">Deletes the totals after 365 days</text>
+<path class="a" d="M44 582v32m-7-8 7 8 7-8"/><text class="s" x="66" y="604">Once a day</text>
+<rect class="b" x="16" y="622" width="388" height="142" rx="14"/><circle class="n" cx="44" cy="652" r="14"/><text class="d" x="44" y="657" text-anchor="middle">4</text><text class="t" x="70" y="658">I see what to correct</text>
+<text class="s" x="34" y="686">In a private repository at GitHub.</text>
+<circle class="p" cx="38" cy="707" r="3"/><text class="i" x="52" y="712">One issue for each fault in the software</text>
+<circle class="p" cx="38" cy="732" r="3"/><text class="i" x="52" y="737">One overview of errors, installs and use</text></svg>

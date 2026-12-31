@@ -24,6 +24,8 @@ Item {
         var own = ui.heads[n].maker, sovol = String(head.filament_supplier || "")
         return { type: ui.heads[n].kind === String(head.filament_type || "") ? ui.heads[n].type : String(head.filament_type || ""), maker: sovol === "Generic" && own !== "" ? own : sovol, colour: String(head.filament_color || ""), size: String(head.size || ""), grams: grams(ui.gramsOf(n)) }
     }
+    // The print uses this filament: then only its amount can change. The nozzle size waits for the end of the print
+    readonly property bool held: visible && ui.inPrint(n)
     function grams(text) { return text === "" ? "OFF" : String(parseInt(text)) }
     // While it saves, Sovol's program already shows the new values: what is compared stays the draft
     readonly property bool none: ui.isEmpty(ui.heads[n])      // then only the nozzle can change
@@ -67,6 +69,8 @@ Item {
         if (saver.running) return
         if (!changed) { leave(); return }
         if (is.type === "" && draft.type !== undefined) { choosing = "type"; return }
+        if (held && (moved || spool !== "")) { ui.tell("The print uses T" + n + ". Pause the print to change its filament"); return }       // the print started after the choice
+        if (ui.printing && draft.size !== undefined) { ui.tell("The nozzle size can't change during a print"); return }
         var c = qmlWebSocketClient, d = draft, v = is
         then = leave
         if (!spoolFits) spool = ""
@@ -145,7 +149,7 @@ Item {
     Head {
         visible: ["spool", "newType", "ownType", "ownMaker"].indexOf(edit.choosing) < 0
         title: edit.choosing === "" ? "Edit Toolhead " + edit.n : { type: "Filament Type", maker: "Make", colour: "Colour" }[edit.choosing] || ""
-        note: edit.none && edit.choosing === "" ? "Put filament in first" : ""
+        note: edit.choosing !== "" ? "" : edit.none ? "Put filament in first" : edit.held ? "Pause to change filament" : ""
         back: function() { if (edit.choosing !== "") edit.choosing = ""; else edit.leaving(ui.leaveEdit) }
     }
     Btn {
@@ -153,7 +157,7 @@ Item {
         visible: edit.choosing === ""; anchors.right: parent.right; width: 160; kind: "main"; idle: !edit.changed && !saver.running; label: saver.running ? "Saving" : "Save"
         enabled: !saver.running; onTapped: edit.save(ui.leaveEdit)
     }
-    Btn { visible: edit.choosing === "" && ui.spoolsRead; x: 370; width: 200; implicitWidth: 0; size: 20; icon: "disc-3"; label: "My Filaments"; enabled: !saver.running && !edit.none; onTapped: edit.choosing = "spool" }
+    Btn { visible: edit.choosing === "" && ui.spoolsRead; x: 370; width: 200; implicitWidth: 0; size: 20; icon: "disc-3"; label: "My Filaments"; enabled: !saver.running && !edit.none && !edit.held; onTapped: edit.choosing = "spool" }
     Btn {
         visible: edit.choosing === "colour"; anchors.right: parent.right; label: "Mix a colour"
         onTapped: { edit.choosing = ""; ui.mixer.show(edit.is.colour, function(c) { edit.put("colour", c) }) }
@@ -215,7 +219,7 @@ Item {
             Repeater {
                 model: [["type", "Type", edit.is.type || "Select the type"], ["maker", "Make", edit.is.maker], ["colour", "Colour", ""]].concat(ui.hasAhead ? [["amount", "Remaining Filament", edit.is.grams === "OFF" ? "Not set" : edit.is.grams + " g"]] : [])
                 Btn {
-                    width: 528; height: edit.tall; kind: "tile"; label: modelData[1]; enabled: !edit.none && (modelData[0] !== "amount" || ui.ready); onTapped: if (modelData[0] === "amount") ui.askAmount(edit.n, edit.is.grams === "OFF" ? "" : edit.is.grams + " g", function(v) { edit.put("grams", v < 0 ? "OFF" : v) }); else edit.choosing = modelData[0]
+                    width: 528; height: edit.tall; kind: "tile"; label: modelData[1]; enabled: !edit.none && (modelData[0] === "amount" ? ui.ready : !edit.held); onTapped: if (modelData[0] === "amount") ui.askAmount(edit.n, edit.is.grams === "OFF" ? "" : edit.is.grams + " g", function(v) { edit.put("grams", v < 0 ? "OFF" : v) }); else edit.choosing = modelData[0]
                     Row {
                         anchors.right: parent.right; anchors.rightMargin: 14; height: parent.height; spacing: 10
                         Txt { height: parent.height; color: T.muted; text: edit.none ? "" : modelData[2] || "" }

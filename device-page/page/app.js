@@ -10,8 +10,8 @@ const text=(q,t,c)=>{const e=$(q);if(e.textContent!==t)e.textContent=t;if(c!==un
 // ---------- the printer ----------
 const HEATER=n=>n?'heater_generic Nozzle_'+n:'extruder';
 const NOZFAN=n=>n?'heater_fan Nozzle_fan_'+n:'heater_fan extruder_fan';
-const WANTED=['webhooks','print_stats','display_status','virtual_sdcard','toolhead','idle_timeout','gcode_move','heater_bed','nozzle_changer','save_variables','print_start','print_ahead','print_adjust','quick_light','output_pin main_led','auxiliary_feed','gcode_macro _HEAD_LOADED','filament_switch_sensor nozzle_filament_0','gcode_button nozzle_pla','filament_steps','quick_home','phase_correction','test_run','head_torture_test','head_limit_test','fan_generic fan0','fan_generic fan1',...[0,1,2,3,4,5,6].map(n=>NOZFAN(n)),...[0,1,2,3,4,5,6].map(HEATER)];
-const FIELDS={toolhead:['homed_axes','axis_maximum','extruder'],gcode_move:['gcode_position','speed_factor','homing_origin'],auxiliary_feed:['switch_states','nozzle_to_channel','prefeeding','active_prefeed_channel'],idle_timeout:['state'],print_start:['stage','steps','bed_shape'],quick_home:['homing'],phase_correction:['job'],test_run:['running','seconds_left','run','tests'],head_torture_test:['running','state','seconds_left','done','count','from','to'],head_limit_test:['running','seconds_left'],virtual_sdcard:['progress','file_size'],save_variables:['variables'],...Object.fromEntries([0,1,2,3,4,5,6].map(n=>[NOZFAN(n),['speed','rpm']]))};
+const WANTED=['webhooks','print_stats','display_status','virtual_sdcard','toolhead','idle_timeout','gcode_move','axis_limit','heater_bed','nozzle_changer','save_variables','print_start','print_ahead','print_adjust','quick_light','output_pin main_led','auxiliary_feed','gcode_macro _HEAD_LOADED','filament_switch_sensor nozzle_filament_0','gcode_button nozzle_pla','filament_steps','quick_home','phase_correction','test_run','head_torture_test','head_limit_test','file_heads','exclude_object','skip_object','spaghetti_watch','bed_check','head_dock_check','backup_match','maintenance','fan_generic fan0','fan_generic fan1',...[0,1,2,3,4,5,6].map(n=>NOZFAN(n)),...[0,1,2,3,4,5,6].map(HEATER)];
+const FIELDS={toolhead:['homed_axes','axis_maximum','extruder'],gcode_move:['position','gcode_position','speed_factor','homing_origin'],auxiliary_feed:['switch_states','nozzle_to_channel','prefeeding','active_prefeed_channel'],idle_timeout:['state'],print_start:['stage','steps','bed_shape','options'],quick_home:['homing'],phase_correction:['job'],test_run:['running','seconds_left','run','tests'],head_torture_test:['running','state','seconds_left','done','count','from','to'],head_limit_test:['running','seconds_left'],virtual_sdcard:['progress','file_size'],save_variables:['variables'],...Object.fromEntries([0,1,2,3,4,5,6].map(n=>[NOZFAN(n),['speed','rpm']]))};
 let s={}, online=false, denied=false, ws=null, seq=1, calls={}, readyAt=0, wait=1000;
 let info={file:'',data:null}, lastJob=null, jobs=[], cam=null, t0Kept=null, outs=[], emptied=[], noted=0, errors=[], seenTo=0, lastEnd=null, heardAt=0, askedAt=0;
 
@@ -44,7 +44,7 @@ function connect(){
     else return; later(); };
   w.onclose=()=>{ clearTimeout(slow); drop(w) };
 }
-function drop(w){ if(ws!==w) return; ws=null; online=false; for(const k in calls){ clearTimeout(calls[k].t); calls[k].no(Error('The connection to the printer stopped.')) } calls={}; own={}; camera(); later(); setTimeout(connect,wait); wait=Math.min(wait*2,15000) }
+function drop(w){ if(ws!==w) return; ws=null; online=false; for(const k in calls){ clearTimeout(calls[k].t); calls[k].no(Error('The connection to the printer was lost.')) } calls={}; own={}; camera(); later(); setTimeout(connect,wait); wait=Math.min(wait*2,15000) }
 // After the computer slept, or when the network goes away, a connection can look open and bring nothing. Then the page
 // would show old values as new ones. So: 8 seconds of silence, one question; 6 more without any answer, a new connection
 setInterval(()=>{ if(!online||!ws) return; const now=Date.now(), w=ws; if(heardAt>=askedAt) askedAt=0;
@@ -59,7 +59,7 @@ function renewNow(){ if(!newer||dlg.open||view=='files'&&$('#page').scrollTop>0|
   try{ if(sessionStorage.getItem('m1d_tried')===newer) return; sessionStorage.setItem('m1d_tried',newer) }catch(e){ return } location.reload() }
 // A file came, went or changed: its picture, layers and time can be different under the same name
 let newsAt=0;
-function fileNews(p){ const path=(p.item||{}).path||p.filename||''; if(path&&path===info.file) info={file:'',data:null}; clearTimeout(newsAt); newsAt=setTimeout(()=>{ if(!online) return; readLast(); if(path) delete metas[path]; if(view=='files') readFiles(); else if(filesOpen&&dlg.open) filesOpen() },800) }
+function fileNews(p){ const path=(p.item||{}).path||p.filename||''; if(path&&path===info.file) info={file:'',data:null}; clearTimeout(newsAt); newsAt=setTimeout(()=>{ if(!online) return; readLast(); pastAt=0; if(path) delete metas[path]; if(view=='files') readFiles(); else if(filesOpen&&dlg.open) filesOpen() },800) }
 let beginning=0;
 async function begin(){
   const me=++beginning;
@@ -104,7 +104,7 @@ function camera(){
   u.searchParams.set('m1d',Date.now()); camAt=Date.now(); i.src=u.href;
   i.style.transform=`${cam.rotation==180?'rotate(180deg)':''} scale(${cam.flip_horizontal?-1:1},${cam.flip_vertical?-1:1})`;
 }
-function note(){ const i=$('#pict'), t=!online?'':!cam?'No camera found':i.hidden?'The camera does not answer. The page tries again.':''; text('#camNote',t); $('#camNote').hidden=!t }
+function note(){ const i=$('#pict'), t=!online?'':!cam?'No camera found':i.hidden?'No picture from the camera. Trying again.':''; text('#camNote',t); $('#camNote').hidden=!t }
 
 // ---------- Sovol's own program: filament of each head ----------
 // One request reads, one saves. Only filament goes out, never the nozzle size: that would change the printer's settings.
@@ -131,14 +131,14 @@ const filSend=(o,t,method,extra)=>{ const id=filId++; filWs.send(JSON.stringify(
 const filRead=()=>{ if(filWs&&filWs.readyState==1) filSend(8,1,0,{params_type:0}) };
 const plain=c=>{ const m=/([0-9a-f]{6})$/i.exec(String(c||'')); return m?m[1].toLowerCase():'' };
 async function filSave(n,d){
-  if(!filWs||filWs.readyState!=1) throw Error('The filament program of the printer does not answer.');
+  if(!filWs||filWs.readyState!=1) throw Error('The filament service is not responding.');
   filSend(1,1,31,{params_type:2,params:{head_num:String(n),filament_type:d.type,filament_color:d.c,filament_supplier:d.supplier,temperature_min:String(d.temps[0]),temperature_max:String(d.temps[1])}});
   // Show the fact: read it back until the printer has it. Only an answer from after the save counts
   let bad=[], seen=false;
   for(let i=0;i<12;i++){ await pause(i?500:250); const old=fil; filRead(); await pause(200); const h=fil&&fil[n]; if(!h||fil===old) continue; seen=true;
     bad=[[h.filament_type===d.type,'type'],[plain(h.filament_color)===d.c,'colour'],[h.filament_supplier===d.supplier,'make'],[+h.temperature_min===+d.temps[0]&&+h.temperature_max===+d.temps[1],'temperatures']].filter(x=>!x[0]).map(x=>x[1]);
     if(!bad.length) return }
-  throw Error(seen?`The printer did not keep: ${bad.join(', ')}.`:'The printer does not answer. Look at the touchscreen for the filament it has.');
+  throw Error(seen?`The printer did not save: ${bad.join(', ')}.`:'The printer is not responding. Check the filament on the touchscreen.');
 }
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const vars=()=>(s.save_variables||{}).variables||{};
@@ -153,6 +153,8 @@ const noz0=()=>(s['gcode_button nozzle_pla']||{}).state=='PRESSED';
 const short=t=>String(t||'').replace(/^\d+ of \d+: /,'').replace(/,? \d+ ?%$/,'').replace(/^Out of the nozzle, take the filament out by hand$|^Take the filament out by hand$/,'Pull the filament out').replace(/^Heating the bed, cleaning /,'Heating the bed and cleaning ').replace(/^Putting the head in its dock$/,'Docking toolhead').replace(/^Feeding to the head\b/,'Feeding filament').replace(/^Pulling out of the head$/,'Retracting filament').replace(/^Out of the head, winding back$/,'Winding back').replace(/^Changing back to the old head$/,'Fetching the toolhead').replace(/^Pushing filament through\b/,'Extruding').replace(/^Quick bed check\b/,'Quick scan of the bed').replace(/^(Full bed scan|Scanning the bed)$/,'Full scan of the bed').replace(/\bLetting the bed settle\b/,'Bed heat stabilisation').replace(/^Levelling the gantry$/,'Levelling the bed').replace(/^Measuring (?:the height|T0's height)$/,'Measuring the height of toolhead 0').replace(/^Shaping (the )?(filament )?tip\b/,'Extrude and retract').replace(/^Pushing (out )?old filament( out)?/,'Extruding').replace(/^Pushing out/,'Extruding').replace(/^Pulling out of the/,'Retracting from the').replace(/^Pulling back/,'Retracting').replace(/^Cooling (the )?tip\b/,'Cooling the tip').replace(/[:,]? (\d+) of (\d+) ?°C?/,' $1 / $2°').replace(/^(?:Changing|Getting) (?:the )?head$/,'Fetching the toolhead').replace(/^(?:Changing (?:T\d )?to|Picking up|Getting|Fetching) (?:T|toolhead )(\d)$/,'Fetching toolhead $1').replace(/^(?:Fetching|Selecting) toolhead 0$/,'Getting ready').replace(/, feeding$/,'').replace(/\bprint head\b/g,'toolhead').replace(/\bheads\b/g,'toolheads').replace(/\bhead\b/g,'toolhead').replace(/\bfeeder\b/g,'AFS');
 // The slicer adds the filament, layer height, time and nozzle to the name. The page shows the time itself
 const TAIL=/_[A-Za-z][A-Za-z0-9+-]*_\d+(?:\.\d+)?_((?:\d+[dhms])+)_(?:Single_|Multi_)?Nozzle[\d.]+mm$/, stem=f=>String(f||'').split('/').pop().replace(/\.(gcode|gco|g|3mf)$/i,'');
+// A copy with other toolheads (file_heads makes it) stands for the file itself
+const ownFile=f=>String(f||'').replace(/^m1d-changed\//,'');
 const nameTime=f=>{ const m=TAIL.exec(stem(f)); return m?[...m[1].matchAll(/(\d+)([dhms])/g)].reduce((a,x)=>a+x[1]*{d:86400,h:3600,m:60,s:1}[x[2]],0):0 };
 const nameOf=f=>({'m1d-flow-test':'Flow calibration','m1d-k-test':'K factor calibration'})[stem(f)]||stem(f).replace(TAIL,'').replace(/^Sovol M1D_/,'').replace(/_+/g,' ').trim();
 // ---------- a job that is not a print or a load: the touchscreen's words, from the same places ----------
@@ -183,8 +185,8 @@ function workNow(ready,live,job,msg){
   const known=WORKS.map(([r,w])=>{const m=r.exec(msg);return m&&w.replace('$1',m[1])}).find(Boolean);
   // The AFS takes in new filament. It stops before the toolhead
   const f=(s.filament_steps||{}).new_filament, aux=s.auxiliary_feed||{};
-  if(f||aux.prefeeding){ const map=aux.nozzle_to_channel||{}, n=f?f.head:Object.keys(map).find(k=>map[k]===aux.active_prefeed_channel); return {title:'New filament'+(n==null?'':' for toolhead '+n),line:f&&f.total>0?`Feeding ${Math.round(f.distance||0)} of ${Math.round(f.total)} mm`:'The AFS pulls it in',share:f&&f.total>0?clamp((f.distance||0)/f.total,0,1):-1,left:null,step:'',under:'',steps:[]} }
-  if(homing||own.homing) return {title:'Homing',line:AXIS[homing]||'The printer finds its position',share:-1,left:null,step:'',under:'',steps:[],soft:!homing};
+  if(f||aux.prefeeding){ const map=aux.nozzle_to_channel||{}, n=f?f.head:Object.keys(map).find(k=>map[k]===aux.active_prefeed_channel); return {title:'New filament'+(n==null?'':' for toolhead '+n),line:f&&f.total>0?`Feeding ${Math.round(f.distance||0)} of ${Math.round(f.total)} mm`:'The AFS is pulling it in',share:f&&f.total>0?clamp((f.distance||0)/f.total,0,1):-1,left:null,step:'',under:'',steps:[]} }
+  if(homing||own.homing) return {title:'Homing',line:AXIS[homing]||'Finding the home position',share:-1,left:null,step:'',under:'',steps:[],soft:!homing};
   // No message that is known: what the temperatures show
   if(!known){ const hot=[0,1,2,3,4,5,6].filter(n=>{const h=s[HEATER(n)]||{};return h.target>0&&h.temperature<h.target-5}), b=s.heater_bed||{}, w=hot.length>1?'Heating the toolheads':hot.length?'Heating toolhead '+hot[0]:b.target>0&&b.temperature<b.target-3?'Heating the bed':''; if(w) return {title:w,line:'',share:-1,left:null,step:'',under:'',steps:[],soft:true} }
   if(!known&&Date.now()-jobAt<8000) return {title:'Finishing',line:'',share:-1,left:null,step:'',under:'',steps:[],soft:true};
@@ -282,7 +284,12 @@ const warm=(now,to)=>!to||now==null||now>to+2?'':now<to-2?'hot':'ok';
 const mins=x=>{const m=Math.round(x/60);return x<60?'Under 1 min':m>=60?`${Math.floor(m/60)} h ${m%60} min`:`${m} min`};
 const clockOf=x=>{const d=new Date(x*1000);return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
 const when=x=>{ const d=new Date(x*1000); return d.toDateString()==new Date().toDateString()?clockOf(x):d.toLocaleDateString(undefined,{day:'numeric',month:'short'}) };
-const clockAt=sec=>{const end=new Date(Date.now()+sec*1000), days=Math.round((new Date(end).setHours(0,0,0,0)-new Date().setHours(0,0,0,0))/864e5); return `${String(end.getHours()).padStart(2,'0')}:${String(end.getMinutes()).padStart(2,'0')}${days?' +'+days:''}`};
+// The words for times are the ones of the touchscreen
+const dayAhead=at=>{ const d=new Date(at*1000), n=Math.round((new Date(d).setHours(0,0,0,0)-new Date().setHours(0,0,0,0))/864e5); return n<1?'':n==1?'tomorrow':n<7?d.toLocaleDateString('en-GB',{weekday:'long'}):d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}) };
+const endText=at=>{ const day=dayAhead(at); return (day?'Ends '+day+' ':'Finishes at ')+clockOf(at) }, after=sec=>Date.now()/1000+sec;
+const about=n=>{ if(n<3) return 'Almost ready'; const x=Math.max(5,Math.round(n/5)*5); return 'About '+(n>=90?mins(n):x<60?x+' s':'1 min'+(x>60?` ${x-60} s`:''))+' left' };
+// Only a job of two minutes or more has a finish time. It stays calm: less than 45 s of difference does not change it
+let jobEnd={key:'',at:0}; const jobEndText=(key,left)=>{ if(!(left>=(jobEnd.key===key?3:120))){ if(!(left>=3)) jobEnd={key:'',at:0}; return '' } const at=after(left); if(jobEnd.key!==key||Math.abs(at-jobEnd.at)>45) jobEnd={key,at}; return endText(jobEnd.at) };
 const lum=c=>[1,3,5].reduce((a,k,i)=>a+parseInt(c.substr(k,2),16)/255*[.3,.59,.11][i],0);
 const lightMode=()=>document.documentElement.dataset.mode=='light', hides=c=>lightMode()?lum(c)>.8:lum(c)<.1;
 const spool=(c,full)=>full?`<rect x="15" y="9" width="34" height="42" rx="3" fill="${c}" ${hides(c)?'stroke="var(--frame)" stroke-width="2"':''}/>${[21,28,35,42].map(x=>`<path d="M${x} 9h2v42h-2z" fill="#000" opacity=".2"/>`).join('')}<path d="M15 13h34v6H15z" fill="#fff" opacity=".28"/><rect x="7" y="2" width="9" height="56" rx="4" fill="var(--frame)"/><rect x="48" y="2" width="9" height="56" rx="4" fill="var(--frame)"/>`
@@ -303,10 +310,11 @@ let peak={key:'',at:0,pc:0};
 function jobSteps(j){ if(!kindOf(j)||!j.kind) return []; const l=(j.steps||[]).filter(x=>j.head!==0||!['change','dock'].includes(x.id)), key=j.kind+j.head; if(peak.key!==key) peak={key,at:0,pc:0};
   let at=l.findIndex(x=>x.seconds==null); if(at<0) at=l.length-1; peak.at=Math.max(peak.at,at); return l.map((x,i)=>i<peak.at?{...x,seconds:x.seconds==null?0:x.seconds}:x.seconds!=null&&i==peak.at?{...x,seconds:null}:x) }
 const kindOf=j=>j.kind||own.job&&own.job.kind||'';
-let due=0, tab='', size=10, dragging='', stalled='';
+let dueJobs=[], due=0, tab='', size=10, dragging='', stalled='';
 const later=()=>{ if(!due) due=setTimeout(()=>{due=0;draw()},120) };
 const filesB=`<button class="b main" data-a="files">${ic('hard-drive')}Files</button>`, againB=`<button class="b" data-a="again">${ic('play')}Print again</button>`;
-const againOf=()=>{ const f=v.last?v.last.file:lastJob?lastJob.filename:'', j=jobs.find(x=>x.filename===f); return j&&j.exists===false?'':f };
+const whyB='<button class="b" data-a="why">Details</button>';
+const againOf=()=>{ const f=v.last?v.last.file:lastJob?lastJob.filename:'', j=jobs.find(x=>x.filename===f); return j&&j.exists===false&&ownFile(f)===f?'':ownFile(f) };
 function draw(){
   v=see(); const {p,job:j}=v;
   if(!tab||tab.auto!==v.runs) tab={auto:v.runs,at:v.live?'adj':'mov'};
@@ -319,35 +327,37 @@ function draw(){
   if(j){
     const h=v.heads[j.head]||v.heads[0], pc=peak.pc=steps.length?Math.max(peak.pc,clamp(Math.floor(100*(at+(j.percent||0)/100)/steps.length),0,99)):0; fill=pc; plain=!steps.length;
     html('#pic',`<svg viewBox="0 0 64 60" width="92">${spool(h.c,true)}</svg>`);
-    text('#name',j.head==null?'Filament':`${{unload:'Unload toolhead',load:'Load toolhead'}[kindOf(j)]||'Toolhead'} ${j.head}`); text('#pc',plain?'':pc+'%'); text('#left',num(j.seconds_left)?`${Math.max(5,Math.round(j.seconds_left/5)*5)} s left`:''); text('#fin','');
+    text('#name',j.head==null?'Filament':`${{unload:'Unload toolhead',load:'Load toolhead'}[kindOf(j)]||'Toolhead'} ${j.head}`); text('#pc',plain?'':pc+'%'); text('#left',num(j.seconds_left)?about(j.seconds_left):''); text('#fin','');
     text('#what',j.stopping?'Cancelling':short(j.text)||'Working',''); text('#layer',steps.length?`Step ${at+1} of ${steps.length}`:''); text('#next','');
-    html('#acts',`<button class="b stop" data-a="cancel" ${grey(j.stopping?'The printer cancels it already.':'')}>${ic('x')}Cancel</button>`);
+    html('#acts',`<button class="b stop" data-a="cancel" ${grey(j.stopping?'It is already being cancelled.':'')}>${ic('x')}Cancel</button>`);
   }else if(p=='off'||p=='boot'||p=='halt'){
-    html('#pic',ic('triangle-alert')); text('#name',denied?'The printer refuses this page':{off:'No connection to the printer',boot:'The printer starts',halt:'The printer has stopped'}[p]); text('#pc','–'); text('#left',''); text('#fin','');
-    text('#what',p=='off'?'The page tries again':p=='halt'?'See Details':'Please wait',tint); text('#layer',''); text('#next','');
+    html('#pic',ic('triangle-alert')); text('#name',denied?'The printer refused the connection':{off:'No connection to the printer',boot:'The printer is starting',halt:'The printer has stopped'}[p]); text('#pc','–'); text('#left',''); text('#fin','');
+    text('#what',p=='off'?'Trying to reconnect':p=='halt'?'See Details':'Please wait',tint); text('#layer',''); text('#next','');
     html('#acts',p=='halt'?`<button class="b" data-a="why">Details</button>`:'');
   }else if(v.work){
     const w=v.work; fill=w.share>=0?clamp(100*w.share,0,99):0;
     html('#pic',ic(/bed|scan/i.test(w.title)?'layers':w.title=='Homing'?'locate-fixed':/heat/i.test(w.title)?'heater':/toolhead|nozzle|filament/i.test(w.title)?'nozzle':'gauge')); text('#name',w.title); plain=w.share<0; text('#pc',plain?'':Math.floor(fill)+'%');
-    text('#left',w.left==null?'':w.left<90?`${Math.max(5,Math.round(w.left/5)*5)} s left`:mins(w.left)+' left'); text('#fin',w.under); text('#what',w.line,'hot'); long=w.line; text('#layer',w.step); text('#next','');
+    text('#left',w.left==null?'':about(w.left)); text('#fin',w.under||jobEndText(w.title,w.left)); text('#what',w.line,'hot'); long=w.line; text('#layer',w.step); text('#next','');
     html('#acts',filesB+(againOf()?againB:''));
   }else if(!v.live){
-    const r=v.last, how=r&&r.how, c={done:'ok',ended:'muted',error:'bad'}[how]; plain=!r||r.pct<0; fill=r?Math.max(0,r.pct):0; bar=how=='error'?'bad':how=='done'?'ok':'line';
+    jobEnd={key:'',at:0}; const r=v.last, how=r&&r.how, c={done:'ok',ended:'muted',error:'bad'}[how]; plain=!r||r.pct<0; fill=r?Math.max(0,r.pct):0; bar=how=='error'?'bad':how=='done'?'ok':'line';
     html('#pic',r?thumb(r.file,r.meta):ic('layers')); text('#name',r?nameOf(r.file):'No prints yet'); text('#pc',plain?'':Math.floor(r.pct+1e-6)+'%');
     text('#left',r&&r.time?(how=='done'?'Took ':'Ran for ')+mins(r.time).replace('Under','under'):''); text('#fin',r&&r.end?'Ended '+(new Date(r.end*1000).toDateString()==new Date().toDateString()?'at ':when(r.end)+' at ')+clockOf(r.end):'');
-    long=!r?'':how=='done'?'Complete':how=='ended'?'Cancelled':'Error'+(r.why?': '+short(r.why):''); text('#what',r?long:'Send a print from Prepare',c||''); text('#layer',r?r.layer:'Or choose a file'); text('#next','');
-    html('#acts',filesB+(againOf()?againB:''));
+    long=!r?'':how=='done'?'Complete':how=='ended'?'Cancelled':'Error'+(r.why?': '+explain(r.why,STOPS).title:''); text('#what',r?long:'Send a print from Prepare',c||''); text('#layer',r?r.layer:'Or choose a file'); text('#next','');
+    html('#acts',(how=='error'&&r.why?whyB:'')+filesB+(againOf()?againB:''));
   }else{
     fill=v.pct; html('#pic',thumb(v.file,v.meta)); text('#name',nameOf(v.file)); text('#pc',Math.floor(v.pct+1e-6)+'%');
     const est=v.live&&v.left>=0&&!v.finishing;
-    text('#left',v.live?(v.finishing?'Nearly ready':est?mins(v.left)+' left':'Time not known'):''); text('#fin',v.live?(v.held?'Finish time not known':est?'Finishes at '+clockAt(v.left):''):'');
+    text('#left',v.live?(v.finishing?'':est?mins(v.left)+' left':v.starting&&(info.data||{}).estimated_time?mins(info.data.estimated_time):'Time not known'):''); text('#fin',v.live?(!v.held&&est&&v.left>=60?endText(after(v.left)):''):'');
     const st=(v.start.steps||[]), sAt=st.findIndex(x=>x.seconds==null);
-    const say=own.stopping?(v.starting?'Stops after the start steps':'Stopping'):own.pausing?'Pausing':own.resuming?'Resuming':{start:short(v.start.stage)||short(v.msg)||'Starting',print:v.finishing?'Finishing the print':/^Printing\b/.test(v.msg)||!v.msg?(v.sel>=0?'Printing with toolhead '+v.sel:'Changing toolhead'):short(v.msg),pause:v.stirs&&v.work&&v.work.title!='The printer is busy'?v.work.title:v.msg&&!/^Printing\b/.test(v.msg)?short(v.msg):'Paused'}[p];
-    text('#what',say,tint); long=say;
+    const waits=questionNow();
+    const say=waits&&!own.stopping?askTitle(waits):own.stopping?(v.starting?'Stops when the start steps are finished':'Stopping'):own.pausing?'Pausing':own.resuming?'Resuming':{start:short(v.start.stage)||short(v.msg)||'Starting',print:v.finishing?'Finishing the print':/^Printing\b/.test(v.msg)||!v.msg?(v.sel>=0?'Printing with toolhead '+v.sel:'Changing toolhead'):short(v.msg),pause:trouble&&!own.resuming?explain(trouble,PAUSES).title:solving(v.msg)?solving(v.msg):v.stirs&&v.work&&v.work.title!='The printer is busy'?v.work.title:v.msg&&!/^Printing\b/.test(v.msg)?short(v.msg):'Paused'}[p];
+    const bad=trouble&&v.held&&!own.resuming&&!own.stopping&&!waits; if(bad) bar='bad'; text('#what',say,waits?'hot':bad?'bad':tint); long=say;
     text('#layer',p=='start'?(st.length&&sAt>=0?`Step ${sAt+1} of ${st.length}`:''):v.layer&&v.layers?`Layer ${v.layer} of ${v.layers}`:v.layers?v.layers+' layers':'');
-    const a=v.ahead; text('#next',p=='print'&&num(a.next_head)&&num(a.next_in)&&a.next_in<3600?`Next: T${a.next_head} in ${a.next_in>90?Math.round(a.next_in/60)+' min':a.next_in+' s'}`:'');
-    const off=own.stopping?'The print stops already.':own.pausing?'The printer pauses the print.':own.resuming?'The print continues soon.':'';
-    html('#acts',(v.news&&v.held?`<button class="b" data-a="why">Details</button>`:'')+(v.held?`<button class="b main" data-a="resume" ${grey(off)}>${ic('play')}Resume</button>`:p=='print'?`<button class="b main" data-a="pause" ${grey(off||(v.finishing?'The print is nearly ready.':''))}>${ic('pause')}Pause</button>`:'')+`<button class="b stop" data-a="stop" ${grey(own.stopping?off:'')}>${ic('square')}Stop</button>`);
+    const a=v.ahead; const seenW=v.runs?String((s.spaghetti_watch||{}).notice||''):'', watchW=!seenW?'':/find the bed/.test(seenW)?'The camera cannot see the bed':/looks like spaghetti/.test(seenW)?'Check the print for loose filament':/no results/.test(seenW)?'Spaghetti Detection is not working':seenW;
+    text('#next',watchW||(v.live&&a.pause_at?`Will pause before layer ${a.pause_at}`:p=='print'&&num(a.next_head)&&num(a.next_in)&&a.next_in<3600?`Next: T${a.next_head} in ${a.next_in>90?Math.round(a.next_in/60)+' min':a.next_in+' s'}`:''),watchW?'hot':'muted');
+    const off=own.stopping?'The print is already stopping.':own.pausing?'The print is pausing.':own.resuming?'The print is about to continue.':'';
+    html('#acts',(waits?`<button class="b main" data-a="answer">Answer</button>`:v.held&&(trouble||v.news)?whyB:'')+(waits?'':v.held?`<button class="b main" data-a="resume" ${grey(off)}>${ic('play')}Resume</button>`:p=='print'?`<button class="b main" data-a="pause" ${grey(off||(v.finishing?'The print is almost finished.':''))}>${ic('pause')}Pause</button>`:'')+`<button class="b stop" data-a="stop" ${grey(own.stopping?off:'')}>${ic('square')}Stop</button>`);
   }
   { const b=$('#acts [data-a=again]'); if(b) lock(b,v.lock) }
   $('#job').classList.toggle('plain',plain);
@@ -358,18 +368,19 @@ function draw(){
   const n=Math.max(0,v.sel), h=v.heads[n], ok=v.ready;
   text('#bed b',heat(...v.bed),warm(...v.bed)); text('#noz span','Toolhead '+n); text('#noz b',heat(h.now,h.to),warm(h.now,h.to)); for(const e of [$('#bed'),$('#noz')]){ lock(e,!ok?v.lock:v.work&&!v.live||v.stirs?v.lock:''); e.classList.toggle('read',ok&&!!e.dataset.why) }
   // A job holds the printer's commands, so heat off or a new temperature would only come after it
-  lock($('#cool'),v.live?'The print needs the heat. Stop the print first.':v.lock||(v.bed[1]||v.heads.some(h=>h.to)?'':'No heater is on.')); $('#light').setAttribute('aria-checked',v.light); lock($('#light'),ok?'':v.lock);
+  lock($('#cool'),v.live?'The print needs the heaters. Stop the print first.':v.lock||(v.bed[1]||v.heads.some(h=>h.to)?'':'No heater is on.')); $('#light').setAttribute('aria-checked',v.light); lock($('#light'),ok?'':v.lock);
   $('#tA').setAttribute('aria-selected',tab.at=='adj'); $('#tM').setAttribute('aria-selected',tab.at=='mov'); $('#adj').hidden=tab.at!='adj'; $('#mov').hidden=tab.at!='mov';
   slider('speed',Math.round(v.speed*100)); slider('fan',Math.round(v.fan*100)); const wait=!v.runs&&!!v.lock; $('#fan').disabled=!ok||wait; $('#speed').disabled=!v.live;
-  text('#zo',(v.fine.z>.0005?'+':v.fine.z<-.0005?'−':'')+Math.abs(v.fine.z).toFixed(2)+' mm'); const most=`${v.fine.most.toFixed(2)} mm is the limit.`, idle=!ok?v.lock:v.live?'':'This works during a print.'; lock($('#zd'),idle||(v.fine.z-.02<-v.fine.most-.0005?most:'')); lock($('#zu'),idle||(v.fine.z+.02>v.fine.most+.0005?most:'')); text('#adjWhy',!ok?'':wait?'The printer is busy':v.live?'':'Speed and height work during a print');
+  text('#zo',(v.fine.z>.0005?'+':v.fine.z<-.0005?'−':'')+Math.abs(v.fine.z).toFixed(2)+' mm'); const most=`${v.fine.most.toFixed(2)} mm is the limit.`, idle=!ok?v.lock:v.live?'':'Available during a print.'; lock($('#zd'),idle||(v.fine.z-.02<-v.fine.most-.0005?most:'')); lock($('#zu'),idle||(v.fine.z+.02>v.fine.most+.0005?most:'')); text('#adjWhy',!ok?'':wait?'The printer is busy':v.live?'':'Speed and height are available during a print');
   const can=v.free&&v.homed;
-  $$('[data-m]').forEach(e=>lock(e,can?'':v.lock||'Home the axes first.')); lock($('#home'),v.lock||(v.live?'The axes cannot home in a paused print.':'')); $('#home').classList.toggle('main',!v.homed&&v.free&&!v.live);
+  $$('[data-m]').forEach(e=>lock(e,can?'':v.lock||'Home the axes first.')); lock($('#home'),v.lock||(v.live?'You cannot home the axes while a print is paused.':'')); $('#home').classList.toggle('main',!v.homed&&v.free&&!v.live);
   const pos=(s.gcode_move||{}).gcode_position||[0,0,0], at3=i=>own.goal&&own.goal[i]!=null?own.goal[i]:pos[i];
   text('#movWhy',!ok?'':v.runs?'Pause the print to move':own.homing?'Homing':v.lock?'The printer is busy':!v.homed?(v.live?'The axes are not homed':'Home the axes first'):`X ${Math.round(at3(0))}\u2003Y ${Math.round(at3(1))}`.replace(/-/g,'\u2212'),'why '+(!v.homed||own.homing?'hot':'muted'));
+  lock($('#opts'),ok?'':v.lock);
   text('#gap',v.homed?Math.round(at3(2)*10)/10+' mm':'–');
   $$('#sizes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.n==size));
   // filament
-  text('#filNote',!ok?'':!fil?'Colours not known yet':v.runs?'Pause the print to load or unload':v.heads.some(h=>h.loose)?(l=>l.length>1?'Pull the unloaded filament out':`T${l[0].n} unloaded. Pull the filament out`)(v.heads.filter(h=>h.loose)):v.lock?'The printer is busy':'Click a toolhead to load, unload or edit');
+  text('#filNote',!ok?'':!fil?'Colours are not known yet':v.runs?'Pause the print to load or unload':v.heads.some(h=>h.loose)?(l=>l.length>1?'Pull the unloaded filament out':`T${l[0].n} unloaded. Pull the filament out`)(v.heads.filter(h=>h.loose)):v.lock?'The printer is busy':'Click a toolhead to load, unload or edit');
   $$('.h').forEach((e,n)=>{
     const h=v.heads[n], full=h.state!=0&&(h.state!=4||h.inside), put=(q,x,at='innerHTML')=>{const k=n+q;if(last[k]!==x){last[k]=x;e.querySelector(q)[at]=x}};
     const on=n==v.sel&&ok, low=(v.ahead.low||[]).some(x=>(x&&x.head!=null?x.head:x)===n);
@@ -381,7 +392,8 @@ function draw(){
     e.setAttribute('aria-label',`Toolhead ${n}, ${h.maker} ${h.type}, ${['empty','not loaded','loaded','AFS empty',''][h.state]}, ${heat(h.now,h.to)}`);
   });
   text('#news',v.news?String(v.news):''); $('#news').hidden=!v.news; if(!tabbed('messages')) html('#bell2',ic('bell')+(v.news?`<span class="count">${v.news}</span>`:'')); $('#bell2').style.width=v.news?'66px':''; lock($('#files2'),online?'':v.lock); if(view=='files') marks(); if(view=='messages') msgsDraw(); if(view=='files'&&online&&!list&&!listWhy) readFiles();
-  note(); if(dlg.open&&live) live(); renewNow();
+  { const n=(s.maintenance||{}).jobs; dueJobs=n?Object.values(n).filter(j=>j&&j.state=='due'&&!j.postponed).map(j=>j.title||''):[] }
+  note(); if(dlg.open&&live) live(); callPerson(); renewNow();
 }
 // The space below the print in a high window: the steps, the filament of the print, or the last prints
 function more(){
@@ -421,7 +433,7 @@ function filamentJob(kind,n){
   gcode(c.join('\n')).catch(e=>{ ended=false;
     // After an error the rest of the script did not run
     if(online) gcode([...(kind=='load'&&guard?[g('0.0')]:[]),held?`M104 T${n} S0 MAP=0`:'TURN_OFF_HEATERS'].join('\n')).catch(()=>{});
-    fault=()=>failed(kind=='load'?'The load did not end':'The unload did not end')(e); if(n) fault();
+    fault=()=>failed(kind=='load'?'Loading did not finish':'Unloading did not finish')(e); if(n) fault();
   }).then(async()=>{ await pause(600); const l=(s.filament_steps||{}).last||{}; if(!n&&kind=='load') setNo(true); own.job=null; later();
     // The printer felt that no plastic came: now a person must push. Without that, no window
     const push=!n&&kind=='load'&&v.guesses&&lastSaid()!==was&&l.head===0&&l.needs=='push'; if(push) return pushIn(true); if(!n&&fault) return fault();
@@ -439,41 +451,71 @@ function pushIn(again){
 function loadedT0(){
   if(v.guesses&&(s.filament_steps.at_nozzle||[])[0]===false) return setNo(false);      // the printer knows better
   setNo(false); noted++; t0Kept=true; rpc('server.database.post_item',{namespace:'m1d_screen',key:'t0_loaded',value:true}).catch(()=>{}).then(()=>{ noted++; later() });
-  if(((s.filament_steps||{}).commands||[]).includes('FILAMENT_AT_NOZZLE')&&(s.filament_steps.at_nozzle||[])[0]!==true) say('Toolhead 0 is not noted as loaded',gcode('FILAMENT_AT_NOZZLE HEAD=0 VALUE=1'));
+  if(((s.filament_steps||{}).commands||[]).includes('FILAMENT_AT_NOZZLE')&&(s.filament_steps.at_nozzle||[])[0]!==true) say('Toolhead 0 was not marked as loaded',gcode('FILAMENT_AT_NOZZLE HEAD=0 VALUE=1'));
+}
+// The ends of X are different for each toolhead. The printer gives the live ends in the carriage's own numbers, so they are changed into
+// the numbers of the selected toolhead. -11 and 370 are the parking places just before the frame
+function xRange(max){
+  const a=s.axis_limit||{}, g=s.gcode_move||{}; if(!num(a.X_min)||!num(a.X_max)||!g.position||!g.gcode_position) return [0,max];
+  const off=g.position[0]-g.gcode_position[0]; return [Math.ceil(Math.max(-11,a.X_min)-off),Math.floor(Math.min(370,a.X_max)-off)];
 }
 function move(i,d){
   if(!v.free||!v.homed) return; const pos=(s.gcode_move||{}).gcode_position||[0,0,0], max=(s.toolhead||{}).axis_maximum||[304,295,340], by=d*size;
-  own.goal=own.goal||[]; const now=own.goal[i]!=null?own.goal[i]:pos[i], most=i==2?max[2]:Math.min(i?295:1000,max[i]);
+  own.goal=own.goal||[]; const now=own.goal[i]!=null?own.goal[i]:pos[i], [least,most]=i==2?[size>1?1:0,max[2]]:i?[0,Math.min(295,max[1])]:xRange(max[0]);
   // Up to the edge and no further. At the back it stops before the docks. A big step stops 1 mm above the bed
-  const to=by<0?Math.min(now,Math.max(i==2&&size>1?1:0,now+by)):Math.max(now,Math.min(most,now+by)), step=Math.round((to-now)*1000)/1000;
+  const to=by<0?Math.min(now,Math.max(least,now+by)):Math.max(now,Math.min(most,now+by)), step=Math.round((to-now)*1000)/1000;
   if(Math.abs(step)<.001) return;
   own.goal[i]=to; own.moved=Date.now(); clearTimeout(own.settle); own.settle=setTimeout(()=>{own.goal=null;later()},2500);
   say('The printer did not move',gcode(`SAVE_GCODE_STATE NAME=_m1d_page\nG91\nG1 ${'XYZ'[i]}${step} F${i==2?900:6000}\nRESTORE_GCODE_STATE NAME=_m1d_page`)); draw();
 }
 
+// ---------- colours ----------
+// The names and the comparison are the ones of the touchscreen, so both show and choose the same
+const rgb=c=>[1,3,5].map(i=>parseInt(c.substr(i,2),16)/255);
+function colourName(c){
+  const [r,g,b]=rgb(c), most=Math.max(r,g,b), least=Math.min(r,g,b), d=most-least, l=(most+least)/2;
+  if(d<.08||l>.9&&d<.14) return l>.9?'White':l>.68?'Light grey':l>.3?'Grey':l>.14?'Dark grey':'Black';
+  const h=60*(most===r?((g-b)/d+6)%6:most===g?(b-r)/d+2:(r-g)/d+4), full=d/(1-Math.abs(2*l-1));
+  if(l<.1) return 'Black';
+  if(h>=12&&h<48&&(l<.4||full<.45)) return l>.75?'Beige':l>.55?'Light brown':'Brown';
+  const n=h<12||h>=345?(l>.7?'Pink':'Red'):h<42?'Orange':h<70?'Yellow':h<165?'Green':h<195?'Turquoise':h<250?'Blue':h<320?'Purple':'Pink';
+  return ['Pink','Yellow','Orange'].includes(n)?n:l>.72?'Light '+n.toLowerCase():l<.24?'Dark '+n.toLowerCase():n;
+}
+const apart=(a,b)=>{ const x=rgb(a), y=rgb(b); return Math.sqrt(x.reduce((s,q,i)=>s+(q-y[i])**2,0)/3) };
+// CIEDE2000: how different a person sees two colours. 16 or less is the same colour for the printer's own screen
+function lab(c){ const [r,g,b]=rgb(c).map(x=>x>.04045?((x+.055)/1.055)**2.4:x/12.92), f=t=>t>216/24389?Math.cbrt(t):(24389/27*t+16)/116,
+  x=f((.4124564*r+.3575761*g+.1804375*b)/.95047), y=f(.2126729*r+.7151522*g+.072175*b), z=f((.0193339*r+.119192*g+.9503041*b)/1.08883); return [116*y-16,500*(x-y),200*(y-z)] }
+function seenApart([L1,a1,b1],[L2,a2,b2]){
+  const R=Math.PI/180, C=(Math.hypot(a1,b1)+Math.hypot(a2,b2))/2, G=.5*(1-Math.sqrt(C**7/(C**7+25**7))), x1=a1*(1+G), x2=a2*(1+G), C1=Math.hypot(x1,b1), C2=Math.hypot(x2,b2);
+  const hue=(x,y)=>x||y?(Math.atan2(y,x)/R+360)%360:0, h1=hue(x1,b1), h2=hue(x2,b2), none=!C1||!C2, dh=none?0:Math.abs(h2-h1)<=180?h2-h1:h2>h1?h2-h1-360:h2-h1+360;
+  const dH=2*Math.sqrt(C1*C2)*Math.sin(dh/2*R), L=(L1+L2)/2, M=(C1+C2)/2, H=none?h1+h2:Math.abs(h1-h2)<=180?(h1+h2)/2:h1+h2<360?(h1+h2+360)/2:(h1+h2-360)/2;
+  const T=1-.17*Math.cos((H-30)*R)+.24*Math.cos(2*H*R)+.32*Math.cos((3*H+6)*R)-.2*Math.cos((4*H-63)*R), SL=1+.015*(L-50)**2/Math.sqrt(20+(L-50)**2), SC=1+.045*M, SH=1+.015*M*T;
+  const RT=-Math.sin(60*Math.exp(-(((H-275)/25)**2))*R)*2*Math.sqrt(M**7/(M**7+25**7)), l=(L2-L1)/SL, c=(C2-C1)/SC, h=dH/SH; return Math.sqrt(l*l+c*c+h*h+RT*c*h);
+}
+const alike=(a,b)=>seenApart(lab(a),lab(b))<=16;
 // ---------- windows ----------
 const dlg=$('#dlg'); let redo=null, live=null;
-function open(h,acts={},re=null){ dlg.innerHTML=h; dlg.acts=acts; redo=re; live=null; if(!dlg.open) dlg.showModal(); dlg.focus() }
-const close=()=>{ redo=null; live=null; if(dlg.open) dlg.close() };
+function open(h,acts={},re=null){ dlg.className=''; dlg.innerHTML=h; dlg.acts=acts; redo=re; live=null; if(!dlg.open) dlg.showModal(); dlg.focus() }
+const close=()=>{ redo=null; live=null; setup=null; if(dlg.open) dlg.close() };
 const top=(t,x='')=>`<div class="dh">${x}<h2>${t}</h2><button class="b sq" data-d="close" aria-label="Close">${ic('x')}</button></div>`;
 function sure(t,why,yes,f,can=()=>true,kind='stop'){ open(`${top(t)}<p class="muted">${why}</p><div class="two"><button class="b" data-d="close">Go back</button><button class="b ${kind}" data-d="yes">${yes}</button></div>`,{yes(){ if(!can()) return close(); close(); f() }}); live=()=>{ if(!can()) close() } }
 function temp(title,get,put,max,pre){
   let x=clamp(Math.round(get()[1]||pre[1]),0,max);
   open(`${top(title)}<p class="muted" style="text-align:center" id="tN"></p><div class="big"><button class="b sq" data-d="less" aria-label="5 less">${ic('minus')}</button><strong id="tV"></strong><button class="b sq" data-d="more" aria-label="5 more">${ic('plus')}</button></div><div class="pre">${pre.map(y=>`<button class="b" data-d="p${y}">${y}°</button>`).join('')}</div><div class="two"><button class="b" data-d="off" id="tO">Turn off</button><button class="b main" data-d="go" id="tG"></button></div>`,
     Object.assign({less(){x=Math.max(30,x-5)},more(){x=Math.min(max,x+5)},off(){put(0);close()},go(){put(x);close()}},Object.fromEntries(pre.map(y=>['p'+y,()=>{x=y}]))));
-  live=()=>{ const [now,to]=get(); text('#tN','Now '+heat(now,to)); text('#tV',x+'°'); text('#tG',`${x==Math.round(to)?'Keep at':x>now?'Heat to':'Cool to'} ${x}°`); lock($('#tO'),to?'':'The heater is off already.'); const no=!v.ready||v.work&&!v.live||v.stirs?v.lock:''; lock($('#tG'),no); if(no&&to) lock($('#tO'),no) }; live();
+  live=()=>{ const [now,to]=get(); text('#tN','Now '+heat(now,to)); text('#tV',x+'°'); text('#tG',`${x==Math.round(to)?'Keep at':x>now?'Heat to':'Cool to'} ${x}°`); lock($('#tO'),to?'':'The heater is already off.'); const no=!v.ready||v.work&&!v.live||v.stirs?v.lock:''; lock($('#tG'),no); if(no&&to) lock($('#tO'),no) }; live();
 }
 const headTemp=n=>{ const h=v.heads[n], y=TEMPS[h.kind]||[200,220], pre=[...new Set([y[0],h.max||y[1],240,200])].slice(0,3).sort((a,b)=>a-b); temp('Toolhead '+n,()=>[v.heads[n].now,v.heads[n].to],t=>setHead(n,t),280,pre) };
 function head(n){
   const facts=()=>{ const h=v.heads[n], full=h.state!=0&&(h.state!=4||h.inside);
-    const T='toolhead '+n, wayIn=h.takes?`The AFS takes in the filament for ${T}. Wait until it is ready.`:'';
-    const why=v.lock?v.lock:wayIn?wayIn:h.tube&&h.tube.state=='stuck'?'The filament does not move. Check the spool.':h.endIn?'Unloaded. The end is still in the toolhead.':!h.told||h.type=='N/A'||!h.max?'Set the filament type first, with Edit filament.':h.state==3?`The AFS is empty for ${T}. Unload the old filament first.`:h.loose?'Unloaded. Pull the filament out.':h.piece?'Check toolhead 0 for a piece of filament.':h.state==0?(n?'Put filament into the AFS first.':'Put the filament into the sensor.'):h.unsure?'The filament may not be loaded.':h.push?(h.inside?'The filament is not loaded yet.':'Push the filament into the head.'):'';
+    const T='toolhead '+n, wayIn=h.takes?`The AFS is taking in the filament for ${T}. Wait until it is ready.`:'';
+    const why=v.lock?v.lock:wayIn?wayIn:h.tube&&h.tube.state=='stuck'?'The filament is not moving. Check the spool.':h.endIn?'Unloaded. The end is still in the toolhead.':!h.told||h.type=='N/A'||!h.max?'Set the filament type first in Edit filament.':h.state==3?`The AFS is empty for ${T}. Unload the old filament first.`:h.loose?'Unloaded. Pull the filament out.':h.piece?'Check toolhead 0 for a piece of filament.':h.state==0?(n?'Put filament into the AFS first.':'Put the filament into the sensor.'):h.unsure?'The filament may not be loaded.':h.push?(h.inside?'The filament is not loaded yet.':'Push the filament into the toolhead.'):'';
     const able=v.free&&h.told&&h.type!='N/A'&&h.max>0, load=able&&!h.loose&&h.state!=2&&h.state!=3&&(h.state!=0||!n)&&!h.takes, unload=able&&!h.loose&&!h.endIn&&!h.takes&&(h.state==2||h.inside||h.unsure||n>0&&h.state==1);
     const need=h.needs!=null&&v.live?h.needs:null;
     $('#hS').innerHTML=spool(h.c,full);
-    $('#hF').innerHTML=`<dt>Filament</dt><dd>${h.told?esc(`${h.maker} ${h.type}`):'Not set'}</dd>${h.left!=null?`<dt>Left on the spool</dt><dd>${Math.round(h.left)} g</dd>`:''}${h.state==4?'':`<dt>State</dt><dd>${h.push&&!h.inside?'Push it in':h.loose||h.endIn?'Unloaded':h.tube?({waiting:'Waiting for the AFS',back:'Winding the filament back',moving:'Feeding into the AFS'+(h.tube.total>0?' '+clamp(Math.round(100*h.tube.distance/h.tube.total),0,100)+'%':''),stuck:'Does not move'}[h.tube.state]||'Ready to load'):['Empty','Not loaded','Loaded','AFS empty'][h.state]}</dd>`}<dt>Temperature</dt><dd class="${warm(h.now,h.to)}">${heat(h.now,h.to)}</dd>${h.fan==null?'':`<dt>Nozzle fan</dt><dd>${h.fan>0?Math.round(h.fan*100)+'%':'Off'}</dd>`}${need!=null?`<dt>Needs in this print</dt><dd ${h.left!=null&&h.left<need?'class="bad"':''}>${Math.round(need*10)/10} g</dd>`:''}`;
+    $('#hF').innerHTML=`<dt>Filament</dt><dd>${h.told?esc(`${h.maker} ${h.type}`):'Not set'}</dd>${h.left!=null?`<dt>Left on the spool</dt><dd>${Math.round(h.left)} g</dd>`:''}${h.state==4?'':`<dt>State</dt><dd>${h.push&&!h.inside?'Push it in':h.loose||h.endIn?'Unloaded':h.tube?({waiting:'Waiting for the AFS',back:'Winding the filament back',moving:'Feeding into the AFS'+(h.tube.total>0?' '+clamp(Math.round(100*h.tube.distance/h.tube.total),0,100)+'%':''),stuck:'Not moving'}[h.tube.state]||'Ready to load'):['Empty','Not loaded','Loaded','AFS empty'][h.state]}</dd>`}<dt>Temperature</dt><dd class="${warm(h.now,h.to)}">${heat(h.now,h.to)}</dd>${h.fan==null?'':`<dt>Nozzle fan</dt><dd>${h.fan>0?Math.round(h.fan*100)+'%':'Off'}</dd>`}${need!=null?`<dt>Needed for this print</dt><dd ${h.left!=null&&h.left<need?'class="bad"':''}>${Math.round(need*10)/10} g</dd>`:''}`;
     const said=why||(h.state==2?'':'You cannot do this now.');
-    lock($('#hL'),load?'':h.state==2&&!v.lock?`Toolhead ${n} is loaded already.`:said); lock($('#hU'),unload?'':h.state==0&&!v.lock?`Toolhead ${n} has no filament to unload.`:said||'You cannot do this now.'); lock($('#hT'),!v.ready||v.work&&!v.live||v.stirs?v.lock:''); lock($('#hE'),!v.known?v.lock:(CAN_SAVE&&!v.runs?!filWs:!s.print_ahead)?'The filament program of the printer does not answer.':''); text('#hW',filWs?why:'The filament program of the printer does not answer.');
+    lock($('#hL'),load?'':h.state==2&&!v.lock?`Toolhead ${n} is already loaded.`:said); lock($('#hU'),unload?'':h.state==0&&!v.lock?`Toolhead ${n} has no filament to unload.`:said||'You cannot do this now.'); lock($('#hT'),!v.ready||v.work&&!v.live||v.stirs?v.lock:''); lock($('#hE'),!v.known?v.lock:(CAN_SAVE&&!v.runs?!filWs:!s.print_ahead)?'The filament service is not responding.':''); text('#hW',filWs?why:'The filament service is not responding.');
   };
   open(`${top('Toolhead '+n,'<svg viewBox="0 0 64 60" width="64" id="hS"></svg>')}<dl class="facts" style="margin:0" id="hF"></dl>
   <div class="two"><button class="b main" data-d="load" id="hL">Load</button><button class="b main" data-d="unload" id="hU">Unload</button><button class="b" data-d="edit" id="hE">Edit filament</button><button class="b" data-d="temp" id="hT">Temperature</button></div><p class="why muted" id="hW"></p>`,
@@ -504,12 +546,12 @@ function edit(n){
   const save=async()=>{
     if(busy||!changed()) return; d.maker=makeNamed(d.maker); if(!d.maker||!d.type) return; busy=true; mark();
     const filamentToo=['maker','type','c'].some(k=>d[k]!==is[k]), own1=SOVOLS.includes(d.maker)?'':d.maker, x=[],
-      kind=d.type===is.type&&h.kind||told(d.type)||h.kind||d.type, keepMake=own1?`${own1}/${kind}/${d.c}`:'', keepType=d.type===kind?'':`${d.type}/${kind}/${d.c}`, saved=k=>String(vars()[k+n]||''); let title='The filament is not saved';
+      kind=d.type===is.type&&h.kind||told(d.type)||h.kind||d.type, keepMake=own1?`${own1}/${kind}/${d.c}`:'', keepType=d.type===kind?'':`${d.type}/${kind}/${d.c}`, saved=k=>String(vars()[k+n]||''); let title='The filament was not saved';
     try{
       if(filamentToo&&locked()) throw Error('Pause the print to change make, type or colour.');
       if(filamentToo){
         const was=fil[n]||{}, temps=kind===h.kind&&+was.temperature_max?[+was.temperature_min||TEMPS[kind]?.[0]||190,+was.temperature_max]:TEMPS[kind]||[190,220];
-        await filSave(n,{type:kind,c:d.c,supplier:own1?'Generic':d.maker,temps}); title='Only a part is saved';
+        await filSave(n,{type:kind,c:d.c,supplier:own1?'Generic':d.maker,temps}); title='Only some changes were saved';
         x.push(`SAVE_VARIABLE VARIABLE=head_maker_t${n} VALUE='"${keepMake}"'`); if(saved('head_type_t')!==keepType) x.push(`SAVE_VARIABLE VARIABLE=head_type_t${n} VALUE='"${keepType}"'`);
         if(own1&&!MAKERS.includes(own1)&&!ownMakers().includes(own1)) x.push(`SAVE_VARIABLE VARIABLE=head_makers_own VALUE='"${[...ownMakers(),own1].slice(-40).join('/')}"'`);
       }
@@ -518,7 +560,7 @@ function edit(n){
         // Klipper sends its new values a moment later
         const kept=()=>{ const l=v.heads[n].weight; return (!filamentToo||saved('head_maker_t')===keepMake&&saved('head_type_t')===keepType)&&(d.left===is.left||(d.left===''?l==null:l!=null&&Math.abs(l-d.left)<1)) };
         for(let i=0;i<12&&!kept();i++){ await pause(250); draw() }
-        if(!kept()) throw Error(filamentToo?'The printer did not keep the make, the type or the grams.':'The printer did not keep the grams.') }
+        if(!kept()) throw Error(filamentToo?'The printer did not save the make, type or grams.':'The printer did not save the grams.') }
       busy=false; draw(); head(n);
     }catch(e){ busy=false; if(!online) mark(); failed(title)(e) }
   };
@@ -527,11 +569,328 @@ function edit(n){
   const mark=()=>{ if(!$('#edSave')) return; const c=changed(); $('#edSave').className='b '+(c?'main':'wait'); $('#edSave').disabled=busy; text('#edSave',busy?'Saving':'Save'); $('#edS').innerHTML=spool('#'+d.c,true); $('#edC').value='#'+d.c; dlg.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c==d.c)) };
   const show=()=>{ open(`<div class="dh"><svg viewBox="0 0 64 60" width="64" id="edS"></svg><h2>Edit toolhead ${n}</h2><button class="b sq" data-d="back" aria-label="Back">${ic('x')}</button></div>
   <div class="ed"><label for="edM">Make</label><select id="edM">${opts(makeList(),d.maker)}<option value="+">Other name</option></select><input id="edN" maxlength="20" aria-label="Name of the make" placeholder="Name of the make" hidden style="grid-column:2"><label for="edT">Type</label><select id="edT">${opts(typeList(),d.type=='N/A'?'':d.type)}</select><span>Colour</span><div class="sws">${SW.map(c=>`<button data-c="${c}" style="background:#${c}" aria-label="Colour ${c}"></button>`).join('')}</div><label for="edC">Own colour</label><input type="color" id="edC">${s.print_ahead?`<label for="edG">Left, in grams</label><input type="number" id="edG" min="0" max="5000" placeholder="Optional" value="${d.left}">`:''}</div>
-  ${locked()?`<p class="why muted">${CAN_SAVE?'Pause the print to change make, type or colour.':'Change make, type and colour on the touchscreen for now.'}</p>`:''}<div class="two"><button class="b" data-d="back">Back</button><button class="b" id="edSave" data-d="save">Save</button></div>`,{back,save},back);
+  ${locked()?`<p class="why muted">${CAN_SAVE?'Pause the print to change make, type or colour.':'Change the make, type and colour on the touchscreen.'}</p>`:''}<div class="two"><button class="b" data-d="back">Back</button><button class="b" id="edSave" data-d="save">Save</button></div>`,{back,save},back);
   if(!d.type||d.type=='N/A') $('#edT').selectedIndex=-1;
   $('#edM').onchange=e=>{const o=e.target.value=='+';$('#edN').hidden=!o;d.maker=o?$('#edN').value:e.target.value;if(o)$('#edN').focus();mark()}; $('#edN').oninput=e=>{d.maker=e.target.value;mark()}; $('#edT').onchange=e=>{d.type=e.target.value;mark()}; $('#edC').oninput=e=>{d.c=plain(e.target.value);mark()};
   if($('#edG')) $('#edG').oninput=e=>{d.left=e.target.value===''?'':String(clamp(Math.round(+e.target.value||0),0,5000));mark()}; dlg.querySelector('.sws').onclick=e=>{if(e.target.dataset.c){d.c=e.target.dataset.c;mark()}}; if(locked()){ ['#edM','#edT','#edC'].forEach(q=>$(q).disabled=true); dlg.querySelectorAll('[data-c]').forEach(b=>b.disabled=true) } mark() };
   show();
+}
+// ---------- before a print: the file, its filaments, the toolheads ----------
+// The three steps of the touchscreen, with its rules, so that both choose the same toolheads and send the same commands.
+// The numbers in a file are toolheads (direct: SovolSlicer sent it, and its commands say MAP=0) or the filaments of the slicer
+// (an exported file). In a direct file "filament_map" says which toolhead each filament is for
+const SAME=[0,1,2,3,4,5,6];
+async function readPart(file,range){
+  const stop=new AbortController, t=setTimeout(()=>stop.abort(),10000);
+  try{ const r=await fetch('/server/files/gcodes/'+file.split('/').map(encodeURIComponent).join('/'),{headers:{Range:'bytes='+range},cache:'no-store',signal:stop.signal});
+    // 200 is the full file. That is good for a small file only
+    const n=+r.headers.get('content-length'); if(r.status!=206&&!(r.status==200&&n>0&&n<=65536)){ stop.abort(); return '' } return await r.text() }catch(e){ return '' }finally{ clearTimeout(t) }
+}
+async function readNeeds(file,m){
+  const t=await readPart(file,'-60000'), one=r=>{ const x=r.exec(t); return x?x[1].trim():'' }, list=x=>x?x.split(/[,;]/).map(Number):[];
+  const grams=list(one(/^; filament used \[g\] = ([0-9., ]+)/m)); if(!grams.length) return null;
+  const f={grams,mm:list(one(/^; filament used \[mm\] = ([0-9., ]+)/m)),map:list(one(/^; filament_map = ([0-9, ]+)/m)),mode:one(/^\s*;\s*print_mode = ([a-zA-Z_-]+)/m),main:+one(/^\s*;\s*Selected extruder:\s*T(\d)/m)||0,
+    colours:(one(/^\s*;\s*extruder_colour\s*=\s*(.+)/m)||one(/^\s*;\s*filament_colour\s*=\s*(.+)/m)).split(';').map(c=>'#'+(plain(c)||'000000')),types:one(/^\s*;\s*filament_type\s*=\s*(.+)/m).split(';').map(x=>x.trim()),nozzle:parseFloat(one(/^\s*;\s*nozzle_diameter\s*=\s*(\d+\.?\d*)/m))||0,direct:null};
+  const r=/^\s*;\s*model_range_all\s*min=(-?[\d.]+),(-?[\d.]+),-?[\d.]+\s*max=(-?[\d.]+),/m.exec(t); f.range=r?[+r[1],+r[3]]:null;
+  f.layers=+one(/^; total layers count = (\d+)/m)||0; f.layer=+one(/^; layer_height = ([0-9.]+)/m)||0;
+  const from=+m.gcode_start_byte||0, first=/(?:^|\n)[ ]*(?:_T_INNER [^\n;]*?\bT=|T)[0-6](?![0-9A-Za-z_])([^\n;]*)/.exec(await readPart(file,`${from}-${from+40000}`)); if(first) f.direct=/MAP=0/.test(first[1]);
+  return f;
+}
+const inUse=n=>{ const l=vars().active_nozzles; return !Array.isArray(l)||l.length!=7||!!l[n] };
+// Is this toolhead right for a type in a file: the slicer knows the type of Sovol's program, or the name itself. A type that is told
+// as one that only needs a similar temperature fits its own name and no other
+function fits(h,t){ const o=ownType(h.type), p=flat(o?o.like:h.type); if(flat(h.type)===flat(t)||/^tpu/.test(p)&&flat(t)=='tpu') return true; return h.kind===t&&(p===flat(t)||!/^(hips|pp|pctg|petcf|pva|bvoh|plasupport)$/.test(p)) }
+let setup=null;
+async function askPrint(file,back){
+  const q=setup={file,back,m:{},f:null,read:false,map:SAME,base:SAME,touched:false,proposed:false,step:1,pick:-1,chosen:-1,making:'',used:[],to:SAME}; shown='';
+  const mine=()=>setup===q;
+  stepsOpen(); q.m=await rpc('server.files.metadata',{filename:file}).catch(()=>({})); if(!mine()) return; stepsDraw();
+  let f=await readNeeds(file,q.m); if(!mine()) return; if(!f||f.direct===null){ const g=await readNeeds(file,q.m); if(!mine()) return; f=g||f }
+  q.f=f; q.read=true; if(f) learn(q); propose(); stepsDraw();
+}
+// What the file wants, by its own numbers: colour, type and grams
+function learn(q){
+  const f=q.f, amount=i=>(f.mm.length?f.mm:f.grams)[i]>0; q.pair=/^(MIRROR|COPY)_PRINT$/.test(f.mode); q.several=!q.pair&&f.mode!='SINGLE_NOZZLE_PRINT';
+  q.to=f.direct!==false&&f.map.length===f.grams.length&&f.map.every(n=>n>=1&&n<=7)?f.map.map(n=>n-1):SAME; q.want=[];
+  if(q.several) f.grams.forEach((g,i)=>{ const n=q.to[i]; if(amount(i)&&n!=null) q.want[n]={c:f.colours[i]||'#000000',type:f.types[i]||'',need:(q.want[n]?q.want[n].need:0)+(g>0?g:0)} });
+  else{ const all=f.grams.reduce((a,b)=>a+b,0), l=f.grams.map((g,i)=>i).filter(amount), a=l.length==1?l[0]:f.main; if(!q.pair&&l.length==1&&f.main!==a&&f.main!==q.to[a]) q.odd=true;
+    (q.pair&&f.main?[0,f.main]:[f.main]).forEach(n=>{ const i=q.pair?n:a; q.want[n]={c:f.colours[i]||'#000000',type:f.types[i]||'',need:all} }) }
+  q.used=SAME.filter(n=>q.want[n]); q.free=!q.pair&&!!f.range&&f.range[0]>60&&f.range[1]<300;
+}
+const reachKnown=()=>(s.file_heads||{}).check!==undefined, unsure=q=>q.read&&(!q.f||q.f.direct===null||!!q.odd);
+// The toolheads of the file stay: it is not read, or the printer has no part that writes a copy
+const fixed=q=>!q.read||unsure(q)||q.f.direct&&(s.file_heads||{}).state===undefined;
+// level 0 good, 1 a caution, 2 cannot print
+function matchOf(q,i,n){
+  const h=v.heads[n], w=q.want[i]; if(!fil) return {level:1,word:'Not known'};
+  if(!fits(h,w.type)) return {level:2,word:h.type}; if(unsure(q)) return {level:1,word:'Not known'};
+  if(h.state==0||h.state==4) return {level:1,word:h.state==4?'Not checked':'Empty'}; if(h.state!=2) return {level:1,word:h.state==3?'Ran out':'Not loaded'};
+  if(!alike(w.c,h.c)) return {level:1,word:'Other colour'}; if(h.weight!=null&&w.need+3>h.weight) return {level:1,word:'Too little'}; return {level:0,word:'Match'};
+}
+const usedBy=(q,n)=>{ const i=q.used.find(i=>q.map[i]===n); return i===undefined?-1:i };
+function never(q,i,n){ if(q.map[i]===n) return ''; if(!inUse(n)) return 'Disabled'; if(fil&&!fits(v.heads[n],q.want[i].type)) return 'Not '+q.want[i].type; if(n==0||i==0||q.map[i]==0){ if(q.pair) return 'T0 prints its copy'; if(!q.free) return 'Too near the side' } return '' }
+// The right colour that needs a load, or new filament, is better than a different colour. If no colour is right, the nearest one is best
+function cost(q,i,n){
+  if(n!==i&&(!inUse(n)||(n==0||i==0)&&(q.pair||!q.free))||q.several&&n!==i&&(n==0||i==0)&&!reachKnown()) return 1e6;
+  const m=matchOf(q,i,n), h=v.heads[n], w=q.want[i], ready=m.level==1&&h.state!=2&&alike(w.c,h.c);
+  return (m.level==2||!inUse(n)?1000:m.level==0?0:ready?50:m.word=='Too little'?60:m.word=='Other colour'?100+Math.round(19*apart(w.c,h.c)):120)+(n===i?0:1);
+}
+function bestMap(q){
+  const l=q.used, costs=l.map(i=>SAME.map(n=>cost(q,i,n))), at=[], taken={}; let best=1e9, found=null;
+  const go=(k,sum)=>{ if(sum>=best) return; if(k===l.length){ best=sum; found=at.slice(); return } for(let j=0;j<7;j++){ const h=(l[k]+j)%7; if(!taken[h]){ taken[h]=true; at[k]=h; go(k+1,sum+costs[k][h]); taken[h]=false } } };
+  go(0,0); if(!found||best>=1e6) return null;
+  // The numbers that the file does not use get the toolheads that are left: Sovol's mapping needs each toolhead one time
+  const m=Array(7).fill(-1); l.forEach((i,k)=>m[i]=found[k]); for(let h=0;h<7;h++) if(!m.includes(h)&&m[h]<0) m[h]=h; const rest=SAME.filter(h=>!m.includes(h)); return m.map(x=>x<0?rest.shift():x);
+}
+const changesOf=q=>q.used.filter(i=>q.map[i]!==i).length, mineOf=q=>q.used.filter(i=>q.map[i]!==q.base[i]).length;
+// The toolheads of the file stay, unless a different toolhead matches better. A choice of the person stays too
+function propose(){ const q=setup; if(!q||q.touched||q.making||q.pick>=0||q.step==3||!fil||fixed(q)||!q.used.length||!v.ready) return; const m=bestMap(q); if(m){ q.map=m; q.proposed=changesOf(q)>0 } q.base=q.map }
+function pickMap(q,i,n){ const m=q.map.slice(), o=m.indexOf(n); m[o]=m[i]; m[i]=n; q.map=m; q.touched=true; q.proposed=false; if(!mineOf(q)){ q.touched=false; q.proposed=changesOf(q)>0 } }
+function problemsOf(q){
+  const stop=[], warn=[], size=q.f&&q.f.nozzle?q.f.nozzle.toFixed(1):'', has=fil&&fil[0]&&+fil[0].size?(+fil[0].size).toFixed(1):'', sv=vars(), on=/^(true|1)$/i.test(String(sv.continue_printing_nozzle_enabled));
+  if(!q.f) return {stop,warn};
+  if(size&&has&&size!==has) stop.push({title:'Wrong nozzle size',text:`The file is for ${size} mm, the printer is set to ${has} mm.`,head:-1});
+  const from=q.map[q.f.main], to=+sv.continue_printing_nozzle_tgt; if(!q.several&&on&&to!==from&&num(to)){ if(!q.free&&(from==0||to==0)) stop.push({title:'T0 cannot be a backup spool here',text:q.pair?'T0 prints its own copy.':'This print reaches too close to the sides.',head:-1}); else if(!inUse(to)) stop.push({title:`T${to}, the backup spool, is disabled`,text:'Enable it on the touchscreen.',head:-1}) }
+  for(const i of q.used){ const n=q.map[i], h=v.heads[n], w=q.want[i], fed=n?!!((s.auxiliary_feed||{}).switch_states||[])[(((s.auxiliary_feed||{}).nozzle_to_channel||{})[n]||n)-1]:!!(s['filament_switch_sensor nozzle_filament_0']||{}).filament_detected;
+    if(!inUse(n)) stop.push({title:`T${n} is disabled`,text:fixed(q)?'Enable it on the touchscreen.':'Choose another toolhead, or enable it on the touchscreen.',head:n});
+    else if(fil&&!fits(h,w.type)) stop.push({title:`T${n} has ${h.type}. The file needs ${w.type}`,text:fixed(q)?'Change the filament, or set its type.':'Choose another toolhead, or change the filament.',head:n,edit:true});
+    else if(!q.several&&!fed) stop.push({title:`T${n} has no filament`,text:n?'Put filament in the AFS, then load it.':'Put filament into the sensor on the left, then load it.',head:n,load:true});
+    else if(h.state!=2) warn.push({title:`T${n} ${h.unsure?'may not be loaded':['is empty','is not loaded','','has run out','has not been checked'][h.state]}`,text:h.unsure?'Load it to be sure.':h.inside?'Its filament is in, but not loaded yet.':!n?(h.state==0?'Put filament into the sensor on the left.':'Push its filament into the toolhead.'):['Put filament in the AFS first.','Its filament is in the AFS, ready to load.','','Put new filament in the AFS.','It is checked when the toolhead is fetched.'][h.state],head:n,load:h.state!=4&&h.state!=0});
+    else if(fil&&!alike(w.c,h.c)) warn.push({title:`T${n} has ${colourName(h.c).toLowerCase()}. The file has ${colourName(w.c).toLowerCase()}`,text:fixed(q)?'The slicer chose this toolhead.':'Choose another toolhead, or edit its filament.',head:n,edit:true});
+    if(h.weight!=null&&w.need+3>h.weight) warn.push({title:`T${n} has too little filament`,text:`The print needs ${Math.ceil(w.need)} g. The spool has ${Math.round(h.weight)} g left.`,head:n,edit:true}) }
+  return {stop,warn};
+}
+const canPrint=(q,p)=>v.free&&!v.live&&q.read&&!q.making&&(q.used.length>0||!q.f)&&!p.stop.length;
+function lineOf(q,p){ if(v.live) return ['A print is already in progress.','hot']; if(v.lock) return [v.lock,'hot']; if(!q.read) return ['Reading the file','muted']; if(unsure(q)) return ['The page cannot read which toolheads this file uses. They can be different from the ones shown here.','hot']; if(!fil) return ['The filament in the toolheads is not known.','hot'];
+  if(p.stop.length) return [p.stop[0].title+'. '+p.stop[0].text,'bad']; const m=mineOf(q), c=changesOf(q); if(m) return [m==1?'You changed 1 toolhead':`You changed ${m} toolheads`,'']; if(q.proposed) return [c==1?'The printer chose 1 other toolhead':`The printer chose ${c} other toolheads`,''];
+  const w=q.used.filter(i=>matchOf(q,i,q.map[i]).level>0).length; return w?[w==1?'1 toolhead to check':w+' toolheads to check','hot']:fixed(q)?[q.used.length==1?'The slicer chose the toolhead':'The slicer chose the toolheads','muted']:['Click a toolhead to change it','muted'] }
+const patch=(c,x='')=>`<i class="patch ${x}" style="background:${c}${hides(c)?';box-shadow:inset 0 0 0 2px var(--frame)':''}"></i>`;
+const sign=l=>`<span class="sign ${l==2?'bad':l?'hot':'ok'}">${ic(l==2?'x':l?'triangle-alert':'check')}</span>`;
+const gramsOf=n=>v.heads[n].weight!=null?Math.round(v.heads[n].weight)+'\u00a0g':'';
+const holds=n=>{ const h=v.heads[n]; return h.state==0?'Empty':[fil?colourName(h.c):'',h.type,gramsOf(n)].filter(Boolean).join(', ') };
+let shown='';
+function stepsOpen(){
+  const q=setup, out=()=>{ if(q.making) return; if(q.pick>=0){ q.pick=-1; propose(); return stepsDraw() } if(q.step==3){ q.step=2; propose(); return stepsDraw() } if(q.step==2){ q.step=1; return stepsDraw() } setup=null; q.back?q.back():close() };
+  const acts={back:out,leave(){ if(q.making) return; setup=null; close() },next(){ if(q.step==1){ if(!q.read) return; q.step=q.used.length?2:3 }else if(canPrint(q,problemsOf(q))) q.step=3; stepsDraw() },undo(){ Object.assign(q,{map:SAME,touched:false,proposed:false}); propose(); q.base=q.map; stepsDraw() },
+    take(){ if(q.chosen>=0&&q.chosen!==q.map[q.pick]&&!never(q,q.pick,q.chosen)) pickMap(q,q.pick,q.chosen); q.pick=-1; stepsDraw() },print(){ if(canPrint(q,problemsOf(q))) beginPrint(q) },
+    del(){ const n=nameOf(q.file); sure('Delete this file?',`${esc(n)}<br>You cannot undo this.`,'Delete',()=>{ setup=null; say('The file was not deleted',rpc('server.files.delete_file',{path:'gcodes/'+q.file}).then(()=>{ list=list&&list.filter(f=>f.path!==q.file); if(view=='files') filesDraw() })) },()=>!(v.live&&v.ps.filename===q.file)); redo=()=>{ stepsOpen(); stepsDraw() } },
+    load(){ const n=q.map[q.pick]; setup=null; head(n) }};
+  SAME.forEach(n=>{ acts['i'+n]=()=>{ if(q.used.includes(n)&&q.read){ q.pick=n; q.chosen=q.map[n]; stepsDraw() } }; acts['n'+n]=()=>{ if(!fixed(q)&&!never(q,q.pick,n)){ q.chosen=n; stepsDraw() } } });
+  shown=''; open('',acts,out); dlg.classList.add('steps3'); live=()=>{ propose(); stepsDraw() }; stepsDraw();
+}
+function stepsDraw(){
+  const q=setup; if(!q||!dlg.open||!dlg.classList.contains('steps3')) return; const p=problemsOf(q), m=q.m, f=q.f||{}, name=nameOf(q.file), time=m.estimated_time||nameTime(q.file), u=picture(q.file,m), can=canPrint(q,p), [say1,tint]=lineOf(q,p);
+  const headline=(t,x)=>`<div class="dh"><button class="b sq" data-d="back" aria-label="Back" ${q.step==1&&q.pick<0&&!q.back?'hidden':''} style="margin:0">${ic('arrow-left')}</button><div><h2>${t}</h2>${x?`<p class="muted">${x}</p>`:''}</div><button class="b sq" data-d="leave" aria-label="Close">${ic('x')}</button></div>`;
+  let h='';
+  if(q.making) h=`<div class="making"><h2>${q.looks?'Checking the toolheads':'Preparing the file'}</h2><p class="muted">${q.looks?'Making sure that each toolhead can reach its part of the print.':'Saving your toolhead choice in a copy of the file.'}</p><div class="bar"><i class="goes"></i></div></div>`;
+  else if(q.pick>=0){
+    const i=q.pick, now=q.map[i], w=q.want[i], moved=q.chosen!==now, o=moved?usedBy(q,q.chosen):-1, x=moved?null:[...p.stop,...p.warn].find(x=>x.head===now), lv=moved?Math.max(matchOf(q,i,q.chosen).level,o>=0?matchOf(q,o,now).level:0):matchOf(q,i,now).level;
+    h=headline('Choose the Toolhead')+`<div class="infile">${patch(w.c,'big')}<div><p class="muted">In the file</p><b>${colourName(w.c)}</b><p>${esc(w.type)}${w.need>0?', '+Math.ceil(w.need)+' g':''}</p></div>${sign(lv)}<div class="says"><b>${esc(moved?`${colourName(w.c)} prints with T${q.chosen}${o>=0?`. ${colourName(q.want[o].c)} prints with T${now}`:''}`:x?x.title:unsure(q)?'The toolhead in the file is not known':fil?`T${now} matches the file`:'The filament is not known')}</b><p class="muted">${esc(moved?(o>=0?'The two toolheads swap.':''):x?x.text:'')}</p></div></div>
+    <p class="muted" style="margin:14px 0 6px">${fixed(q)?'The slicer chose the toolheads. Change them in the slicer.':'On the printer'}</p><div class="seven">${v.heads.map((e,n)=>{ const why=never(q,i,n), mt=matchOf(q,i,n), by=usedBy(q,n); return `<button data-d="n${n}" class="tile" aria-pressed="${q.chosen===n}" ${why||fixed(q)&&n!==now?`aria-disabled="true" data-why="${esc(why?(why=='Disabled'?`Toolhead ${n} is disabled.`:why=='Too near the side'?'The print is too near the side for this change.':why+'.'):'The slicer chose the toolheads.')}"`:''}><b>T${n}</b><svg viewBox="0 0 64 60">${spool(e.c,e.state!=0&&e.state!=4)}</svg><span>${esc(e.type)}</span><span class="muted">${gramsOf(n)||'\u00a0'}</span>${why?`<span class="hot">${esc(why)}</span>`:`<span class="${mt.level==2?'bad':mt.level?'hot':'ok'}">${esc(mt.word)}</span>`}<span class="muted">${n===now?'Now':by>=0&&!why&&!fixed(q)?`Swap ${patch(q.want[by].c,'mini')}`:'\u00a0'}</span></button>` }).join('')}</div>
+    <div class="two">${fixed(q)?'<span></span><button class="b" data-d="back">Close</button>':`<button class="b" data-d="${!moved&&x?'load':'back'}">${!moved&&x?'Open toolhead '+now:'Cancel'}</button><button class="b main" data-d="take" ${moved?'':'disabled'}>${o>=0?'Swap':'Choose'}</button>`}</div>`;
+  }else if(q.step==1){
+    const l=q.used, kinds=[...new Set(l.map(i=>q.want[i].type).filter(Boolean))].join(', '), facts=[['Print time',time?mins(time):'Not known','time'],time&&!v.live?[dayAhead(after(time))?'Ends '+dayAhead(after(time)):'Finishes at',clockOf(after(time)),'time']:0,['Filament',m.filament_weight_total?Math.round(m.filament_weight_total)+' g '+kinds:kinds||'Not known'],f.layers||m.layer_count?['Layers',f.layers||m.layer_count]:0,f.layer||m.layer_height?['Layer height',(f.layer||m.layer_height)+' mm']:0,m.object_height?['Height',Math.round(m.object_height)+' mm']:0].filter(Boolean);
+    h=headline('File Details','Step 1 of 3')+`<div class="file"><div class="pi">${u?`<img src="${esc(u)}" alt="The part">`:ic('layers')}</div><div><p class="name long">${esc(name)}</p><dl class="fs">${facts.map(x=>`<div><dt>${x[0]}</dt><dd class="${x[2]||''}">${esc(x[1])}</dd></div>`).join('')}</dl><p class="muted">${!q.read?'Reading the file':l.length==1?'1 colour':l.length?l.length+' colours':'The file does not list its colours'}</p><div class="pal">${l.map(i=>`<div>${patch(q.want[i].c)}<span>${q.want[i].need>0?Math.ceil(q.want[i].need)+' g':colourName(q.want[i].c)}</span></div>`).join('')}</div></div></div><div class="two"><button class="b" data-d="del" ${v.live&&v.ps.filename===q.file?'disabled':''}>${ic('trash-2')}Delete</button><button class="b main" data-d="next" ${q.read?'':'disabled'}>Next</button></div>`;
+  }else if(q.step==2){
+    const frame=i=>mineOf(q)?q.map[i]!==q.base[i]:q.proposed&&q.map[i]!==i;
+    h=headline(q.pair?(f.mode=='MIRROR_PRINT'?'Mirror Print':'Copy Print'):q.used.length==1?'Check the Filament':'Check the Filaments','Step 2 of 3')+`<p class="line ${tint}">${esc(say1)}</p><div class="pairs"><div class="ptop muted"><span>In the file</span><span></span><span>On the printer</span></div>${q.used.map(i=>{ const n=q.map[i], w=q.want[i], mt=matchOf(q,i,n), e=v.heads[n]; return `<div class="pair">${patch(w.c)}<div><b>${colourName(w.c)}</b><p class="muted">${esc(w.type)}${w.need>0?', '+Math.ceil(w.need)+' g':''}</p></div>${sign(mt.level)}<button class="to ${frame(i)?'framed':''}" data-d="i${i}"><svg viewBox="0 0 64 60">${spool(e.c,e.state!=0&&e.state!=4)}</svg><span><b>Toolhead ${n}</b><span class="muted">${esc(holds(n))}</span>${mt.level?`<span class="${mt.level==2?'bad':'hot'}">${mt.level==2?'Not '+esc(w.type):mt.word}</span>`:''}</span>${fixed(q)?'':ic('chevron-right')}</button></div>` }).join('')}</div><div class="two"><button class="b" data-d="${mineOf(q)?'undo':'back'}">${mineOf(q)?'Undo':'Back'}</button><button class="b main" data-d="next" ${can?'':'disabled'}>Next</button></div>`;
+  }else{
+    const wrong=q.used.filter(i=>matchOf(q,i,q.map[i]).level>0).length;
+    h=headline('Confirm the Toolheads','Step 3 of 3')+`<p class="line ${!can||unsure(q)||!fil?tint:wrong?'hot':'muted'}">${esc(!can||unsure(q)||!fil?say1:wrong?(wrong==1?'1 toolhead to check':wrong+' toolheads to check'):q.used.length==1?'The toolhead matches the file':'All toolheads match the file')}</p><div class="last">${q.used.map(i=>{ const n=q.map[i], w=q.want[i], mt=matchOf(q,i,n), e=v.heads[n]; return `<div class="tile">${patch(w.c,'wide')}<span>${colourName(w.c)}</span>${ic('arrow-down')}<svg viewBox="0 0 64 60">${spool(e.c,e.state!=0&&e.state!=4)}</svg><b>T${n}</b><span class="${mt.level==2?'bad':mt.level?'hot':'ok'}">${esc(mt.word)}</span></div>` }).join('')}</div><p class="muted" style="margin-top:12px">Make sure the bed is clear.</p><div class="two"><button class="b" data-d="back">Back</button><button class="b main" data-d="print" ${can?'':'disabled'}>${ic('play')}Print</button></div>`;
+  }
+  if(h===shown) return; const at=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.d:'', y=dlg.scrollTop; shown=h; dlg.innerHTML=h; dlg.scrollTop=y; if(at){ const e=dlg.querySelector(`[data-d="${at}"]`); if(e) e.focus() }
+}
+// A direct file with a changed toolhead needs a copy first: the printer writes it, and the file itself does not change.
+// For the other files Sovol's mapping changes the toolheads, and the printer only looks if they reach the print
+async function beginPrint(q){
+  const name=q.file, order=q.map.join(''), direct=!!q.f&&q.f.direct===true, part=direct?changesOf(q)>0:order!='0123456'&&reachKnown(); let start=name;
+  const no=(why,asIs)=>{ if(setup===q) setup=null; shown=''; open(`${top('The print did not start')}<p class="muted" style="overflow-wrap:anywhere">${esc(why.replace(/\.?$/,'.'))}${asIs?'':' Try again, or choose the toolheads in the slicer.'}</p><div class="two"><span></span><button class="b main" data-d="close">OK</button></div>`) };
+  try{
+    q.making='yes'; q.looks=!direct;
+    if(part){ stepsDraw(); const until=Date.now()+130000; let bad=''; const mineNow=()=>{ const f=s.file_heads||{}; return f.file===name&&f.map===order&&!!f.check===q.looks?f:null };
+      await gcode(`FILE_HEADS FILE="${name}" MAP=${order}${q.looks?' CHECK=1':''}`); await pause(400);
+      for(;;){ const f=mineNow(); if(f&&f.state=='failed'){ bad=String(f.why||'The printer gave no reason'); break } if(f&&f.state=='done'){ if(direct) start=f.path; break } if(Date.now()>until) return no('It took too long'); if(!online) return no('The connection to the printer was lost'); await pause(300) }
+      if(bad) return no(bad,true); if(!start) return no('The printer did not make a copy of the file') }
+    // The printer must have the toolheads before the print starts
+    { const want=direct?'0123456':order, sv=vars(), x=[], on=/^(true|1)$/i.test(String(sv.continue_printing_nozzle_enabled)), from=q.map[q.f?q.f.main:0];
+      if(String([].concat(sv.map_nozzles||'').join(''))!==want||!/^(true|1)$/i.test(String(sv.map_nozzles_enabled))) x.push(`SAVE_VARIABLE VARIABLE=map_nozzles VALUE='"${want}"'`,'SAVE_VARIABLE VARIABLE=map_nozzles_enabled VALUE=True');
+      // Sovol's one-pair backup spool works only in a file for one toolhead
+      if(on&&q.f&&!q.several&&+sv.continue_printing_nozzle_tgt!==from){ if(+sv.continue_printing_nozzle_src!==from) x.push('SAVE_VARIABLE VARIABLE=continue_printing_nozzle_src VALUE='+from) }else if(on) x.push('SAVE_VARIABLE VARIABLE=continue_printing_nozzle_enabled VALUE=False');
+      if(x.length) await gcode(x.join('\n')) }
+  }catch(e){ return no(reason(e)) }
+  if(setup===q){ setup=null; close() } if(v.live||!online) return; go('status'); say('The print did not start',rpc('printer.print.start',{filename:start},0));
+}
+// ---------- why a print paused or stopped ----------
+// The touchscreen's list, with the words for this page: [message, title, what it means, steps, a button: its words and its command].
+// $1 is the first thing found in the message. A message that is not here shows as it is, without steps
+const PAUSES = [
+ [/Feeder (\d)'s filament is stuck/, "T$1 does not feed", "The filament does not move into the toolhead.",["Make sure that the T$1 spool turns freely.", "Look for a knot or a break in the filament.", "Click Resume. The print continues from this point."]],
+ [/run out or snapped at feeder (\d)/, "T$1 has no more filament", "The filament has run out or is broken.",["Push new filament for T$1 into the AFS.", "Load T$1 with the button below.", "Click Resume. The print continues from this point."]],
+ [/ran out on T(\d).*T\d can't take over/, "T$1 has no more filament", "The backup toolhead is not ready.",["Push new filament for T$1 into the AFS.", "Load T$1 with the button below.", "Click Resume. The print continues from this point."]],
+ [/Head changes are locked/, "The toolheads are not in the right places", "An earlier change failed. The printer cannot change toolheads.",["Put each loose toolhead fully in its dock.", "Click \"Toolheads are in place\". The printer checks its sensors.", "Click Resume."], ["Toolheads are in place", "NOZZLE_CLEAR_FAULT"]],
+ [/T(\d) can't be picked up: its dock is empty/, "T$1 is not in its dock", "The printer cannot fetch the toolhead.",["Find T$1 and put it fully in its dock.", "Click Resume. The printer tries again."]],
+ [/T(\d) can't be put back: its dock is already full/, "The T$1 dock is full", "The printer cannot put the toolhead on the carriage into its dock.",["Make sure that each toolhead is in its own dock.", "Click Resume. The printer tries again."]],
+ [/T(\d) can't be put back: no head/, "There is no toolhead on the carriage", "The printer was trying to dock T$1.",["Find T$1 and put it fully in its dock.", "Click Resume."]],
+ [/the head lock didn't open(?: \(T(\d)\))?/, "The toolhead lock did not open", "All toolheads are in their docks.",["Look for filament or dirt in the lock on the carriage.", "Click Resume. The printer tries again."]],
+ [/T(\d) should be on the carriage/, "T$1 is not on the carriage", "The printer looked for it there, but its dock is full.",["Make sure that the carriage is empty.", "Make sure that each toolhead is fully in its dock.", "Click Resume."]],
+ [/can't tell which head is on the carriage/, "Which toolhead is on the carriage?", "The dock sensors do not give a clear answer.",["Make sure that each toolhead is fully in its dock.", "Look for dirt on the dock sensors.", "Click Resume."]],
+ [/bumped into something/, "The toolhead hit something", "The printer then could not home again.",["Remove loose filament and parts from the bed.", "Make sure that the toolheads can move freely.", "Click Resume. The printer homes again."]],
+ [/T(\d) ran out and T\d could not take over|T(\d) has run out and no backup/, "T$1 has no more filament", "The backup toolhead is not ready.",["Push new filament for T$1 into the AFS.", "Load T$1 with the button below.", "Click Resume. The print continues from this point."]],
+ [/Can't resume: T(\d) (?:isn't ready|has no filament)/, "T$1 is not ready", "The print cannot continue without filament in T$1.",["Push filament for T$1 into the AFS.", "Load T$1 with the button below.", "Click Resume."]],
+ [/no filament in T(0) \([^)]*\)(?!,)|T(0) is not loaded\. Load T0/, "T$1 is not loaded", "The filament is not at the nozzle.",["Load T$1 with the button below.", "Click Resume."]],
+ [/no filament in (T\d(?: \([^)]*\))?(?:, T\d(?: \([^)]*\))?)*)/, "There is no filament in $1", "The print needs it.",["Push filament into the AFS for each empty toolhead.", "Click each empty toolhead under Filament and load it.", "Click Resume."]],
+ [/T(\d)'s filament did not move during its purge/, "No filament comes from T$1", "The printer tried to push filament, but it did not move.",["Make sure that the spool turns freely.", "Look for a blocked nozzle.", "Click Resume."]],
+ [/T(\d) is only at (?:\d+) C/, "T$1 is too cold", "The filament cannot melt at this temperature.",["Set the temperature of T$1 under Control.", "Wait until T$1 is hot.", "Click Resume."]],
+ [/T0's height measurement can't be trusted/, "The height of T0 is not known", "The printer measured different heights.",["Clean the tip of T0 and the plate below it.", "Click Resume. If it occurs again, stop the print."]],
+ [/Feeder (\d) couldn't be checked/, "The AFS is not responding for T$1", "Its motion sensor gave no value, so this check is not possible.",["Make sure that the T$1 spool turns freely.", "Look for a loose cable at the AFS.", "Click Resume."]],
+ [/still being loaded/, "Filament is still loading", "The print cannot continue until it is loaded.",["Wait until loading finishes, or cancel it here.", "Click Resume."]],
+ [/head change failed while loading/, "A toolhead change failed", "The printer cannot continue this print.",["Click Stop.", "Make sure that each toolhead is fully in its dock.", "Start the print again."]],
+ [/[Ss]paghetti/, "The camera detected loose filament", "The print may have come off the bed.",["Look at the print.", "If it looks fine, click Resume.", "If it does not, click Stop."]],
+ [/FILAMENT RUNOUT on T(\d)/, "T$1 has no more filament", "The print cannot continue without it.",["Push new filament for T$1 into the AFS.", "Load T$1 with the button below.", "Click Resume. The print continues from this point."]],
+ [/FILAMENT RUNOUT|T0 is empty/, "T0 has no more filament", "The print cannot continue without it.",["Push new filament into the T0 hole at the left.", "Load T0 with the button below.", "Click Resume. The print continues from this point."]],
+ [/too cold to move filament/, "The nozzle is too cold", "The filament cannot melt at this temperature.",["Set the temperature of the toolhead under Control.", "Wait until it is hot.", "Click Resume."]],
+ [/Loading failed/, "The filament did not load", "It did not get to the nozzle.",["Cut the filament tip flat.", "Push it in again, then load it under Filament.", "Click Resume."]],
+ [/(?:ran out on T(\d)|T(\d) has no filament)/, "T$1 has no more filament", "The print needs filament in T$1 to continue.",["Push new filament for T$1 into the AFS.", "Load T$1 with the button below.", "Click Resume. The print continues from this point."]],
+ [/before the first layer: no filament moved in T(0)\./, "No filament comes from T$1", "The printer found this before the first layer.",["Load T$1 with the button below.", "Click Resume. The printer purges T$1 and checks again."]],
+ [/[Nn]o filament moved in T(0)\./, "No filament comes from T$1", "The print is paused.",["Load T$1 with the button below.", "Click Resume. The print continues from this point."]],
+ [/before the first layer: no filament moved in T(0(?:, T\d)+)/, "No filament comes from T$1", "The printer found this before the first layer.",["Load T0 with the button below.", "Look for a blocked nozzle in the other toolheads.", "Make sure that their spools turn freely.", "Click Resume. The printer checks again."]],
+ [/before the first layer: no filament moved in T(\d(?:, T\d)*)/, "No filament comes from T$1", "The printer found this before the first layer.",["Make sure that the spool turns freely.", "Look for a blocked nozzle.", "Click Resume. The printer checks again."]],
+ [/[Nn]o filament moved in T(\d(?:, T\d)*)/, "No filament comes from T$1", "The print is paused.",["Make sure that the spool turns freely.", "Look for a blocked nozzle.", "Click Resume. The printer checks again."]],
+ [/T(\d) couldn't be picked up/, "The printer cannot fetch T$1", "The toolhead did not lock on the carriage.",["Make sure that T$1 is fully in its dock.", "Click Resume. The printer tries again."]],
+ [/T(\d) couldn't be put back/, "The printer cannot dock T$1", "The toolhead did not go into its dock correctly.",["Look for filament or dirt in the T$1 dock.", "Click Resume. The printer tries again."]],
+ [/More than one (?:head is out of its dock|dock is empty)/, "More than one toolhead is out of its dock", "Only one toolhead can be on the carriage.",["Put the loose toolheads back into their docks.", "Make sure that each toolhead is fully in its dock.", "Click Resume."]],
+ [/T(\d)'s temperature reading is wrong/, "The T$1 temperature is wrong", "The printer does not use a toolhead with an incorrect temperature.",["Take T$1 out of its dock.", "Look for dirt or damage on its contacts.", "Put T$1 back. Then click Resume."]]
+]
+const STOPS = [
+ [/Move out of range/, "A move was out of range", "The file moves a toolhead outside the area that the printer can use.", ["Make sure that the slicer uses the M1D printer profile.", "Slice the model again."]],
+ [/Extrude below minimum temp/, "The nozzle was too cold", "The printer does not push filament through a cold nozzle.", ["Make sure that the file sets a nozzle temperature.", "Slice the model again."]],
+ [/M112|emergency stop|webhooks request/i, "The emergency stop was used", "", ["Make sure that the toolheads can move freely.", "Click Restart. Then click Home axes under Move."]],
+ [/Heater (\S+) not heating at expected rate/, "$1 did not heat correctly", "", ["Let the printer cool down.", "Look at the heater and sensor wires.", "Click Restart. Then click Home axes under Move."]],
+ [/ADC out of range|(?:MCU|Heater) .*(?:sensor|thermistor)/i, "A temperature sensor is not working correctly", "", ["Look for a loose plug or a broken sensor wire.", "Click Restart. Then click Home axes under Move."]],
+ [/(?:Communication timeout during homing|homing stopped, because a control board)/i, "Homing stopped", "A control board answered too late.", ["Start the print again.", "If this occurs again, switch the printer off and on."]],
+ [/Lost communication/i, "A control board is not responding", "", ["Switch the printer off. Wait 10 seconds.", "Look for a loose cable.", "Switch the printer on."]],
+ [/Timer too close/i, "A control board received a command too late", "", ["Click Restart. Then click Home axes under Move.", "If this occurs again, switch the printer off and on."]],
+ [/^The printer restarted$/, "The printer restarted", "This print cannot continue.", ["Remove the print from the bed.", "Start the print again from Files."]],
+ [/not connected|startup/i, "The printer software is not running", "", ["Wait one minute.", "If this page stays, click Restart."]]
+]
+const heaterName=n=>n=='heater_bed'?'The bed':n=='extruder'?'The T0 nozzle':/Nozzle_(\d)/.test(n)?'The T'+/Nozzle_(\d)/.exec(n)[1]+' nozzle':n;
+function explain(t,list){
+  t=String(t||'').trim(); const plainT=t.replace(/(T\d) \([^)]*\)/g,'$1'), low=x=>x.charAt(0).toLowerCase()+x.slice(1);
+  for(const e of list){ const m=[t,low(t),plainT,low(plainT)].map(x=>e[0].exec(x)).find(Boolean); if(!m) continue;
+    let one=(m[1]||m[2]||'').replace(/ \([^)]*\)/g,''); if(list===STOPS) one=heaterName(one); const put=x=>x.replace(/\$1/g,one).replace('for T0 into the AFS','into the T0 hole at the left');
+    return {title:put(e[1]),what:put(e[2]),steps:e[3].map(put),act:e[4]||null,known:true} }
+  const cut=/^(.{8,70}?)(?:[.!?:] +|\s*\n\s*)([\s\S]+)$/.exec(t); return {title:cut?cut[1]:t.length>70?'The printer reported a problem':t,what:cut?cut[2]:t.length>70?t:'',steps:[],act:null,known:false};
+}
+// ---------- during a print: a pause with a reason, and questions of the printer ----------
+// An error that paused the print. The printer's message then says "Paused." and why. It stays until the print goes on,
+// although loading filament puts other words there. The window opens by itself, once for each error
+let trouble='', troubleShown='', wasDry=false, askShown='', asked=null;
+function solving(msg){ const m=/T(\d) (?:has run out|ran out)\. T(\d) is taking over/.exec(msg)||/RUNOUT on T(\d): continue printing on T(\d)/.exec(msg); if(m) return `T${m[2]} takes over from T${m[1]}`; const f=/Feeder (\d)'s filament stopped moving\. Checking/.exec(msg); return f?`Looking for a blocked nozzle in T${f[1]}`:'' }
+function troubleNow(){
+  if(!v.held){ if(v.ready){ trouble=''; wasDry=false } return }
+  const m=/^Paused\.\s+(.+)/.exec(v.msg)||/^Print (?=paused before )(.+)/.exec(v.msg)||/^Print (?:paused|waiting): (.+)/.exec(v.msg);
+  if(m&&!solving(v.msg)&&!/paused for 30 minutes|already paused|detected while paused/.test(m[1])){ const t=m[1].charAt(0).toUpperCase()+m[1].slice(1); if(t!==trouble){ trouble=t; wasDry=false } }
+  // The filament is in again: this is a usual pause now. The state must have been different first, because the message can come before the sensors show it
+  const d=trouble&&/^T(\d) has no more filament/.exec(explain(trouble,PAUSES).title); if(d){ const st=v.heads[+d[1]].state; if([0,1,3].includes(st)) wasDry=true; else if(st==2&&wasDry&&!v.job&&!own.job){ trouble=''; troubleShown=''; if(dlg.open&&$('#trT')) close() } }
+}
+const stepList=l=>l.length?`<ol class="todo">${l.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'';
+function troubleWindow(){
+  const t=trouble, e=explain(t,PAUSES), m=/\bT(\d)\b|(?:[Ff]eeder|[Hh]ead|Toolhead) (\d)\b/.exec(t), n=m?+(m[1]||m[2]):-1, fills=n>=0&&!e.act&&e.steps.some(x=>x.includes(`Load T${n} with the button below`));
+  open(`${top('Print paused')}<p id="trT" class="name long bad">${esc(e.title)}</p>${e.what?`<p class="muted long">${esc(e.what)}</p>`:''}${stepList(e.steps)}<p class="why muted" id="trW"></p><div class="two three">${e.act?`<button class="b" data-d="act">${esc(e.act[0])}</button>`:n>=0?`<button class="b" data-d="fill" id="trF">${fills?'Load toolhead '+n:'Toolhead '+n}</button>`:''}<button class="b main" data-d="go" id="trG">${ic('play')}Resume</button><button class="b stop" data-d="stop">${ic('square')}Stop</button></div>`,
+    {act(){ say('The printer did not do this',gcode(e.act[1])) },fill(){ if(!fills) return head(n); if(!v.free) return; if(n){ close(); filamentJob('load',n) }else if(v.guesses&&noz0()){ close(); filamentJob('load',0) }else pushIn() },go(){ close(); ACTS.resume() },stop(){ ACTS.stop() }});
+  // Resume stays grey only while the printer is sure that there is no filament at the nozzle
+  dlg.classList.add('wide');
+  live=()=>{ if(!v.held||trouble!==t) return close(); const h=n>=0?v.heads[n]:null, dry=fills&&h.state!=2&&h.state!=4, no=v.lock||(h&&fills&&(h.state==0||h.state==3)?(n?`Push new filament for T${n} into the AFS first.`:'Push new filament into the T0 hole first.'):fills&&h.state==2?`T${n} is loaded.`:'');
+    if(fills) lock($('#trF'),no); lock($('#trG'),v.lock||(dry?`Load toolhead ${n} first.`:'')); text('#trW',v.lock||(fills?no:'')); $('#trG').className='b '+(dry?'':'main'); if($('#trF')) $('#trF').className='b '+(dry?'main':'') }; live();
+}
+// The print or the printer stopped with a fault
+function stoppedWindow(){
+  const halt=v.p=='halt', t=String(halt?(s.webhooks||{}).state_message||'':v.last&&v.last.why||'').replace(/\s*(Once the underlying issue is corrected|Please correct the config)[\s\S]*$/,'').replace(/\s*Printer is (shutdown|halted)\s*$/,'').trim(), e=explain(t||'The printer gave no reason',STOPS);
+  const steps=halt?e.steps:e.steps.map(x=>x.replace('Click Restart. Then click','Click')).map(x=>x.replace(/^Click Restart\.\s*/,'')).filter(Boolean);
+  open(`${top(halt?'Printer stopped':'Print stopped')}<p class="name long bad">${esc(e.title)}</p><p class="muted long">${esc(halt?'The heaters and motors are off.':e.what)}</p>${stepList(steps)}${e.known&&t?`<details><summary>Full message</summary><p class="muted long">${esc(t)}</p></details>`:''}<div class="two"><button class="b" data-d="msgs">Messages</button>${halt?'<button class="b main" data-d="go">Restart</button>':againOf()?`<button class="b main" data-d="again">Print again</button>`:'<span></span>'}</div>`,
+    {msgs(){ close(); msgs() },go(){ close(); say('The printer did not restart',rpc('printer.firmware_restart')) },again(){ askPrint(againOf()) }});
+  live=()=>{ if(halt?v.p!='halt':v.live) close() };
+}
+// The two questions that hold a print: "Is the bed clear?" and a toolhead that is not in its dock. The touchscreen shows them too,
+// and one answer closes both. The question of a test on the touchscreen (kind "step") is not for this page
+function questionNow(){
+  if(!v.ready) return null; const b=s.bed_check||{}, d=s.head_dock_check||{};
+  if(+b.version>=2&&b.state=='asking'&&b.kind!='step') return {id:'bed'+b.question,of:'bed_check',q:b}; if(d.state=='asking') return {id:'dock'+d.question,of:'head_dock_check',q:d}; return null;
+}
+const askTitle=a=>a.of=='bed_check'?(a.q.kind=='remove'?'Clear the bed':a.q.kind=='again'?'Look again':'Is the bed clear?'):String(a.q.title||'The printer is waiting');
+function questionWindow(){
+  const a=asked; if(!a) return; let sent='', lost=false, drawn='';
+  const answer=async(x)=>{ if(sent) return; sent=x; lost=false; if(live) live(); try{ const r=await post(`/printer/${a.of}/answer`,{answer:x,question:a.q.question}); if(r&&r.accepted===false) throw Error('no') }catch(e){ sent=''; lost=true } setTimeout(()=>{ if(sent===x&&asked&&asked.id===a.id){ sent=''; lost=true; if(live) live() } },12000); if(live) live() };
+  const halt=x=>{ sure('Stop this print?','It cannot continue later. You can start it again from Files.','Stop print',()=>{ sent=''; answer(x) },()=>!!asked&&asked.id===a.id); redo=questionWindow };
+  const acts={clear(){answer('clear')},object(){answer('object')},done(){answer('done')},halt(){halt(a.of=='bed_check'?'stop':'cancel')}}; (a.q.answers||[]).forEach((x,i)=>{ if(a.of!='bed_check') acts['a'+i]=()=>answer(x[0]) });
+  open('',acts); dlg.classList.add('ask');
+  live=()=>{ if(!asked||asked.id!==a.id) return close(); const q=asked.q; let h=top(esc(askTitle(asked)));
+    if(a.of=='bed_check'){ const l=q.learning||{}, trains=l.mode!='ready', photo=q.photo&&typeof q.photo=='object'?q.photo.path:q.photo, src=photo?'/server/files/logs/'+String(photo).replace(/^\/?(server\/files\/logs\/)?/,'').split('/').map(encodeURIComponent).join('/'):'', seems=q.guess=='clear', rem=q.kind=='remove', again=q.kind=='again';
+      h+=`<p class="${lost?'bad':'muted'} long">${lost?'Your answer did not reach the printer. Try again.':rem?'Remove the object. The print is waiting.':again?'The printer detected something here.':trains?'This is training object detection. Your answer allows the printer to build a model to improve accuracy.':'The print is waiting for your answer.'}</p>
+      <div class="bedpic">${src?`<img src="${esc(src)}" alt="The bed">`:`<p>${q.error?esc(q.error):'No picture of the bed'}</p>`}${src?(q.spots||[]).map(p=>`<i style="left:${100*(p[0]-p[2])}%;top:${100*(p[1]-p[3])}%;width:${200*p[2]}%;height:${200*p[3]}%"></i>`).join(''):''}</div>
+      <p class="guess">${sign(seems?0:1)}<span><b>${seems?'It looks clear':q.guess=='object'?'Something was detected':'Not sure'}</b> <span class="muted">The printer's guess</span></span>${trains?`<b class="time">Training ${l.answers||0} of ${l.needed||30}</b>`:''}</p>
+      <div class="two">${rem?`<button class="b stop" data-d="halt" ${sent?'disabled':''}>Stop print</button><button class="b main" data-d="done" ${sent?'disabled':''}>${sent?'Looking':'Done'}</button>`:`<button class="b ${seems&&!again?'':'main'}" data-d="object" ${sent?'disabled':''}>Something is there</button><button class="b ${seems&&!again?'main':''}" data-d="clear" ${sent?'disabled':''}>${sent=='clear'?'Continuing':'Bed is clear'}</button>`}</div>`;
+    }else{ const back=num(q.goes_on_in)&&q.goes_on_in>=0, l=(q.answers||[]).map((x,i)=>[...x,i]).filter(x=>x[0]!='cancel'), W={fixed:'Fixed',docked:'Docked',carriage:'On carriage',missing:'Missing',off:'Off'};
+      h+=`<p class="${back?'ok':'hot'}" style="font-weight:600">${back?`The print continues in ${Math.round(q.goes_on_in)} s`:q.at_start?'The print start is waiting for you':'The print is waiting for you'}</p><div class="docks">${SAME.map(n=>{ const x=(q.heads||[])[n]; return `<div class="${x=='missing'?'gone':''}"><b>T${n}</b><span>${n?W[x]||'\u00a0':'Fixed'}</span></div>` }).join('')}</div><p class="long ${lost?'bad':''}">${lost?'Your answer did not reach the printer. Try again.':back?'You do not have to do anything.':esc(q.text)}</p>${q.heads_cooled?'<p class="hot long">The toolheads are cooler while the printer waits. They heat again after your answer.</p>':''}
+      <div class="two three"><button class="b stop" data-d="halt" ${sent?'disabled':''}>Stop print</button>${l.map(x=>`<button class="b ${x[0]=='continue'?'main':''}" data-d="a${x[2]}" ${sent?'disabled':''}>${sent==x[0]?'Continuing':esc(x[1])}</button>`).join('')}</div>` }
+    if(h!==drawn){ drawn=h; dlg.innerHTML=h } }; live();
+}
+// Opens the windows that a print needs, when no other window is open
+function callPerson(){
+  const a=questionNow(); if(asked&&(!a||a.id!==asked.id)&&dlg.open&&dlg.classList.contains('ask')) close(); asked=a; troubleNow(); if(!trouble) troubleShown='';
+  if(document.hidden||!frame.hidden||dlg.open) return;
+  if(a&&askShown!==a.id){ askShown=a.id; questionWindow() }else if(!a&&trouble&&troubleShown!==trouble){ troubleShown=trouble; troubleWindow() }
+}
+// ---------- Skip Objects ----------
+// An object is its number (from the back left to the front right), its outline and its size. Names of the slicer can be random, so one shows only if it helps.
+// The printer cannot take a skipped object back in this print
+let skipSent=[], skipLate=false;
+function skipList(){
+  const e=s.exclude_object||{}, gone=e.excluded_objects||[], names={}, plainN=n=>String(n).replace(/_ID_\d+(_COPY_\d+)?$/i,'').replace(/\.(stl|3mf|step|stp|obj|amf)$/i,'').replace(/[_\s]+/g,' ').trim();
+  const helps=n=>{ if(/^(object|part|body|mesh|model|shape|solid|component|assembly|group|untitled|unnamed|new|copy|file|download|export|default|merged|plate)?[\s\d().#-]*$/i.test(n)) return false; if(/[0-9a-f]{8}/i.test(n.replace(/[\s-]/g,''))&&/\d/.test(n)) return false; const l=n.replace(/[^A-Za-z\u00c0-\uffff]/g,'').length; return l>=3&&l>=n.replace(/\s/g,'').length/2&&(/[aeiouy\u00c0-\uffff]/i.test(n)||l<6) };
+  const l=(e.objects||[]).map((o,i)=>{ const p=o.polygon||[], xs=p.map(a=>a[0]), ys=p.map(a=>a[1]), b=p.length?[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]:null, t=plainN(o.name); names['_'+t]=1; return {name:o.name,title:helps(t)?t:'',p,b,at:o.center||(b?[(b[0]+b[2])/2,(b[1]+b[3])/2]:[0,0]),i,size:b?`${Math.max(1,Math.round(b[2]-b[0]))} × ${Math.max(1,Math.round(b[3]-b[1]))} mm`:'',gone:gone.includes(o.name),now:e.current_object===o.name} });
+  if(Object.keys(names).length<2) l.forEach(o=>o.title='');
+  l.sort((a,b)=>b.at[1]-a.at[1]||a.at[0]-b.at[0]||a.i-b.i); const rows=[]; l.forEach(o=>{ const r=rows[rows.length-1]; if(!r||r[0].at[1]-o.at[1]>25) rows.push([o]); else r.push(o) });
+  return rows.flatMap(r=>r.sort((a,b)=>a.at[0]-b.at[0]||a.i-b.i)).map((o,n)=>({...o,number:n+1}));
+}
+function skipWhy(){ const k=s.skip_object||{}; return !v.live?'Available during a print.':v.starting?'You can skip objects once the print has started.':v.finishing?'The print is almost finished.':'' }
+function skipWindow(){
+  const k=s.skip_object||{}; if(skipWhy()) return;
+  if(!k.labelled) return open(`${top('Skip is not available')}<p class="long">The slicer did not label the objects in this file.</p>${stepList(['In the slicer, open Process, then Advanced.','Under G-code output, select Label objects and Exclude objects.','Slice the plate again.'])}<p class="muted long">Then you can skip objects in the next print.</p><div class="two"><span></span><button class="b main" data-d="close">OK</button></div>`);
+  if((k.left||0)+(k.skipped||0)<2) return open(`${top('Only one object')}<p class="long">This print has one object, so there is nothing to skip. Use Stop to end the print.</p><div class="two"><span></span><button class="b main" data-d="close">OK</button></div>`);
+  let picked=[], note='', drawn='', sentAt=0; const acts={};
+  const skip=()=>{ const l=skipList().filter(o=>picked.includes(o.name)&&!o.gone); if(!l.length) return; sure(l.length>1?`Skip ${l.length} objects?`:`Skip object ${l[0].number}?`,'You cannot undo this.','Skip',()=>{ skipSent=skipSent.concat(l.map(o=>o.name)); skipLate=false; picked=[]; sentAt=Date.now(); gcode(l.map(o=>`SKIP_OBJECT NAME="${o.name}"`).join('\n')).catch(e=>{ skipSent=[]; failed('The printer did not skip it')(e) }); show() },()=>v.live,'main'); redo=show };
+  const show=()=>{ drawn=''; open('',acts); dlg.classList.add('steps3'); live=paint; paint() };
+  const paint=()=>{ if(skipWhy()) return close(); const l=skipList(); skipSent=skipSent.filter(n=>l.some(o=>o.name===n&&!o.gone)); picked=picked.filter(n=>l.some(o=>o.name===n&&!o.gone)&&!skipSent.includes(n)); if(skipSent.length&&sentAt&&Date.now()-sentAt>180000){ skipSent=[]; skipLate=true }
+    const how=o=>o.gone?3:skipSent.includes(o.name)?2:picked.includes(o.name)?1:0, free=l.filter(o=>how(o)<2).length, last=free-picked.length<=1;
+    l.forEach((o,i)=>acts['o'+i]=()=>{ const w=how(o); note=''; if(w==3) note=`Object ${o.number} is already skipped`; else if(!w&&last) note='At least one object must remain. Use Stop to end the print'; else if(w<2) picked=w?picked.filter(n=>n!==o.name):[...picked,o.name]; paint() }); acts.skip=skip;
+    const line=note||(skipLate?'The printer did not skip it. Try again':picked.length?picked.length+' selected':skipSent.length?(skipSent.length>1?`Skipping ${skipSent.length} objects`:'Skipping the object'):free<2?'The last object cannot be skipped. Use Stop to end the print':'Click an object to select it');
+    const h=`${top('Skip Objects')}<p class="line ${note||skipLate?'hot':'muted'}">${line}</p><div class="skip"><svg viewBox="0 0 360 300" class="bed" role="img" aria-label="The bed from above">${[60,120,180,240,300].map(x=>`<path d="M${x} 0V300M0 ${x}H360" stroke="var(--line)" stroke-width=".7"/>`).join('')}${l.map((o,i)=>`<g data-d="o${i}" class="ob w${how(o)} ${o.now&&how(o)<2?'now':''}"><polygon points="${o.p.map(a=>`${a[0]},${300-a[1]}`).join(' ')}"/><circle cx="${o.at[0]}" cy="${300-o.at[1]}" r="11"/><text x="${o.at[0]}" y="${300-o.at[1]+5}">${o.number}</text></g>`).join('')}<text x="180" y="296" class="front">Front</text></svg><div class="obs">${l.map((o,i)=>{ const w=how(o); return `<button data-d="o${i}" class="t" aria-pressed="${w==1}" ${w>1?'style="opacity:.6"':''}><b class="no">${o.number}</b><span><b>${esc(o.title||o.size||'Object')}</b><small class="${w==2?'hot':o.now&&w<2?'ok':'muted'}">${w==3?'Skipped':w==2?'Skipping':o.now?'Printing now':o.title?o.size:'\u00a0'}</small></span>${w<2?`<i class="box">${w?ic('check'):''}</i>`:''}</button>` }).join('')}</div></div><div class="two"><button class="b" data-d="close">Close</button><button class="b main" data-d="skip" ${picked.length?'':'disabled'}>Skip selected</button></div>`;
+    if(h!==drawn){ const y=dlg.querySelector('.obs'); const at=y?y.scrollTop:0; drawn=h; dlg.innerHTML=h; if(at) dlg.querySelector('.obs').scrollTop=at } };
+  show();
+}
+// ---------- the other choices of a print ----------
+const listed=o=>((o||{}).options||[]).filter(x=>x&&x.title&&Array.isArray(x.choices)&&x.command);
+function settingsWindow(){
+  let drawn='', layer=0, waits={}; const acts={skip(){ skipWindow() }}, A=()=>s.print_ahead||{}, first=()=>Math.max(2,(A().layer||0)+1), pick=()=>clamp(layer||first()+9,first(),Math.max(first(),A().layers||2));
+  const put=(k,x,script)=>{ waits[k]={x,t:Date.now()}; gcode(script).then(later,e=>{ delete waits[k]; failed('The setting did not change')(e) }); if(live) live() }, is=(k,x)=>{ const w=waits[k]; if(w&&(String(w.x)===String(x)||Date.now()-w.t>8000)) delete waits[k]; return waits[k]?waits[k].x:x };
+  const flow=d=>()=>{ const f=is('flow',Math.round((s.print_adjust||{}).flow||100)); put('flow',clamp(f+d,90,110),'M221 S'+clamp(f+d,90,110)) };
+  Object.assign(acts,{fl:flow(-1),fm:flow(1),lless(){ layer=pick()-1; live() },lmore(){ layer=pick()+1; live() },lten(){ layer=pick()+10; live() },lset(){ const n=pick(); put('at',n,'LAYER_PAUSE LAYER='+n) },loff(){ put('at',0,'LAYER_PAUSE OFF=1') },back(){ const on=is('spool',(s.backup_match||{}).auto!==false); put('spool',!on,'BACKUP_SPOOL_AUTO ENABLE='+(on?0:1)) },
+    bedlook(){ const m=((s.bed_check||{}).learning||{}).mode, on=is('bed',m!==undefined&&m!='off'); put('bed',!on,'FOREIGN_OBJECT_DETECTION ENABLE='+(on?0:1)) }});
+  const row=(t,help,c)=>`<div class="set"><div><b>${t}</b>${help?`<p class="muted">${help}</p>`:''}</div>${c}</div>`, sw=(d,on,t)=>`<button class="plainb" data-d="${d}" role="switch" aria-checked="${on}" aria-label="${t}"><span class="sw"></span></button>`, st=(a,b,x,no)=>`<div class="stepper"><button class="b sq" data-d="${a}" ${no?'disabled':''} aria-label="Less">${ic('minus')}</button><b>${x}</b><button class="b sq" data-d="${b}" ${no?'disabled':''} aria-label="More">${ic('plus')}</button></div>`;
+  open('',acts); dlg.classList.add('wide');
+  live=()=>{ if(dlg.contains(document.activeElement)&&document.activeElement.tagName=='SELECT') return; const run=v.live&&!v.starting&&!v.finishing, a=A(), k=s.skip_object||{}, w=s.spaghetti_watch||{}, all=(k.left||0)+(k.skipped||0); let h='';
+    if(k.fits===true){ const why=skipWhy(); h+=row('Skip Objects',why||(!k.labelled?'The slicer did not label the objects.':k.skipped?`${k.skipped} skipped of ${all}`:all==1?'1 object':all+' objects'),`<button class="b" data-d="skip" ${why?'disabled':''}>Open</button>`) }
+    if(s.print_ahead){ const at=is('at',a.pause_at||0), ok=run&&a.state=='ready'&&first()<=(a.layers||0); h+=row('Pause at Layer',+at?`Will pause before layer ${at}`:ok?`Currently on layer ${a.layer||1} of ${a.layers}`:'Available during a print.',+at?`<button class="b" data-d="loff" ${v.ready?'':'disabled'}>Do not pause</button>`:`<div class="stepper">${`<button class="b sq" data-d="lless" ${ok?'':'disabled'} aria-label="Less">${ic('minus')}</button><b>${ok?pick():'–'}</b><button class="b sq" data-d="lmore" ${ok?'':'disabled'} aria-label="More">${ic('plus')}</button><button class="b" data-d="lset" ${ok?'':'disabled'}>Set</button>`}</div>`) }
+    if(s.print_adjust&&num(s.print_adjust.flow)){ const f=is('flow',Math.round(s.print_adjust.flow)); h+=row('Flow',run&&v.runs?'Normal is 100%':'Available during a print.',st('fl','fm',f+'%',!(run&&v.runs))) }
+    const lasting=[]; if((s.backup_match||{}).can_switch===true) lasting.push(row('Backup Spool','Continues with another toolhead that has the same make, type and colour.',sw('back',is('spool',s.backup_match.auto!==false),'Backup Spool')));
+    if(+(s.bed_check||{}).version>=2){ const m=(s.bed_check.learning||{}).mode; lasting.push(row('Foreign Object Detection','The camera checks the bed before each print.',sw('bedlook',is('bed',m!==undefined&&m!='off'),'Foreign Object Detection'))) }
+    const choose=(id,x,l)=>`<select data-c="${esc(id)}" aria-label="${esc(id)}">${l.map(o=>`<option value="${esc(o[0])}" ${String(o[0])===String(x)?'selected':''}>${esc(o[1])}</option>`).join('')}</select>`;
+    if(w.available===true) lasting.push(row('Spaghetti Detection','The camera watches for loose filament during a print.',choose('watch',is('watch',w.mode),[['off','Off'],['record','Save pictures only'],['pause','Pause the print']])));
+    listed(s.print_start).forEach(o=>lasting.push(row(esc(o.title),esc(o.help||''),choose('o:'+(o.id||o.title),is('o:'+(o.id||o.title),o.value),o.choices))));
+    h=`${top('Print Settings')}${h?`<h3>This print</h3>${h}`:''}${lasting.length?`<h3>Every print</h3>${lasting.join('')}`:''}${h||lasting.length?'':'<p class="muted">The printer has no settings for this page.</p>'}`;
+    if(h!==drawn){ const y=dlg.scrollTop; drawn=h; dlg.innerHTML=h; dlg.scrollTop=y; dlg.querySelectorAll('select[data-c]').forEach(e=>{ if(!v.ready) e.disabled=true; e.onchange=()=>{ const id=e.dataset.c, o=listed(s.print_start).find(o=>'o:'+(o.id||o.title)===id); e.blur(); put(id,e.value,id=='watch'?'SPAGHETTI_WATCH MODE='+e.value.toUpperCase():String(o.command).replace('{value}',e.value)) } }) } };
+  live();
 }
 // ---------- pages ----------
 // The address holds the page (#files), so a link can open it and a new version comes back to it
@@ -543,16 +902,26 @@ addEventListener('hashchange',()=>go(location.hash.slice(1)||'status'));
 const files=()=>tabbed('files')?go('files'):filesWindow();
 // Calibrations and tests have their own list, with the touchscreen's rule: the file name decides
 const kindOfFile=f=>{ const n=stem(f).replace(/^Sovol M1D_/i,''); return /^m1d-(flow|k)-test/.test(n)?'own':/^(first[-_ ]layer|flow[-_ ]?rate|flow[-_ ](test|calibration)|yolo(?![a-z])|pa[-_ ](test|line|pattern|tower)|pressure[-_ ]advance|k[-_ ](factor|line|test)(?![a-z])|temp(erature)?[-_ ]tower|retraction[-_ ](test|tower)|max[-_ ]?(flow|volumetric)|vfa(?=_|[- ](test|tower|speed)|$)|input[-_ ]shaping|tolerance[-_ ]test|blend-lift|purge-ways|m1d-7-head)/i.test(n)?'other':'prints' };
-async function readFiles(){ const me=++listAt; try{ const l=(await rpc('server.files.list',{root:'gcodes'})).filter(f=>!/(^|\/)\./.test(f.path)&&!f.path.includes('m1d-changed/')).sort((a,b)=>b.modified-a.modified); if(me!=listAt) return; list=l; listWhy='' }catch(e){ if(me!=listAt) return; listWhy=reason(e) } if(view=='files') filesDraw() }
+async function readFiles(){ const me=++listAt; try{ const l=(await rpc('server.files.list',{root:'gcodes'})).filter(f=>!/(^|\/)\./.test(f.path)&&!/^(m1d-changed|sda1)\//.test(f.path)).sort((a,b)=>b.modified-a.modified); if(me!=listAt) return; list=l; listWhy='' }catch(e){ if(me!=listAt) return; listWhy=reason(e) } if(view=='files') filesDraw() }
 function filesPage(){
-  $('#page').innerHTML=`<div class="ph"><div class="tabs" id="fK" role="tablist"><button role="tab" data-k="prints">Prints</button><button role="tab" data-k="other">Other</button></div><p class="muted" id="fW"></p><button class="b sq" data-r="0" aria-label="Pictures" title="Pictures">${ic('grid')}</button><button class="b sq" data-r="1" aria-label="List" title="List">${ic('rows')}</button></div><div id="fL"></div>`;
+  $('#page').innerHTML=`<div class="ph"><div class="tabs" id="fK" role="tablist"><button role="tab" data-k="prints">Prints</button><button role="tab" data-k="other">Other</button><button role="tab" data-k="history">History</button></div><p class="muted" id="fW"></p><select id="fO" aria-label="Order"><option value="new">Newest first</option><option value="name">By name</option></select><button class="b sq" data-r="0" aria-label="Pictures" title="Pictures">${ic('grid')}</button><button class="b sq" data-r="1" aria-label="List" title="List">${ic('rows')}</button></div><div id="fL"></div>`;
+  $('#fO').value=order; $('#fO').onchange=e=>{ order=e.target.value; e.target.blur(); filesDraw() };
   filesDraw(); readFiles(); rpc('server.database.get_item',{namespace:'m1d_screen',key:'files_in_rows'}).then(r=>{ if(!!r.value!=inRows){ inRows=!!r.value; if(view=='files') filesDraw() } }).catch(()=>{});
 }
 const low=(f,m)=>`<span class="time">${mins2(m&&m.estimated_time||nameTime(f.path))}</span><span>${m&&m.filament_weight_total?Math.round(m.filament_weight_total)+' g':''}</span><span class="muted">${when(f.modified)}</span>`, mins2=x=>x?mins(x):'';
+// The last prints: how each one ended, and why. The reason is only in the notes of the touchscreen
+let order='new', past=null, whysOf=[], pastAt=0;
+async function readPast(){ pastAt=Date.now(); try{ const [h,w]=await Promise.all([rpc('server.history.list',{limit:60,order:'desc'}),rpc('server.database.get_item',{namespace:'m1d_screen'}).then(r=>(r.value||{}).whys).catch(()=>[])]); past=(h.jobs||[]).filter(j=>j.status!='in_progress'); whysOf=Array.isArray(w)?w:[] }catch(e){ past=past||[] } if(view=='files'&&kind=='history') filesDraw() }
+function pastDraw(box){
+  if(!past||Date.now()-pastAt>60000) readPast(); const l=past||[]; box.className=l.length?'rows':'';
+  box.innerHTML=l.length?l.map(j=>{ const f=ownFile(j.filename), gone=j.exists===false&&f===j.filename, how=j.status=='completed'?'Complete':j.status=='cancelled'?'Cancelled':'Error', w=how=='Error'?whysOf.find(x=>x&&x.file===j.filename&&Math.abs(x.at-(j.end_time||0))<120):null, u=j.exists===false?'':picture(j.filename,j.metadata||{});
+    return `<button class="card" ${gone?`aria-disabled="true" title="This file is no longer on the printer."`:`data-f="${esc(f)}" title="${esc(stem(f))}"`}><div class="pi">${u?`<img src="${esc(u)}" alt="" loading="lazy">`:ic('layers')}</div><div><div class="name">${esc(nameOf(f))}</div><div class="${how=='Complete'?'ok':how=='Error'?'bad':'muted'}">${how}${w?': '+esc(explain(w.cause,STOPS).title):''}</div></div><div class="low"><span class="time">${mins(j.total_duration||0)}</span><span></span><span class="muted">${when(j.end_time||j.start_time)}</span></div></button>` }).join(''):`<p class="muted">${past?'No prints yet.':'Reading the last prints'}</p>`;
+}
 let watch=null, busyMeta=0, queue=[];
 function filesDraw(){
-  const box=$('#fL'); if(!box) return; const l=(list||[]).filter(f=>kindOfFile(f.path)==kind);
+  const box=$('#fL'); if(!box) return; const hist=kind=='history', l=(list||[]).filter(f=>kindOfFile(f.path)==kind); if(order=='name') l.sort((a,b)=>nameOf(a.path).localeCompare(nameOf(b.path)));
   $$('#fK button').forEach(b=>b.setAttribute('aria-selected',b.dataset.k==kind)); $$('.ph [data-r]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.r=='1')==inRows));
+  $$('.ph [data-r]').forEach(b=>b.hidden=hist); $('#fO').hidden=hist; if(hist){ if(watch) watch.disconnect(); queue=[]; return pastDraw(box) }
   box.className=inRows?'rows':'grid'; if(!l.length) box.className='';
   box.innerHTML=l.length?l.map(f=>`<button class="card" data-f="${esc(f.path)}" title="${esc(stem(f.path))}"><div class="pi">${ic('layers')}</div><div class="name">${esc(nameOf(f.path))}</div><div class="low">${low(f)}</div></button>`).join(''):`<p class="muted">${esc(listWhy||(list?kind=='prints'?'No prints on the printer.':'No other files on the printer.':'Reading the files'))}</p>`;
   // Pictures and grams come only for the cards that a person sees
@@ -560,18 +929,12 @@ function filesDraw(){
 }
 function feed(){ while(busyMeta<4&&queue.length){ const e=queue.shift(), p=e.dataset.f, f=(list||[]).find(x=>x.path===p); if(!f||!e.isConnected) continue; const put=m=>{ if(!e.isConnected) return; const u=picture(p,m); if(u){ const i=new Image; i.alt=''; i.onload=()=>e.querySelector('.pi').replaceChildren(i); i.src=u } e.querySelector('.low').innerHTML=low(f,m) };
   if(metas[p]&&metas[p].at===f.modified){ put(metas[p].m); continue } busyMeta++; rpc('server.files.metadata',{filename:p}).then(m=>{ metas[p]={at:f.modified,m}; put(m) },()=>{}).then(()=>{ busyMeta--; feed() }) } }
-function marks(){ const now=v&&v.live?v.ps.filename:''; $$('#fL .card').forEach(e=>e.classList.toggle('now',!!now&&e.dataset.f===now)); if($('#fW')) text('#fW',!v?'':v.live?'The marked file prints now':v.lock) }
-async function askPrint(file,back){
-  const m=await rpc('server.files.metadata',{filename:file}).catch(()=>({})), u=picture(file,m), types=[...new Set(String(m.filament_type||'').split(';').filter(Boolean))].join(', ');
-  open(`${top('Print this file?')}<div style="display:flex;gap:16px;align-items:center">${u?`<img src="${esc(u)}" alt="" width="120">`:''}<div><p class="name" style="white-space:normal;overflow-wrap:anywhere">${esc(nameOf(file))}</p>${m.estimated_time?`<p class="time">${mins(m.estimated_time)}</p>`:''}<p class="muted">${esc([m.filament_weight_total?Math.round(m.filament_weight_total)+' g':'',types].filter(Boolean).join(', '))}</p></div></div><p class="muted" style="margin-top:12px">Is the plate empty?</p><div class="two"><button class="b" data-d="back">Back</button><button class="b main" data-d="go" id="pG">${ic('play')}Print</button></div>`,
-    {back(){back?back():close()},go(){ if(!v.free||v.live) return; close(); go('status'); say('The print did not start',rpc('printer.print.start',{filename:file},0)) }});
-  live=()=>lock($('#pG'),v.live?'A print runs already.':v.lock); live();
-}
+function marks(){ const now=v&&v.live?ownFile(v.ps.filename):''; $$('#fL .card').forEach(e=>e.classList.toggle('now',!!now&&e.dataset.f===now)); if($('#fW')) text('#fW',!v||kind=='history'?'':v.live?'The highlighted file is printing now':v.lock) }
 function msgsPage(){ delete last['#mL']; $('#page').innerHTML='<div class="wrap p" id="mL"></div>'; msgsDraw(true) }
 function msgsDraw(fresh){
   const box=$('#mL'); if(!box||view!='messages') return; const l=errors.slice().reverse(), halt=v&&v.p=='halt'?String((s.webhooks||{}).state_message||'').trim():'', now=Date.now()/1000;
   if(fresh) box.dataset.to=seenTo; const to=+box.dataset.to;
-  html('#mL',(halt?`<p class="bad" style="font-weight:600">The printer has stopped</p><p class="muted" style="white-space:pre-line;overflow-wrap:anywhere;margin-bottom:12px">${esc(halt)}</p>`:'')+(l.length?l.map(m=>`<div class="msg"><p class="${m.time>to?'bad':''}" style="overflow-wrap:anywhere">${esc(short(m.text))}</p><p class="muted">${new Date(m.time*1000).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</p></div>`).join(''):halt?'':'<p class="muted">No messages.</p>'));
+  html('#mL',(dueJobs.length?`<div class="msg" style="padding-bottom:14px"><p style="font-weight:600" class="hot">Maintenance due</p><p>${esc(dueJobs.filter(Boolean).join(', '))}</p><p class="muted">See the steps on the touchscreen: Settings, Maintenance.</p></div>`:'')+(halt?`<p class="bad" style="font-weight:600">The printer has stopped</p><p class="muted" style="white-space:pre-line;overflow-wrap:anywhere;margin-bottom:12px">${esc(halt)}</p>`:'')+(l.length?l.map(m=>`<div class="msg"><p class="${m.time>to?'bad':''}" style="overflow-wrap:anywhere">${esc(short(m.text))}</p><p class="muted">${new Date(m.time*1000).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</p></div>`).join(''):halt?'':'<p class="muted">No messages.</p>'));
   // Read here is read on the touchscreen too
   if(v&&v.news&&!document.hidden){ seenTo=now; v.news=0; rpc('server.database.post_item',{namespace:'m1d_screen',key:'messages_seen',value:now}).catch(()=>{}) }
 }
@@ -580,7 +943,7 @@ const msgs=()=>tabbed('messages')?go('messages'):msgsWindow();
 let filesOpen=null;
 async function filesWindow(){
   open(`${top('Files')}<p class="muted" id="fW">Reading the files</p><div id="fL"></div>`); let l;
-  try{ l=(await rpc('server.files.list',{root:'gcodes'})).filter(f=>!/(^|\/)\./.test(f.path)).sort((a,b)=>b.modified-a.modified) }catch(e){ if($('#fW')) text('#fW',reason(e)); return }
+  try{ l=(await rpc('server.files.list',{root:'gcodes'})).filter(f=>!/(^|\/)\./.test(f.path)&&!/^(m1d-changed|sda1)\//.test(f.path)).sort((a,b)=>b.modified-a.modified) }catch(e){ if($('#fW')) text('#fW',reason(e)); return }
   if(!$('#fL')) return; filesOpen=()=>{ if($('#fL')) filesWindow() };
   $('#fL').innerHTML=l.slice(0,60).map((f,i)=>`<button class="t f" data-d="f${i}" title="${esc(stem(f.path))}">${ic('layers')}<span>${esc(nameOf(f.path))}</span><b class="time">${nameTime(f.path)?mins(nameTime(f.path)):''}</b><b class="muted">${when(f.modified)}</b></button>`).join('');
   live=()=>{ if(!$('#fL')) return; const no=v.live?'You cannot start a file during a print.':v.job||own.job?'Wait for the filament. Then you can start a file.':!v.free?'Wait for the printer. Then you can start a file.':''; text('#fW',l.length?no:'No files on the printer.'); $('#fW').hidden=!$('#fW').textContent; $('#fL').querySelectorAll('button').forEach(b=>b.disabled=!!no) }; live();
@@ -594,17 +957,23 @@ function msgsWindow(){
 }
 // Versions: only what the printer itself says. Nothing here starts an update
 let vers=null;
-async function versPage(){
-  $('#page').innerHTML='<div class="wrap p" id="vL"><p class="muted">Reading the versions</p></div>';
+function versPage(){
+  $('#page').innerHTML='<div class="wrap p" id="vL"><p class="muted">Reading the versions</p></div>'; versRead();
+}
+// An update can come while this page is open, so it reads again each half minute
+setInterval(()=>{ if(view=='versions'&&online&&!document.hidden) versRead() },30000);
+async function versRead(){
   const no=()=>null, [k,m,mod,o]=await Promise.all([rpc('printer.info').catch(no),rpc('server.info').catch(no),fetch('/server/m1d_update/status').then(r=>r.ok?r.json():null).then(r=>r&&r.result).catch(no),rpc('printer.objects.list').catch(no)]);
   const names=((o||{}).objects||[]).filter(x=>x=='mcu'||x.startsWith('mcu ')), st=names.length?await rpc('printer.objects.query',{objects:Object.fromEntries(names.map(x=>[x,['mcu_version']]))}).catch(no):null;
   vers={k,m,mod,boards:names.map(x=>[x=='mcu'?'Main board':x.slice(4).replace(/_/g,' '),((st||{}).status||{})[x]?.mcu_version||'']).filter(x=>x[1])}; if($('#vL')&&view=='versions') versDraw();
 }
-const cleanV=x=>String(x||'').replace(/-g[0-9a-f]{6,}/,'').replace(/-dirty$/,'')||'Not known';
+const cleanV=x=>String(x||'').replace(/-g[0-9a-f]{6,}/,'').replace(/-dirty.*$/,'')||'Not known';
 function versDraw(){
   const {k,m,mod,boards}=vers, row=(i,t,line,n,more='')=>`<div class="ver">${ic(i)}<div><b>${t}</b>${line?`<p class="muted">${line}</p>`:''}${more}</div><div class="vn">${n}</div></div>`;
   let l='';
-  if(mod) l+=row('layers','M1D Unleashed',mod.byHand?'Installed by hand. Updates are not in use yet.':mod.fresh?`Version ${esc(mod.newest)} is ready. Start it on the touchscreen: Settings, System.`:mod.problem?esc(mod.problem):mod.none?'No version is published yet.':'This is the newest version.',mod.byHand?'':esc(mod.installed),mod.fresh&&(mod.changes||[]).length?`<ul style="margin:6px 0 0;padding-left:20px">${mod.changes.slice(0,6).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'');
+  // Only a version that GitHub gave and that is not higher than the installed one is "the newest"
+  const nums=x=>String(x||'').split('.').map(Number), higher=(a,b)=>{ a=nums(a); b=nums(b); for(let i=0;i<3;i++) if((a[i]||0)!=(b[i]||0)) return (a[i]||0)>(b[i]||0); return false };
+  if(mod) l+=row('layers','M1D Unleashed',mod.byHand?'Installed by hand. Install it one time from a computer to update it on the touchscreen.':mod.fresh?`Version ${esc(mod.newest)} is ready. Start it on the touchscreen: Settings, System.`:mod.problem?esc(mod.problem):mod.run&&mod.run.state=='working'?'The update is in progress.':mod.none?'No version has been published yet.':!mod.newest?'Not checked yet.':higher(mod.newest,mod.installed)?`Version ${esc(mod.newest)} is available. The touchscreen shows more: Settings, System.`:'This is the newest version.',mod.byHand?'':esc(mod.installed),mod.fresh&&(mod.changes||[]).length?`<ul style="margin:6px 0 0;padding-left:20px">${mod.changes.slice(0,6).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'');
   l+=row('external-link','Device page','This page updates itself.',esc(BUILD)); if(k) l+=row('gauge','Klipper','Moves and heats the printer',esc(cleanV(k.software_version))); if(m) l+=row('hard-drive','Moonraker','Connects this page to the printer',esc(cleanV(m.moonraker_version)));
   if(boards.length) l+=row('cpu','Boards',boards.map(b=>`<span class="vb">${esc(b[0])}</span>`).join(''),boards.map(b=>`<span class="vb">${esc(cleanV(b[1]))}</span>`).join('')).replace('class="vn"','class="vn" style="align-self:end"');
   $('#vL').innerHTML=l;
@@ -616,11 +985,12 @@ dlg.addEventListener('click',e=>{ if(e.target==dlg) return redo?redo():close(); 
 // ---------- buttons ----------
 const wish=(k,method,what)=>{ own[k]=Date.now(); draw(); rpc(method,{},0).then(later,e=>{own[k]=0;failed(what)(e)}) };
 const ACTS={pause(){wish('pausing','printer.print.pause','The print did not pause')},resume(){wish('resuming','printer.print.resume','The print did not continue')},
-  stop(){sure('Stop this print?',(v.starting?'The printer finishes its start steps first. ':'')+'It cannot continue later. You can start it again from Files.','Stop print',()=>wish('stopping','printer.print.cancel','The print did not stop'),()=>v.live)},
-  cancel(){ post('/printer/filament_steps/stop').then(later,failed('The job did not stop')) },files,again(){ const f=againOf(); if(f) askPrint(f) },why:msgs};
+  stop(){sure('Stop this print?',(v.starting?'The printer will finish its start steps first. ':'')+'It cannot continue later. You can start it again from Files.','Stop print',()=>wish('stopping','printer.print.cancel','The print did not stop'),()=>v.live)},
+  cancel(){ post('/printer/filament_steps/stop').then(later,failed('The job did not stop')) },files,again(){ const f=againOf(); if(f) askPrint(f) },answer(){ asked=questionNow(); questionWindow() },why(){ v.p=='halt'||!v.live&&v.last&&v.last.how=='error'?stoppedWindow():v.held&&trouble?troubleWindow():msgs() }};
 $('#acts').onclick=e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled){ACTS[b.dataset.a]();draw()}};
-$('#more').onclick=e=>{const b=e.target.closest('[data-f]');if(b&&!b.disabled)askPrint(b.dataset.f)};
-$$('#nav button').forEach(b=>b.hidden=!tabbed(b.dataset.v)); $('#nav').hidden=VIEWS.length<2; $('#nav').nextElementSibling.hidden=VIEWS.length>1; $('#files2').hidden=tabbed('files'); $('#bell2').hidden=tabbed('messages'); $('#files2').onclick=files; $('#bell2').onclick=msgs;
+$('#more').onclick=e=>{const b=e.target.closest('[data-f]');if(b&&!b.disabled)askPrint(ownFile(b.dataset.f))};
+$('#opts').onclick=()=>settingsWindow();
+$$('#nav button').forEach(b=>b.hidden=!tabbed(b.dataset.v)); $('#nav').hidden=VIEWS.length<2; $('#noNav').hidden=VIEWS.length>1; $('#files2').hidden=tabbed('files'); $('#bell2').hidden=tabbed('messages'); $('#files2').onclick=files; $('#bell2').onclick=msgs;
 $('#nav').onclick=e=>{const b=e.target.closest('[data-v]');if(b) go(b.dataset.v)};
 $('#page').onclick=e=>{ const k=e.target.closest('[data-k]'), r=e.target.closest('[data-r]'), f=e.target.closest('[data-f]'); if(k){ kind=k.dataset.k; filesDraw() } else if(r){ inRows=r.dataset.r=='1'; rpc('server.database.post_item',{namespace:'m1d_screen',key:'files_in_rows',value:inRows}).catch(()=>{}); filesDraw() } else if(f) askPrint(f.dataset.f) };
 $('#heads').onclick=e=>{const b=e.target.closest('.h');if(b){filRead();head(+b.dataset.n)}};

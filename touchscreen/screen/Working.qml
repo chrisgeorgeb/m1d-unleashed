@@ -85,11 +85,8 @@ Item {
     Txt { visible: !page.warm && (!(page.on || page.ending) || T.wide(page.line) !== T.wide(page.load ? ui.jobTitle : page.w.title || "")); y: 314; width: 430; height: 32; size: 23; bold: 600; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17; color: page.on || page.ending ? T.hot : page.bad ? T.bad : T.ok; text: T.wide(page.line) }
     readonly property bool number: percent >= 0 && !ui.quick       // a short job shows its step, not a number
     readonly property string step: load ? "" : w.step || ""
-    Txt { visible: page.on && !page.warm && page.number; y: 348; width: 110; height: 46; size: 42; bold: 600; text: Math.floor(page.percent) + "%" }
-    Txt { visible: page.on && !page.warm && !page.number; y: 348; width: 200; height: 46; size: 26; bold: 600; text: page.step }
-    Txt { visible: page.on && !page.warm; x: page.number ? 118 : page.step !== "" ? 200 : 0; y: 348; width: 430 - x; height: ends.text !== "" ? 25 : 46; size: ends.text !== "" ? 20 : 22; bold: 600; horizontalAlignment: !page.number && page.step !== "" ? Text.AlignRight : Text.AlignLeft; color: T.timeTint; text: ui.countText }
+    Times { visible: page.on && !page.warm; y: 348; width: 430; bigSize: page.number ? 42 : 26; size: 20; big: page.number ? Math.floor(page.percent) + "%" : page.step; rest: ui.countText; ends: ui.readyText }
     Txt { visible: page.on && !page.warm && page.number; x: 210; y: 414; width: 220; height: 42; horizontalAlignment: Text.AlignRight; size: 19; color: T.muted; text: page.step }
-    Txt { id: ends; visible: page.on && !page.warm && text !== ""; x: page.number ? 118 : page.step !== "" ? 200 : 0; y: 372; width: 430 - x; height: 25; size: 20; bold: 600; horizontalAlignment: !page.number && page.step !== "" ? Text.AlignRight : Text.AlignLeft; color: T.timeTint; text: ui.readyText }
     Bar { visible: page.on && !page.warm && page.percent >= 0; y: 398; width: 430; share: page.percent / 100 }
     Txt {
         readonly property bool wrong: page.load && ui.jobProblem !== ""

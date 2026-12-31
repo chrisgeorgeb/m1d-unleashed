@@ -1,14 +1,14 @@
 // M1D Unleashed Setup: installs the package without a command line.
 //
 // It does what the install guide tells you to type: it signs in to the printer over SSH, copies
-// the package that is inside this program, and runs the package's own installer, m1d.py.
+// the newest package from GitHub, and runs the package's own installer, m1d.py.
 // m1d.py decides everything about the printer: if the package fits, if a print is running, and
 // what to put back after a fault.
 //
 // The window is a page in your browser. This program serves it, and only to this computer.
 // The password stays in memory and is gone when the program ends.
 //
-// build.py makes package.tar.gz and the programs. test/window.mjs tests it on a pretend printer.
+// build.py makes the programs. test/window.mjs tests it on a pretend printer.
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 package main
@@ -39,9 +39,6 @@ var page []byte
 
 //go:embed LICENSE-go.txt
 var licence []byte
-
-//go:embed package.tar.gz
-var pack []byte
 
 var (
 	mu   sync.Mutex
@@ -108,12 +105,10 @@ func main() {
 	only := flag.String("look", "", "for tests: look only at this address")
 	flag.StringVar(&sshPort, "ssh", sshPort, "for tests: SSH port of the printer")
 	flag.StringVar(&moonPort, "moonraker", moonPort, "for tests: Moonraker's port")
+	flag.StringVar(&releases, "from", releases, "for tests: where the releases are")
 	quiet := flag.Bool("no-browser", false, "only print the address of the window")
 	flag.Parse()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err == nil {
-		err = readPackage()
-	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "STOPPED:", err)
 		os.Exit(1)

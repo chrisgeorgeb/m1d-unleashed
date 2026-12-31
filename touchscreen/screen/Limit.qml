@@ -22,8 +22,8 @@ Item {
         visible: page.on; y: 80; width: 738; height: 92; radius: 14; color: T.panel
         Column {
             x: 18; anchors.verticalCenter: parent.verticalCenter
-            Txt { bold: 600; text: page.t.state === "homing" ? "Homing first" : page.t.state === "checking" ? "Checking the position" : page.t.accel ? "Driving at " + page.big(page.t.accel) : "Getting ready" }
-            Txt { size: 19; color: T.muted; text: "Round " + Math.min(page.rounds.length + 1, (page.t.levels || []).length) + " of " + (page.t.levels || []).length + (page.t.seconds_left > 0 ? "    " + T.time(page.t.seconds_left) + " left" : "") }
+            Txt { bold: 600; text: ui.homingOn ? ui.homingSays : page.t.state === "homing" ? "Homing" : page.t.state === "checking" ? "Checking the position" : page.t.accel ? "Driving at " + page.big(page.t.accel) : "Getting ready" }
+            Txt { size: 19; color: T.muted; text: "Round " + Math.min(page.rounds.length + 1, (page.t.levels || []).length) + " of " + (page.t.levels || []).length + (page.t.seconds_left > 0 ? "    " + ui.about(page.t.seconds_left) : "") }
         }
     }
     Rectangle {

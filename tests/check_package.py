@@ -99,7 +99,7 @@ def private():
         for i, line in enumerate(read(path).decode(errors='replace').split('\n'), 1):
             for what, pattern in PRIVATE:
                 if re.search(pattern, line) and path not in (
-                            'tests/check_package.py', 'tests/test_reports.py'):
+                            'tests/check_package.py', 'tests/test_reports.py', 'receiver/tests/test.mjs'):
                     wrong.append("%s line %d: looks like %s" % (path, i, what))
     return n
 
@@ -127,6 +127,17 @@ def changes(version=None):
         wrong.append("CHANGELOG.md: %d lines for the touchscreen in %s, not 1 to 5" % (len(short), version))
     wrong.extend("CHANGELOG.md: too long for the touchscreen: " + x for x in short if len(x) > 60)
 
+def setup_program():
+    """The programs of an old release install this one, so both must agree what they can do"""
+    manifest, code = json.loads(read('manifest.json')), read('setup/release.go').decode()
+    for name, mine in (('setupNumber', manifest['setup']), ('reportsText', manifest['reports']['text'])):
+        if not re.search(r'(?m)^\t%s\s+= %d$' % (name, mine), code):
+            wrong.append("setup/release.go: %s isn't the %d of manifest.json" % (name, mine))
+    # The installers name the address, and m1d_report.py sends to it
+    part, r = read('add-ons/m1d_report/m1d_report.py').decode(), manifest['reports']
+    if "os.environ.get('M1D_REPORTS', '%s')" % r['address'] not in part or not re.search(r'(?m)^TEXT = %d ' % r['text'], part):
+        wrong.append("m1d_report.py: ENDPOINT or TEXT isn't the one of manifest.json")
+
 def main():
     args = sys.argv[1:]
     sums, version = checksums('--update' in args)
@@ -136,6 +147,7 @@ def main():
         if not tag.startswith('-') and tag != 'v' + version:
             wrong.append("the tag %s isn't the version, v%s" % (tag, version))
     changes()
+    setup_program()
     if wrong:
         sys.exit("WRONG:\n  " + "\n  ".join(wrong))
     print("OK, version " + version)

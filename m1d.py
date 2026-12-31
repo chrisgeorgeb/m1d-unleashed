@@ -7,8 +7,8 @@
     python3 m1d.py uninstall  take everything out, the touchscreen pages too, and
                               check the result against the backup
     python3 m1d.py save       back up your settings, before a firmware update
-    python3 m1d.py reports    show your choice about error reports and usage counts, and
-                              what waits. Add on, off, errors or usage to change it
+    python3 m1d.py reports    show if reports are sent, and those that wait. Add on
+                              or off to change it
 
 The first install makes a backup of the files as they were. It is never replaced.
 
@@ -21,7 +21,7 @@ Add to install:
     --from FILE        take your settings from this backup (m1d-settings-backup.tar.gz).
                        Without it, the newest one on the printer is used if it is needed
     --shaper           put measured vibration values back that a firmware update removed
-    --reports WHICH    error reports and usage counts: on, off, errors or usage. Without it,
+    --reports WHICH    send reports, on or off. Without it,
                        your last choice stays. If there is none, you are asked on a
                        terminal, and anywhere else they stay off
     --no-screen        without the touchscreen pages. The update from the touchscreen uses it
@@ -1199,83 +1199,86 @@ def restart():
         state, message = start_with('/printer/firmware_restart')
     return None if state == 'ready' else message
 
-# ---- Error reports and usage counts (the add-on m1d_report) ----
+# ---- Reports, if the owner wants to send them (the add-on m1d_report) ----
 
 REPORTS = STATE + 'reports/'
-REPORT_CHOICES = {'on': (True, True), 'off': (False, False), 'errors': (True, False),
-                  'usage': (False, True)}
-REPORT_TEXT = """M1D Unleashed can make two kinds of reports. They help to find faults:
-  Error reports: what failed, in which part of the software, and the versions.
-  Usage counts:  each install, and once a week which parts are on and how many prints.
-No file names, pictures, names, network addresses or log text are in them, and no number that
-tells your printer apart. THIS VERSION SENDS NOTHING: they stay on the printer and are
-deleted after 14 days.
+REPORT_CHOICES = {'on': True, 'off': False}
+REPO = 'https://github.com/chrisgeorgeb/m1d-unleashed/blob/main/'
+REPORT_TEXT = """Help improve by allowing anonymous error reporting. This is optional. Everything works without it.
+  Why:    they show which faults happen on other printers, so that they can be corrected.
+  What:   errors, with the place in the software and the last messages of the log before it, as
+          numbers from a public list. Each install or update, and if it worked.
+          Once a week, that it is in use. Always with our version and Sovol's firmware version.
+  Never:  file names, pictures, names, passwords, the text of messages and logs, or a number
+          that identifies your printer. The receiver sees your network address when a message
+          arrives, like every website. The reports are stored without it.
+  When:   at most once a day, in one message to %s. Never during a print.
+  Example, a toolhead could not be picked up:
+    {"type": "error", "day": "2027-01-15", "version": "0.1.6", "firmware": "186",
+     "cause": "pick_up", "count": 1, "step": null, "error": null, "where": [],
+     "log": ["27b0c8e3 Nozzle_3 220 219.6"]}
+  Every field:  https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports
+  Source code:  """ + REPO + """add-ons/m1d_report/m1d_report.py
+                """ + REPO + """receiver/worker.js
+  Privacy:      https://chrisgbrown.com/m1d-unleashed/privacy
 See or change it at any time with: python3 m1d.py reports"""
 
+def report_text(pkg):
+    return REPORT_TEXT % (pkg.manifest['reports']['address'].split('/')[2],)
+
 def report_choice(pkg):
-    """(errors, usage) as the owner chose, or None if this question wasn't answered yet"""
+    """True or False as the owner chose, or None if this question wasn't answered yet"""
     c = load_json(REPORTS + 'choice.json', {})
     if not isinstance(c, dict) or c.get('text') != pkg.manifest['reports']['text']:
         return None
-    return c.get('errors') is True, c.get('usage') is True
-
-def in_words(choice):
-    return "error reports are %s, usage counts are %s" % tuple(
-        'on' if c else 'off' for c in choice)
+    return c.get('on') is True
 
 def ask_reports(pkg):
     """Only a person at a terminal is asked. An update from the touchscreen has nobody there"""
-    if not (sys.stdin and sys.stdin.isatty() and sys.stdout.isatty()):
+    if not pkg.manifest['reports']['address'] or not (sys.stdin and sys.stdin.isatty() and sys.stdout.isatty()):
         return None
-    print(REPORT_TEXT)
-    first, out = pkg.manifest['reports']['ticked'], []
-    for name in ("Error reports", "Usage counts"):
-        while True:
-            try:
-                said = input("%s? [%s] " % (name, 'Y/n' if first else 'y/N')).strip().lower()
-            except (EOFError, KeyboardInterrupt):
-                raise Stop("nothing was changed")
-            if said in ('', 'y', 'yes', 'n', 'no'):
-                out.append(said[0] == 'y' if said else first)
-                break
-    print()
-    return tuple(out)
+    print(report_text(pkg))
+    # No answer to begin with: a yes counts only if the owner gives it
+    while True:
+        try:
+            said = input("Allow this? Type yes or no: ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            raise Stop("nothing was changed")
+        if said in ('y', 'yes', 'n', 'no'):
+            print()
+            return REPORT_CHOICES['on' if said[0] == 'y' else 'off']
 
 def save_reports(pkg, choice):
     write(REPORTS + 'choice.json', json.dumps(dict(
-        errors=choice[0], usage=choice[1], text=pkg.manifest['reports']['text'],
-        # Was yes the answer to begin with? It is a weaker yes, and may have to be asked again
-        ticked=pkg.manifest['reports']['ticked'],
-        day=time.strftime('%Y-%m-%d', time.gmtime()))))
-    kinds = [k for k, yes in (('error', choice[0]), ('usage', choice[1]), ('install', choice[1]))
-             if yes]
-    for f in ('queue.json', 'installs.json'):
-        if os.path.exists(REPORTS + f):
-            write(REPORTS + f, json.dumps([r for r in load_json(REPORTS + f, [])
-                                           if r.get('type') in kinds], indent=1))
+        on=choice, text=pkg.manifest['reports']['text'], day=time.strftime('%Y-%m-%d', time.gmtime()))))
+    if not choice:
+        for f in ('queue.json', 'installs.json'):
+            if os.path.exists(REPORTS + f):
+                os.remove(REPORTS + f)
 
 def count_install(pkg, before, failed=False):
     """For m1d_report, which puts it with the others"""
-    choice = report_choice(pkg)
-    if not choice or not choice[1]:
+    if not report_choice(pkg) or (before == pkg.version and not failed):
         return
     try:
         firmware = sovol_version()
         write(REPORTS + 'installs.json', json.dumps(load_json(REPORTS + 'installs.json', []) + [dict(
             type='install', day=time.strftime('%Y-%m-%d', time.gmtime()), version=pkg.version,
             firmware=firmware if re.match(r'\d{1,6}\Z', firmware) else 'unknown',
-            before=before or None, what='failed' if failed else 'new' if not before else
-            'again' if before == pkg.version else 'update')]))
+            what='failed' if failed else 'update' if before else 'new')]))
     except (OSError, TypeError):
         pass                            # never a reason to stop an install
 
 def cmd_reports(pkg, args):
+    if not pkg.manifest['reports']['address']:
+        print("This version makes no reports.")
+        return
     if args.choice:
         save_reports(pkg, REPORT_CHOICES[args.choice])
     choice = report_choice(pkg)
-    print(REPORT_TEXT)
-    print("\nNow %s%s." % (in_words(choice or (False, False)),
-                           "" if choice else ", because you haven't chosen yet"))
+    print(report_text(pkg))
+    print("\nReports are %s%s." % ('on' if choice else 'off',
+                                   "" if choice is not None else ", because you haven't chosen yet"))
     waiting = load_json(REPORTS + 'queue.json', []) if choice else []
     print("%d reports wait on the printer%s" % (len(waiting), ":" if waiting else "."))
     for r in waiting:
@@ -1589,9 +1592,10 @@ def cmd_install(pkg, args):
     services.plan(pkg.all_of('services_off', chosen))
     kept = owner_settings(pkg, printer, old)
     reports = None
-    if 'm1d_report' in chosen:
-        reports = REPORT_CHOICES[args.reports] if args.reports else \
-            report_choice(pkg) or ask_reports(pkg)
+    if 'm1d_report' in chosen and pkg.manifest['reports']['address']:
+        reports = REPORT_CHOICES[args.reports] if args.reports else report_choice(pkg)
+        if reports is None:
+            reports = ask_reports(pkg)
     backup = make_backup(pkg, printer, old)
     writes, files = collections.OrderedDict(), {}
     for name in chosen:
@@ -1683,9 +1687,9 @@ def cmd_install(pkg, args):
         print('\n'.join('  ' + x for x in changed))
     print("Version %s is in place. The replaced files are in %s" % (pkg.version, keep))
     print("The backup of the files before the first install is in " + backup)
-    if 'm1d_report' in chosen:
-        print("Your choice: %s. This version sends nothing. Change it: python3 m1d.py reports"
-              % (in_words(reports or (False, False)),))
+    if 'm1d_report' in chosen and pkg.manifest['reports']['address']:
+        print("Reports are %s. Change it: python3 m1d.py reports %s"
+              % (('on', 'off') if reports else ('off', 'on')))
     before = printer.state.get('version')
     try:
         finish(args, keep, services, moon, pkg.fetched.values())

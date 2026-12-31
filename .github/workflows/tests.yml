@@ -44,7 +44,7 @@ jobs:
         run: python3 tests/test_device_page.py
       - name: Update from the touchscreen, on a pretend printer
         run: python3 tests/test_update.py
-      - name: Error reports and usage counts
+      - name: Error and install reports
         run: python3 tests/test_reports.py
       - name: What the update refuses
         run: python3 tests/test_update_download.py

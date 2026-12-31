@@ -30,7 +30,7 @@ Item {
               why: "Finds the ends of X, Y and Z. All positions start from there.", again: "After you work on the belts or the frame." },
             { id: "motors", name: "X Carriage Alignment", help: "Matches the two X carriages, so that copies have the same size. Do this after you change an X belt", icon: "move", seconds: 540, sovol: 3, step: 4, last: own(4), off: cameras ? "" : "Needs both small cameras",
               why: "Measures the travel of both carriages. Copies then have the same size.", again: "After you change an X belt or an X motor.", note: ui.s.phase_correction ? "\"Motor Noise Cancellation\" is due after it." : "" },
-            { id: "tips", name: "Toolhead Offsets", help: "Measures the position of each nozzle, so that colours line up. Do this after you change a nozzle", icon: "ruler", seconds: 730, sovol: 4, step: 5, last: own(5),
+            { id: "tips", name: "Toolhead Offsets", help: "Measures the position of each nozzle, so that colours line up. Do this after you change a nozzle", icon: "ruler", seconds: ui.tipTimes.reduce(function(a, n) { return a + n }, 0), sovol: 4, step: 5, last: own(5),
               why: "Measures the position of each nozzle. The colours then meet exactly.", again: "After you change a nozzle or a toolhead.", note: "First you clean the nozzles. The screen shows you how." },
             ui.hasShake ? { id: "shake", name: "Input Shaping", help: "Reduces ripples near the corners of a print. Do this after you change a belt or a toolhead", icon: "activity", seconds: (suited("shake") || {}).seconds || 540, page: "shake", last: shTime > 0 ? T.when(shTime) : "", bad: sh.state === "failed" ? "Failed" : "" }
               : { id: "shake", name: "Input Shaping", help: "Reduces ripples near the corners of a print. Do this after you change a belt or a toolhead", icon: "activity", seconds: 180, sovol: 2, step: 3, last: own(3), why: "Measures how the toolheads shake. Prints then have fewer ripples.", again: "After you change a belt, a fan or a toolhead." },
@@ -289,7 +289,7 @@ Item {
         if (p.stage === "sovol") {
             var on1 = ((ui.calNow || {}).list || []).filter(function(x) { return x.state === "now" })[0]
             if (on1) step1 = (sovols.filter(function(i) { return of(i).name === on1.name })[0]) || step1
-            if (!launched) { if (ui.calibration) { launched = true; ticks = 0; runner.launch(sovols.map(function(i) { return of(i).sovol }), Math.ceil(total(p.ids.map(of)) / 60)) } else if (ticks > 20) end("The calibration did not start", true) }
+            if (!launched) { if (ui.calibration) { launched = true; ticks = 0; runner.launch(sovols.map(function(i) { return of(i).sovol }), total(p.ids.map(of))) } else if (ticks > 20) end("The calibration did not start", true) }
             else if (!began) { if (ui.calibrating) began = true; else if (nozzles.visible || ask.visible) ticks = 0; else if (ticks > 4) drop() }
             else if (ui.calibrating) ticks = 0
             else if (ticks > 5) end("The calibration stopped before its end", step1 || true)
@@ -363,9 +363,9 @@ Item {
         if (p.stage === "sovol") { var own = 0; sovols.forEach(function(i) { own += of(i).seconds }); past = own * c.percent / 100; left = (c.left || own) + (p.stop ? 0 : sum(others.map(of)) + cools(p.ids)) }
         else if (p.stage === "tests" && seen) left = suite.seconds_left || left
         else if (!p.stop && !p.done.fans) left += cools(others)
-        return { id: "plan", title: p.ids.length === 1 ? list[0].name : p.cal ? "Calibrate" : "Self-Test", line: at !== "" && p.ids.length > 1 && said !== at ? at + ": " + said.replace(/^[A-Z](?=[a-z])/, function(x) { return x.toLowerCase() }) : said, step: inner ? "Part " + inner + " of " + ui.testParts.length : n ? (p.cal ? "Part " : "Test ") + n + " of " + p.ids.length : "",
-            percent: all ? Math.min(99, 100 * past / all) : 0, left: left, art: ui.homingNow ? "home" : p.stage === "sovol" ? c.art : p.stage === "restart" ? "home" : cooling ? "cool" : j && !t ? j.picture || "x1" : ui.trialArt || arts[next || p.ids[p.ids.length - 1]] || "any", nth: p.stage === "sovol" ? c.nth : -1, still: p.stage === "restart",
-            list: p.ids.length > 1 ? list : ui.testParts.length ? ui.testParts : p.stage === "sovol" ? [] : t && t.id === "shake" ? ui.shakeSteps : j && !t ? ui.jobList(j) : [], figures: t && p.ids.length === 1 ? t.figures : [],
+        return { id: "plan", again: p.stage === "sovol" && c.again === true, title: p.ids.length === 1 ? list[0].name : p.cal ? "Calibrate" : "Self-Test", line: at !== "" && p.ids.length > 1 && said !== at ? at + ": " + said.replace(/^[A-Z](?=[a-z])/, function(x) { return x.toLowerCase() }) : said, step: inner ? "Part " + inner + " of " + ui.testParts.length : n ? (p.cal ? "Part " : "Test ") + n + " of " + p.ids.length : "",
+            percent: all ? Math.min(99, 100 * past / all) : 0, left: left, art: ui.homingOn ? "home" : p.stage === "sovol" ? c.art : p.stage === "restart" ? "home" : cooling ? "cool" : j && !t ? j.picture || "x1" : ui.trialArt || arts[next || p.ids[p.ids.length - 1]] || "any", nth: p.stage === "sovol" ? c.nth : -1, still: p.stage === "restart",
+            list: p.ids.length > 1 ? list : ui.testParts.length ? ui.testParts : p.stage === "sovol" ? c.parts || [] : t && t.id === "shake" ? ui.shakeSteps : j && !t ? ui.jobList(j) : [], figures: t && p.ids.length === 1 ? t.figures : [],
             risky: p.stage === "tests" && ui.suiteMoves, stopping: p.stop, after: p.stage === "sovol" ? "Stops after this step" : "Stopping", cancel: p.stop || (p.stage === "sovol" && runner.at < 0) ? null : p.stage === "sovol" && p.ids.length === 1 ? ui.askHalt : askStop }
     }
 }

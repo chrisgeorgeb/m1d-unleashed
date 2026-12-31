@@ -41,7 +41,7 @@ Rectangle {
         Column {
             visible: card.live; x: 130; y: card.knows ? 10 : 42; width: card.inner - 130
             Txt { width: card.inner - 130; height: 58; size: 54; visible: card.knows; bold: 600; text: card.share + "%" }
-            Txt { width: card.inner - 130; height: 28; bold: 500; text: card.mode === "print" ? (ui.starting && !ui.leftWithStart && ui.info.estimated_time > 0 ? T.time(ui.info.estimated_time) : ui.timeLeft) : (card.over.how === "complete" ? "Took " : "Ran for ") + ((card.over.time || 0) < 60 ? "under 1 min" : T.time(card.over.time)) }
+            Txt { width: card.inner - 130; height: 28; bold: 600; color: card.mode === "print" ? T.timeTint : T.text; text: card.mode === "print" ? (ui.starting && !ui.leftWithStart && ui.info.estimated_time > 0 ? T.time(ui.info.estimated_time) : ui.timeLeft) : (card.over.how === "complete" ? "Took " : "Ran for ") + ((card.over.time || 0) < 60 ? "under 1 min" : T.time(card.over.time)) }
         }
         Column {
             visible: card.mode === "last"; x: 130; y: 6; width: card.inner - 130; spacing: 2
@@ -62,7 +62,7 @@ Rectangle {
         Column {
             x: card.t.percent >= 99.5 ? 160 : card.t.percent >= 0 ? 130 : 0; y: 2; width: card.inner - x
             Txt { width: parent.width; height: 26; horizontalAlignment: card.t.percent >= 0 ? Text.AlignRight : Text.AlignLeft; size: card.t.percent >= 0 ? 19 : 26; bold: 600; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15; text: card.t.count }
-            Txt { width: parent.width; height: 26; horizontalAlignment: card.t.percent >= 0 ? Text.AlignRight : Text.AlignLeft; size: 19; color: T.muted; text: card.mode === "test" && card.t.left > 0 ? T.time(card.t.left) + " left" : "" }
+            Txt { width: parent.width; height: 26; horizontalAlignment: card.t.percent >= 0 ? Text.AlignRight : Text.AlignLeft; size: 19; bold: 600; color: T.timeTint; text: card.mode === "test" ? ui.about(card.t.left) : "" }
         }
         Rectangle {
             visible: card.t.percent >= 0; y: 62; width: card.inner; height: 8; radius: 4; color: T.line
@@ -88,11 +88,11 @@ Rectangle {
     Item {
         visible: card.mode === "start"; x: 14; y: 14; width: card.inner; height: 248
         readonly property int gone: Math.max(0, Math.round(ui.clockNow - ui.downAt))
-        Txt { width: card.inner - 42; height: 32; size: 23; bold: 600; color: T.timeTint; text: !ui.wasUp ? "" : parent.gone > 17 ? "Almost ready" : "About " + Math.max(5, Math.ceil((20 - parent.gone) / 5) * 5) + " s left" }
+        Txt { width: card.inner - 42; height: 32; size: 23; bold: 600; color: T.timeTint; text: !ui.wasUp ? "" : parent.gone > 17 ? "Almost ready" : ui.about(20 - parent.gone) }
         Turn { visible: card.mode === "start"; x: (card.inner - 64) / 2; y: 122; width: 64; height: 64 }
     }
     // Homing, a head change, a calibration, or anything else that the printer does
-    Txt { id: ends; visible: text !== ""; anchors.right: parent.right; anchors.rightMargin: 14; y: 154; height: 30; size: 19; color: T.timeTint; text: card.mode === "print" ? ui.finishText : "" }
+    Txt { id: ends; visible: text !== ""; anchors.right: parent.right; anchors.rightMargin: 14; y: 154; height: 30; size: 19; bold: 600; color: T.timeTint; text: card.mode === "print" ? ui.finishText : "" }
     Item {
         id: job
         readonly property var w: ui.work || ({ title: "", line: "", share: -1, list: [], homing: false })
@@ -103,13 +103,7 @@ Rectangle {
         readonly property bool hot: (w.heats || []).length > 0 && (w.art === "heat" || w.art === "cool")      // the picture says it all
         readonly property bool far: bare && share >= 0 && !ui.quick        // a short job shows its step, not a number
         // How far it is, as for a test
-        Txt { visible: job.far; width: 130; height: 52; size: 54; bold: 600; text: Math.floor(100 * job.share) + "%" }
-        Column {
-            visible: job.far; x: card.inner - 180; y: 2; width: 180
-            Txt { visible: text !== ""; width: 180; height: 26; horizontalAlignment: Text.AlignRight; size: 19; bold: 600; text: job.w.step || "" }
-            Txt { width: 180; height: 26; horizontalAlignment: Text.AlignRight; size: 19; color: T.timeTint; text: ui.countText }
-            Txt { visible: !job.w.step; width: 180; height: 26; horizontalAlignment: Text.AlignRight; size: 19; color: T.timeTint; text: ui.readyText }
-        }
+        Times { visible: job.far; y: 2; width: card.inner; bigSize: 54; size: 21; big: Math.floor(100 * job.share) + "%"; note: job.w.step || ""; rest: ui.countText }
         Txt { visible: job.far && text !== T.wide(ui.homeTitle); y: 72; width: card.inner; height: 30; size: 22; bold: 600; color: T.hot; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17; text: T.wide(job.w.line || job.w.title) }
         Txt { visible: !job.far && !job.hot && text !== T.wide(ui.homeTitle); width: card.inner - (job.bare ? 0 : 42); height: 32; size: 23; bold: 600; color: T.hot; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17; text: T.wide(job.w.line || job.w.title) }
         Turn { x: card.inner - 32; y: 0; visible: card.mode === "work" && !job.bare }
@@ -125,7 +119,7 @@ Rectangle {
         Rectangle { width: card.inner; height: 8; radius: 4; color: T.line
             Rectangle { visible: card.jobShare > 0; width: Math.max(8, card.inner * Math.min(1, card.jobShare)); height: 8; radius: 4; color: T.hot } }
         Txt { width: 160; visible: text !== ""; bold: 600; text: card.stepNow >= 0 ? "Step " + (card.stepNow + 1) + " of " + card.steps.length : "" }
-        Txt { width: 160; visible: text !== ""; color: T.timeTint; text: ui.countText.replace("About ", "") }
+        Txt { width: 160; visible: text !== ""; color: T.timeTint; text: ui.countText }
     }
     readonly property bool warms: mode === "job" && (ui.jobArt === "heat" || ui.jobArt === "cool")
     Art { visible: card.mode === "job" && !card.warms; x: 120; y: 66; scale: 0.5; kind: ui.jobArt }

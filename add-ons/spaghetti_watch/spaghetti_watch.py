@@ -1,5 +1,5 @@
 # A spaghetti watch that stays on from print to print, for the Sovol M1D.
-# Version 3
+# Version 4
 #
 # Sovol's camera watch switches itself off at every start-up, print end and cancel.
 # This remembers one choice and starts the same watch in each print:
@@ -9,7 +9,8 @@
 #   SPAGHETTI_WATCH MODE=PAUSE    it pauses the print
 #
 # It starts when the print has reached start_height (10 mm). Lower down the camera
-# sees the bed only from the side. Above pause_below (185 mm) it shows a notice and
+# sees the bed only from the side. The steps before layer 1 don't count: cleaning and
+# purging can happen with the bed low. Above pause_below (185 mm) it shows a notice and
 # doesn't pause: there Sovol's model also sees spaghetti on an empty bed.
 #
 # Sovol's watch also pauses the print when it can't find the bed in 4 pictures in a
@@ -42,6 +43,7 @@ TRIES = 3
 TIDY_TIME = 600.
 SHELL = 'gcode_shell_command '
 STEADY_TIME = 10.      # seconds at the start height, while it prints
+START_MAX = 3600.      # after this long the steps before layer 1 are over
 NO_BED_TIME = 300.     # seconds without the bed before the notice
 SILENT_TIME = 90.      # seconds without a line in the log
 AGAIN_TIME = 600.      # you said "carry on": no second pause for this long
@@ -80,6 +82,7 @@ class SpaghettiWatch:
         self.step = 'waiting'     # waiting, checking, watching, stopped, failed
         self.problem = self.notice = ''
         self.high_since = None    # (time, filament) since the start height
+        self.began = None         # when this print began
         self.log_place, self.log_rest = 0, ''
         self.last_line = self.last_bed = 0.
         self.no_pause_until = self.look_until = 0.
@@ -120,6 +123,7 @@ class SpaghettiWatch:
         self.print_stats = lookup('print_stats')
         self.variables = lookup('save_variables')
         self.gcode_move = lookup('gcode_move')
+        self.print_start = lookup('print_start', None)
         reactor = self.printer.get_reactor()
         self.timer = reactor.register_timer(self._check,
                                             reactor.monotonic() + CHECK_TIME)
@@ -155,12 +159,15 @@ class SpaghettiWatch:
             # Sovol's own code has stopped the watch at the end or the cancel
             self.step, self.problem, self.tries, self.wake = 'waiting', '', 0, 0.
             self.notice, self.high_since, self.no_pause_until = '', None, 0.
+            self.began = None
             self.restarts, self.look_until = 0, 0.
             if self.flag_ours and stats['state'] != 'error':
                 self.flag_ours = False
                 self._set_flag(bool(self._get('spaghetti_collection_mode')))
             return
         printing = stats['state'] == 'printing'
+        if self.began is None:
+            self.began = eventtime
         if (self.step != 'watching' and self.step != 'checking' and printing
             and self._get('spaghetti_detection')):
             # Switched on by hand. Its own setting says if it pauses
@@ -175,6 +182,12 @@ class SpaghettiWatch:
                 self.next_tidy = eventtime + TIDY_TIME
                 self._tidy()
             self._read_log(eventtime, printing)
+            return
+        if (printing and self.step in ('waiting', 'checking', 'failed')
+            and self._is_low(eventtime)):
+            # Below the start height nothing was due yet, so nothing went wrong
+            self.step, self.problem, self.tries, self.wake = 'waiting', '', 0, 0.
+            self.high_since = None
             return
         if self.mode == 'off' or not printing or eventtime < self.wake:
             return
@@ -210,10 +223,16 @@ class SpaghettiWatch:
                           " print carries on" % (self.problem,))
     def _height(self):
         return self.gcode_move.get_status()['gcode_position'][2]
+    def _is_low(self, eventtime):
+        if self._height() < self.start_height:
+            return True
+        if self.print_start is None or eventtime - self.began > START_MAX:
+            return False
+        return bool(self.print_start.get_status(eventtime).get('before_layer_1'))
     def _is_high(self, eventtime, filament):
-        # Cleaning and loading also happen with the bed low: wait until it has
-        # printed there for some seconds
-        if filament <= 0. or self._height() < self.start_height:
+        # Loading also happens with the bed low: wait until it has printed there for
+        # some seconds
+        if filament <= 0.:
             self.high_since = None
             return False
         if self.high_since is None:
