@@ -52,7 +52,7 @@ It installs on top of Sovol's own firmware, keeps your calibration, and can be r
 
 - **[Heater cutoff](https://chrisgbrown.com/m1d-unleashed/heater-safety-cutoff)**<br>Adds software limits for the bed and nozzle temperatures. Firmware 1.8.6 has a potential safety fault, because its software doesn't enforce the maximum temperatures.
 - **[Filament checks](https://chrisgbrown.com/m1d-unleashed/empty-spool-and-clog-check)**<br>The printer looks for an empty toolhead or a blocked nozzle at the start of a print, so you don't find a missing colour three hours later.
-- **[Foreign Object Detection](https://chrisgbrown.com/m1d-unleashed/foreign-object-detection)**<br>The camera looks for objects on the bed and learns from your answers. It is off at first, and has only been tested in a simulation and with photos.
+- **[Foreign Object Detection](https://chrisgbrown.com/m1d-unleashed/foreign-object-detection)**<br>The camera looks for objects on the bed and learns from your answers. It is off at first. It was tested with photos from one printer, and the question before a print in a simulation.
 - **[Motor noise cancelling](https://chrisgbrown.com/m1d-unleashed/motor-noise-cancelling)**<br>Makes the X and Y motors quieter in slow moves, after a calibration of 5 minutes.
 
 | | |
