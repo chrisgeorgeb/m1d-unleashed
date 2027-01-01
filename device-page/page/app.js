@@ -8,6 +8,7 @@ const html=(q,h)=>{if(last[q]!==h){last[q]=h;$(q).innerHTML=h}};
 const text=(q,t,c)=>{const e=$(q);if(e.textContent!==t)e.textContent=t;if(c!==undefined&&e.className!==c)e.className=c};
 
 // ---------- the printer ----------
+const SENSOR=/Sensor '([^']+)' temperature (-?[\d.]+) not in range (-?[\d.]+):(-?[\d.]+)/;
 const HEATER=n=>n?'heater_generic Nozzle_'+n:'extruder';
 const NOZFAN=n=>n?'heater_fan Nozzle_fan_'+n:'heater_fan extruder_fan';
 const WANTED=['webhooks','print_stats','display_status','virtual_sdcard','toolhead','idle_timeout','gcode_move','axis_limit','heater_bed','nozzle_changer','save_variables','print_start','print_ahead','print_adjust','quick_light','output_pin main_led','auxiliary_feed','gcode_macro _HEAD_LOADED','filament_switch_sensor nozzle_filament_0','gcode_button nozzle_pla','filament_steps','quick_home','phase_correction','test_run','head_torture_test','head_limit_test','file_heads','exclude_object','skip_object','spaghetti_watch','bed_check','head_dock_check','backup_match','maintenance','fan_generic fan0','fan_generic fan1',...[0,1,2,3,4,5,6].map(n=>NOZFAN(n)),...[0,1,2,3,4,5,6].map(HEATER)];
@@ -75,7 +76,7 @@ async function begin(){
     denied=false; s=r.status; info={file:'',data:null}; if(s.webhooks&&s.webhooks.state!='ready') setTimeout(()=>me==beginning&&online&&begin(),4000);
     readLast(); readCam(); if(PAGES[view]) PAGES[view]();
     readT0();
-    rpc('server.database.get_item',{namespace:'m1d_screen',key:'messages_seen'}).then(r=>+r.value||0).catch(()=>0).then(v=>{ seenTo=Math.max(seenTo,v); return rpc('server.gcode_store',{count:500}) }).then(r=>{ errors=[]; (r.gcode_store||[]).forEach(heard); later() }).catch(()=>{});
+    rpc('server.database.get_item',{namespace:'m1d_screen',key:'messages_seen'}).then(r=>+r.value||0).catch(()=>0).then(v=>{ seenTo=Math.max(seenTo,v); return rpc('server.gcode_store',{count:500}) }).then(r=>{ errors=[]; fullText=''; (r.gcode_store||[]).forEach(heard); later() }).catch(()=>{});
   }catch(e){ if(/unauthori[sz]ed/i.test(e.message)) denied=true; if(me==beginning&&online) setTimeout(()=>me==beginning&&online&&begin(),4000) }
   later();
 }
@@ -96,7 +97,14 @@ const setGone=x=>{ if(x==t0Gone) return; t0Gone=x; try{ x?localStorage.setItem('
 const lastSaid=()=>JSON.stringify((s.filament_steps||{}).last||null);
 const setNo=x=>{ t0No=x; t0Of=lastSaid(); try{ x?localStorage.setItem('m1d_t0_no',t0Of):localStorage.removeItem('m1d_t0_no') }catch(e){} };
 function merge(d){ for(const k in d){ s[k]=Object.assign({},s[k],d[k]) } }
-function heard(l){ if(/^!!/.test(String(l.message))){ errors.push({time:l.time,text:String(l.message).replace(/^!+\s*/,'').trim()}); errors=errors.slice(-30) } }
+// Klipper gives only the first line of an error with "!!". The full text comes just before it, and it can name the sensor.
+// The same error again, with no other between them, stays one message with the last time
+let fullText='';
+function heard(l){
+  const m=String(l.message); if(/^\/\//.test(m)){ fullText=m.replace(/^\/\/ ?/gm,'').trim(); return } if(!/^!!/.test(m)) return;
+  let text=m.replace(/^!+\s*/,'').trim(); const sensor=SENSOR.exec(fullText); if(sensor&&!SENSOR.test(text)&&fullText.split('\n')[0].trim()===text) text+='\n'+sensor[0]; fullText='';
+  const old=errors[errors.length-1]; if(old&&old.text===text) old.time=Math.max(old.time,l.time); else errors.push({time:l.time,text}); errors=errors.slice(-30);
+}
 const readLast=()=>rpc('server.history.list',{limit:12,order:'desc'}).then(r=>{jobs=(r.jobs||[]).filter(j=>j.status!='in_progress');lastJob=jobs[0]||null;later()}).catch(()=>{lastJob=null});
 let camAt=0, camFail=0;
 function readCam(){ rpc('server.webcams.list').then(r=>{ const c=(r.webcams||[]).filter(c=>c.enabled!==false&&c.stream_url)[0]||null; if(JSON.stringify(c)!==JSON.stringify(cam)){ cam=c; camera() } else if(!cam) camera() }).catch(()=>{}) }
@@ -810,12 +818,14 @@ const PAUSES = [
  [/More than one (?:head is out of its dock|dock is empty)/, "More than one toolhead is out of its dock", "Only one toolhead can be on the carriage.",["Put the loose toolheads back into their docks.", "Make sure that each toolhead is fully in its dock.", "Click Resume."]],
  [/T(\d)'s temperature reading is wrong/, "The T$1 temperature is wrong", "The printer does not use a toolhead with an incorrect temperature.",["Take T$1 out of its dock.", "Look for dirt or damage on its contacts.", "Put T$1 back. Then click Resume."]]
 ]
+const TOO_HOT=["Switch the printer off. A heater could still be on.", "When it is cool, look for damage on the heater, the sensor and the wires.", "If there is no damage, switch the printer on. Watch the temperature.", "If this occurs again, switch the printer off and do not use it."];
 const STOPS = [
  [/Move out of range/, "A move was out of range", "The file moves a toolhead outside the area that the printer can use.", ["Make sure that the slicer uses the M1D printer profile.", "Slice the model again."]],
  [/Extrude below minimum temp/, "The nozzle was too cold", "The printer does not push filament through a cold nozzle.", ["Make sure that the file sets a nozzle temperature.", "Slice the model again."]],
  [/M112|emergency stop|webhooks request/i, "The emergency stop was used", "", ["Make sure that the toolheads can move freely.", "Click Restart. Then click Home axes under Move."]],
  [/Heater (\S+) not heating at expected rate/, "$1 did not heat correctly", "", ["Let the printer cool down.", "Look at the heater and sensor wires.", "Click Restart. Then click Home axes under Move."]],
- [/ADC out of range|(?:MCU|Heater) .*(?:sensor|thermistor)/i, "A temperature sensor is not working correctly", "", ["Look for a loose plug or a broken sensor wire.", "Click Restart. Then click Home axes under Move."]],
+ [/ADC out of range/i, "A temperature was out of range", "The printer stopped. The cause could be a heater, a sensor or a wire.", TOO_HOT],
+ [/(?:MCU|Heater) .*(?:sensor|thermistor)/i, "A temperature sensor is not working correctly", "", ["Look for a loose plug or a broken sensor wire.", "Click Restart. Then click Home axes under Move."]],
  [/(?:Communication timeout during homing|homing stopped, because a control board)/i, "Homing stopped", "A control board answered too late.", ["Start the print again.", "If this occurs again, switch the printer off and on."]],
  [/Lost communication/i, "A control board is not responding", "", ["Switch the printer off. Wait 10 seconds.", "Look for a loose cable.", "Switch the printer on."]],
  [/Timer too close/i, "A control board received a command too late", "", ["Click Restart. Then click Home axes under Move.", "If this occurs again, switch the printer off and on."]],
@@ -823,11 +833,19 @@ const STOPS = [
  [/not connected|startup/i, "The printer software is not running", "", ["Wait one minute.", "If this page stays, click Restart."]]
 ]
 const heaterName=n=>n=='heater_bed'?'The bed':n=='extruder'?'The T0 nozzle':/Nozzle_(\d)/.test(n)?'The T'+/Nozzle_(\d)/.exec(n)[1]+' nozzle':n;
+// A temperature outside its limits: the message names the sensor, the value and the limits. The page does not say that the heaters are off, because it cannot know this
+function outOfRange(t){
+  const m=SENSOR.exec(t); if(!m) return null; const k=m[1], now=+m[2], low=+m[3], high=+m[4], n=/(?:^| )extruder$/.test(k)?0:/Nozzle_(\d)/.exec(k)?.[1];
+  const one=n!=null?'Toolhead '+n:/heater_bed|^bed$/i.test(k)?'The bed':/chamber/i.test(k)?'The chamber':/mcu|board|host|_pi\b/i.test(k)?'The control board':'', deg=x=>(Math.round(now)===Math.round(now>high?high:low)&&x===now?x.toFixed(1):Math.round(x))+'°';
+  if(now>high) return {title:one?one+' was too hot':'A temperature was too high',what:`The sensor measured ${deg(now)}. The limit is ${deg(high)}. The printer stopped.`,steps:TOO_HOT,act:null,known:true,unsafe:true};
+  return {title:'Temperature sensor fault'+(one?': '+one.charAt(0).toLowerCase()+one.slice(1):''),what:`The sensor measured ${deg(now)}. The printer stopped.`,steps:["Switch the printer off.","Look for a loose plug or a broken sensor wire.","Switch the printer on. Then click Home axes under Move."],act:null,known:true,unsafe:true};
+}
 function explain(t,list){
+  if(list===STOPS){ const e=outOfRange(String(t||'')); if(e) return e }
   t=String(t||'').trim(); const plainT=t.replace(/(T\d) \([^)]*\)/g,'$1'), low=x=>x.charAt(0).toLowerCase()+x.slice(1);
   for(const e of list){ const m=[t,low(t),plainT,low(plainT)].map(x=>e[0].exec(x)).find(Boolean); if(!m) continue;
     let one=(m[1]||m[2]||'').replace(/ \([^)]*\)/g,''); if(list===STOPS) one=heaterName(one); const put=x=>x.replace(/\$1/g,one).replace('for T0 into the AFS','into the T0 hole at the left');
-    return {title:put(e[1]),what:put(e[2]),steps:e[3].map(put),act:e[4]||null,known:true} }
+    return {title:put(e[1]),what:put(e[2]),steps:e[3].map(put),act:e[4]||null,known:true,unsafe:e[3]===TOO_HOT} }
   const cut=/^(.{8,70}?)(?:[.!?:] +|\s*\n\s*)([\s\S]+)$/.exec(t); return {title:cut?cut[1]:t.length>70?'The printer reported a problem':t,what:cut?cut[2]:t.length>70?t:'',steps:[],act:null,known:false};
 }
 // ---------- during a print: a pause with a reason, and questions of the printer ----------
@@ -857,7 +875,7 @@ function troubleWindow(){
 function stoppedWindow(){
   const halt=v.p=='halt', t=String(halt?(s.webhooks||{}).state_message||'':v.last&&v.last.why||'').replace(/\s*(Once the underlying issue is corrected|Please correct the config)[\s\S]*$/,'').replace(/\s*Printer is (shutdown|halted)\s*$/,'').trim(), e=explain(t||'The printer gave no reason',STOPS);
   const steps=halt?e.steps:e.steps.map(x=>x.replace('Click Restart. Then click','Click')).map(x=>x.replace(/^Click Restart\.\s*/,'')).filter(Boolean);
-  open(`${top(halt?'Printer stopped':'Print stopped')}<p class="name long bad">${esc(e.title)}</p><p class="muted long">${esc(halt?'The heaters and motors are off.':e.what)}</p>${stepList(steps)}${e.known&&t?`<details><summary>Full message</summary><p class="muted long">${esc(t)}</p></details>`:''}<div class="two"><button class="b" data-d="msgs">Messages</button>${halt?'<button class="b main" data-d="go">Restart</button>':againOf()?`<button class="b main" data-d="again">Print again</button>`:'<span></span>'}</div>`,
+  open(`${top(halt?'Printer stopped':'Print stopped')}<p class="name long bad">${esc(e.title)}</p><p class="muted long">${esc(halt&&!e.unsafe?'The heaters and motors are off.':e.what)}</p>${stepList(steps)}${e.known&&t?`<details><summary>Full message</summary><p class="muted long">${esc(t)}</p></details>`:''}<div class="two"><button class="b" data-d="msgs">Messages</button>${halt?`<button class="b ${e.unsafe?'':'main'}" data-d="go">Restart</button>`:againOf()?`<button class="b main" data-d="again">Print again</button>`:'<span></span>'}</div>`,
     {msgs(){ close(); msgs() },go(){ close(); say('The printer did not restart',rpc('printer.firmware_restart')) },again(){ askPrint(againOf()) }});
   live=()=>{ if(halt?v.p!='halt':v.live) close() };
 }
@@ -1014,7 +1032,7 @@ async function filesWindow(){
 }
 function msgsWindow(){
   const l=errors.slice().reverse(), halt=v.p=='halt'?String((s.webhooks||{}).state_message||'').trim():'', now=Date.now()/1000;
-  open(top('Messages')+(halt?`<p class="bad" style="font-weight:600">The printer has stopped</p><p class="muted" style="white-space:pre-line;overflow-wrap:anywhere">${esc(halt)}</p>`:'')+(l.length?l.map(m=>`<div class="msg"><p class="${m.time>seenTo?'bad':''}" style="overflow-wrap:anywhere">${esc(short(m.text))}</p><p class="muted">${new Date(m.time*1000).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</p></div>`).join(''):halt?'':'<p class="muted">No messages.</p>')+`<p class="muted" style="margin-top:14px;font-size:14px">Device page ${esc(BUILD)}</p>`);
+  open(top('Messages')+(halt?`<p class="bad" style="font-weight:600">The printer has stopped</p><p class="muted" style="white-space:pre-line;overflow-wrap:anywhere">${esc(halt)}</p>`:'')+(l.length?l.map(m=>`<div class="msg">${helped(m,m.time>seenTo)}<p class="muted">${new Date(m.time*1000).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</p></div>`).join(''):halt?'':'<p class="muted">No messages.</p>')+`<p class="muted" style="margin-top:14px;font-size:14px">Device page ${esc(BUILD)}</p>`);
   // Read here is read on the touchscreen too
   if(v.news){ seenTo=now; rpc('server.database.post_item',{namespace:'m1d_screen',key:'messages_seen',value:now}).catch(()=>{}); draw() }
 }

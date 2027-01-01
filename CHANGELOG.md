@@ -2,6 +2,13 @@
 
 Versions below 1.0 are betas. Version 1.0 will be the first full version. On the touchscreen, you see the words in bold.
 
+## 0.1.11 Beta
+
+### Better
+
+- **A temperature fault names the part that was too hot.** You also see its limit and what to do. If the sensor is the likely cause, the message says so. Only tested in a simulation so far. [Heater cutoff](https://chrisgbrown.com/m1d-unleashed/heater-safety-cutoff)
+- The Device page shows the same message only once in Messages
+
 ## 0.1.10 Beta
 
 ### New

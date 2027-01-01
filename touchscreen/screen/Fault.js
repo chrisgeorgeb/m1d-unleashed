@@ -76,12 +76,16 @@ var pauses = [
     [/T(\d)'s temperature reading is wrong/, "The T$1 temperature is not correct", "The printer does not use a toolhead with an incorrect temperature.",
         ["Take T$1 out of its dock.", "Look for dirt or damage on its contacts.", "Put T$1 back. Then touch Resume."]]
 ]
+// A temperature above its limit: a heater could still be on, or the sensor gives an incorrect value. So no restart at once
+var tooHot = ["Switch the printer off. A heater could still be on.", "When it is cool, look for damage on the heater, the sensor and the wires.",
+    "If there is no damage, switch the printer on. Watch the temperature.", "If this occurs again, switch the printer off and do not use it."]
 var stops = [
     [/Move out of range/, "A move was out of range", "The file moves a toolhead outside the area that the printer can use.", ["Make sure that the slicer uses the M1D printer profile.", "Slice the model again."]],
     [/Extrude below minimum temp/, "The nozzle was too cold", "The printer does not push filament through a cold nozzle.", ["Make sure that the file sets a nozzle temperature.", "Slice the model again."]],
     [/M112|emergency stop|webhooks request/i, "The emergency stop was used", "", ["Make sure that the toolheads can move freely.", "Touch Restart. Then open Control and touch Home axes."]],
     [/Heater (\S+) not heating at expected rate/, "$1 did not heat correctly", "", ["Let the printer become cool.", "Look at the heater and sensor wires.", "Touch Restart. Then open Control and touch Home axes."]],
-    [/ADC out of range|(?:MCU|Heater) .*(?:sensor|thermistor)/i, "A temperature sensor does not work correctly", "", ["Look for a loose plug or a broken sensor wire.", "Touch Restart. Then open Control and touch Home axes."]],
+    [/ADC out of range/i, "A temperature was out of range", "The printer stopped. The cause could be a heater, a sensor or a wire.", tooHot, null, true],        // without the name of the sensor
+    [/(?:MCU|Heater) .*(?:sensor|thermistor)/i, "A temperature sensor does not work correctly", "", ["Look for a loose plug or a broken sensor wire.", "Touch Restart. Then open Control and touch Home axes."]],
     [/(?:Communication timeout during homing|homing stopped, because a control board)/i, "The homing stopped", "A control board answered too late.", ["Start the print again.", "If this occurs again, switch the printer off and on."]],
     [/Lost communication/i, "A control board does not answer", "", ["Switch the printer off. Wait 10 seconds.", "Look for a loose cable.", "Switch the printer on."]],
     [/Timer too close/i, "A control board received a command too late", "", ["Touch Restart. Then open Control and touch Home axes.", "If this occurs again, switch the printer off and on."]],
@@ -89,9 +93,27 @@ var stops = [
     [/not connected|startup/i, "The printer software does not run", "", ["Wait one minute.", "If this page stays, touch Restart."]]
 ]
 function heater(name) { return name === "heater_bed" ? "The bed" : name === "extruder" ? "The T0 nozzle" : /Nozzle_(\d)/.test(name) ? "The T" + /Nozzle_(\d)/.exec(name)[1] + " nozzle" : name }
-// { title, what, steps, known }
+// "Sensor 'heater_generic Nozzle_3' temperature 330.2 not in range -273.150:325.000"
+function part(name) {
+    var n = /Nozzle_(\d)/.exec(name)
+    return n ? "toolhead " + n[1] : name === "extruder" ? "toolhead 0" : name === "heater_bed" ? "the bed" : /chamber/i.test(name) ? "the chamber" : /host/i.test(name) ? "the control board" : "a sensor"
+}
+function outOfRange(text) {
+    var m = /Sensor '([^']+)' temperature (-?[\d.]+) not in range (-?[\d.]+):(-?[\d.]+)/i.exec(text)
+    if (!m) return null
+    var p = part(m[1]), is = Number(m[2]), most = Number(m[4])
+    // One decimal when the value and the limit would look equal
+    var least = Number(m[3]), limit = is > most ? most : least, places = Math.round(is) === Math.round(limit) ? 1 : 0
+    var measured = "The sensor measured " + is.toFixed(places).replace(/\.0$/, "") + "\u00b0. "
+    if (is > most) return { title: p === "a sensor" ? "A temperature was too high" : p.charAt(0).toUpperCase() + p.slice(1) + " was too hot", what: measured + "The limit is " + Math.round(most) + "\u00b0. The printer stopped.", steps: tooHot, act: null, known: true, hot: true }
+    // The first step is to switch the printer off here too, so Restart isn't the main button
+    return { title: "Temperature sensor fault" + (p === "a sensor" ? "" : ": " + p.replace("the ", "")), what: measured + "The printer stopped.", steps: ["Switch the printer off.", "Look for a loose plug or a broken sensor wire.", "Switch the printer on. Then open Control and touch Home axes."], act: null, known: true, hot: true }
+}
+// { title, what, steps, known, hot }
 function explain(text, list) {
     text = String(text || "").trim()
+    var range = list === stops ? outOfRange(text) : null
+    if (range) return range
     var plain = text.replace(/(T\d) \([^)]*\)/g, "$1")         // "T0 (at its sensors), T3 (empty)" is a list too
     var small = function(s) { return s.charAt(0).toLowerCase() + s.slice(1) }      // the screen writes the first letter large
     for (var i = 0; i < list.length; i++) {
@@ -100,7 +122,7 @@ function explain(text, list) {
         var one = (m[1] || m[2] || "").replace(/ \([^)]*\)/g, "")
         if (list === stops) one = heater(one)
         var put = function(s) { return s.replace(/\$1/g, one).replace("for T0 into the AFS", "into the T0 hole at the left") }      // T0 has no feeder
-        return { title: put(list[i][1]), what: put(list[i][2]), steps: list[i][3].map(put), act: list[i][4] || null, known: true }
+        return { title: put(list[i][1]), what: put(list[i][2]), steps: list[i][3].map(put), act: list[i][4] || null, known: true, hot: list[i][5] === true }
     }
     var cut = /^(.{8,70}?)(?:[.!?:] +|\s*\n\s*)([\s\S]+)$/.exec(text)
     return { title: cut ? cut[1] : text.length > 70 ? "The printer reported a problem" : text, what: cut ? cut[2] : text.length > 70 ? text : "", steps: [], act: null, known: false }

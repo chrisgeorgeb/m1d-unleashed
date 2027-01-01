@@ -30,7 +30,7 @@ Fault {
                 "Touch Restart. Then open Control and touch Home axes." ] }
         }
         var e = F.explain(cause || "The printer gave no reason", F.stops)
-        if (e.known) e.what = "The heaters and motors are off." + (page.was ? " This print cannot continue." : "")
+        if (e.known && !e.hot) e.what = "The heaters and motors are off." + (page.was ? " This print cannot continue." : "")
         return e
     }
     full: own ? cause || "No message" : ""
@@ -45,7 +45,7 @@ Fault {
         Btn { width: page.own ? 239 : 364; height: 72; icon: page.own ? "list-checks" : "info"; label: page.own ? "What to do" : "Full message"; onTapped: page.own = !page.own }
         // For the few faults that Restart doesn't clear
         Btn { visible: page.own; width: 239; height: 72; icon: "rotate-ccw"; label: "Restart the software"; onTapped: { qmlWebSocketClient.systemServiceRestart("klipper"); wait.show("Restarting the printer software") } }
-        Btn { width: page.own ? 240 : 364; height: 72; kind: "main"; icon: "refresh-cw"; label: "Restart"; onTapped: { qmlWebSocketClient.sendGcode("FIRMWARE_RESTART"); wait.show("Starting again") } }
+        Btn { width: page.own ? 240 : 364; height: 72; kind: page.o.hot === true ? "plain" : "main"; icon: "refresh-cw"; label: "Restart"; onTapped: { qmlWebSocketClient.sendGcode("FIRMWARE_RESTART"); wait.show("Starting again") } }
     }
     Rectangle {
         visible: page.starts; width: 738; height: 460; color: T.bg
