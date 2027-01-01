@@ -76,6 +76,7 @@ Tested on one Sovol M1D with firmware 1.8.6:
 - **Endurance:** 500 changes in a row passed, with T0 included. After them, the printer was 0.05 mm off when it homed again. 100 changes at Standard also passed, with an average of 14 s.
 - **Self-Test:** the System, Fan, Axis Movement, Bed Sensor and Filament Selector tests passed.
 - **Calibration:** all seven calibrations ran to the end.
+- **Heater cutoff:** tested on the bed and all seven nozzles with a lowered limit. Each time, the control board shut the printer down when the heater went above it.
 
 The [status list](https://chrisgbrown.com/m1d-unleashed/status-and-settings#status-of-each-upgrade) shows which features have only been tested in a simulation.
 
