@@ -39,7 +39,7 @@ Versions below 1.0 are betas. Version 1.0 will be the first full version. On the
 ### New
 
 - **Toolhead Offsets can measure 3 or 5 times.** The printer saves the middle value, and asks you if the runs don't agree. The first setting is still one run. Only tested in a simulation so far. [Toolhead Offsets](https://chrisgbrown.com/m1d-unleashed/toolhead-offsets)
-- **A test print shows if the toolheads line up.** Touch the lines that meet, and the touchscreen can correct the offsets. Only tested in a simulation so far. [Toolhead Alignment Test](https://chrisgbrown.com/m1d-unleashed/toolhead-alignment-test)
+- **A test print shows if the toolheads line up.** Touch the lines that meet, and the touchscreen can correct the offsets. [Toolhead Alignment Test](https://chrisgbrown.com/m1d-unleashed/toolhead-alignment-test)
 - **The Device page works on your phone.** Open it in the browser and put it on the home screen. It works in your home network. Not tested on a real phone yet. [On your phone](https://chrisgbrown.com/m1d-unleashed/device-page#on-your-phone)
 
 ### Better

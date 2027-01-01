@@ -74,7 +74,7 @@ Tested on one Sovol M1D with firmware 1.8.6:
 
 - **Toolhead changes:** more than 3,000 at Fast, in prints and tests, with no failures. The average is 4.6 s. Changes to and from T0 are not counted.
 - **Endurance:** 500 changes in a row passed, with T0 included. After them, the printer was 0.05 mm off when it homed again. 100 changes at Standard also passed, with an average of 14 s.
-- **Self-Test:** the System, Fan, Axis Movement, Bed Sensor and Filament Selector tests passed.
+- **Self-Test:** seven of the eight tests passed. The Object Detection test has only run in a simulation.
 - **Calibration:** all seven calibrations ran to the end.
 - **Heater cutoff:** tested on the bed and all seven nozzles with a lowered limit. Each time, the control board shut the printer down when the heater went above it.
 
