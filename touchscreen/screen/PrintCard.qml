@@ -129,7 +129,7 @@ Rectangle {
     }
     Row {
         x: 14; y: 190; spacing: 10
-        Btn { visible: card.mode === "test" && !!card.t.stop; width: card.inner; height: 72; kind: "stop"; icon: "square"; label: card.t.stopping ? "Stopping" : "Stop"; enabled: !card.t.stopping; onTapped: ui.askStopTrial() }
+        Btn { visible: card.mode === "test" && !!card.t.stop; width: card.inner; height: 72; kind: card.t.moves ? "plain" : "stop"; icon: "square"; label: card.t.stopping ? "Stopping" : "Stop"; enabled: !card.t.stopping; onTapped: ui.askStopTrial() }
         Btn { visible: card.mode === "tested"; width: (card.inner - 10) / 2; height: 72; icon: "info"; label: "Details"; enabled: card.t.page !== ""; onTapped: ui.open(card.t.page) }
         Btn { visible: card.mode === "tested"; width: (card.inner - 10) / 2; height: 72; kind: "main"; label: "OK"; onTapped: ui.trialOver = null }
         // With an error, Stop is on the error page

@@ -22,11 +22,16 @@ Rectangle {
     readonly property var map: done && o.map ? o.map : []
     readonly property var temps: done && o.grid ? o.grid : []
     readonly property bool cards4: on && o.first === true && list.length > 0         // the First Test: FirstCards.qml
-    readonly property bool side: list.length > 0 || figures.length > 0
+    readonly property var boxes: on ? o.boxes || [] : []
+    readonly property var speeds: done && o.speeds ? o.speeds : null
+    readonly property var changes: done && o.changes ? o.changes : null
+    readonly property bool own: speeds !== null || changes !== null      // a result with a page of its own
+    readonly property bool side: !own && (list.length > 0 || figures.length > 0)
     // A result has no number and no bar below its box: the box goes down to the lower edge of OK.
     // Without anything at the right it is wide, and OK is as wide
     readonly property bool flat: done && !side && parts.length === 0 && (temps.length === 0 || !o.why)
-    readonly property int deep: done && side && !logs ? 348 : 236
+    readonly property int deep: done && side && !logs && !offers ? 348 : 236
+    readonly property var values: done && !own ? o.values || [] : []       // what the tests found: ValueRow.qml
     readonly property color tint: o.how === "good" ? T.ok : o.how === "bad" ? T.bad : o.how === "hot" ? T.hot : T.muted
     function up(x) { x = String(x || ""); return x.charAt(0).toUpperCase() + x.slice(1) }
     function ok() { var e = ui.fullEnd; ui.fullEnd = null; if (e && e.leave) e.leave(); if (e && (e.how !== "good" || e.more) && e.page) ui.open(e.page) }
@@ -34,25 +39,31 @@ Rectangle {
     color: T.bg
     MouseArea { anchors.fill: parent }
     Txt { x: 30; y: 18; width: 540; height: 44; size: 34; bold: 600; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 24; text: T.wide(over.o.title) }
-    Txt { x: 30; y: 62; width: 540; height: 32; size: 23; bold: 600; color: over.done ? over.tint : over.o.you ? T.push : T.hot; text: over.on && over.o.stopping ? over.o.after : over.up(T.wide(over.o.line)) }
+    Txt { x: 30; y: 62; width: over.own ? 794 : 540; height: 32; size: 23; bold: 600; color: over.done ? over.tint : over.o.you ? T.push : T.hot; text: over.on && over.o.stopping ? over.o.after : over.up(T.wide(over.o.line)) }
     EStop { visible: over.on && over.o.risky === true; x: 610; y: 18 }
     Rectangle {
-        visible: !over.cards4 && over.parts.length === 0 && over.temps.length === 0; x: 30; y: 108; width: over.side ? 500 : 794; height: over.deep; radius: 14; color: T.panel
+        visible: !over.cards4 && over.parts.length === 0 && over.temps.length === 0 && !over.own; x: 30; y: 108; width: over.side ? 500 : 794; height: over.deep; radius: 14; color: T.panel
         Art { visible: over.on && !scene.has; anchors.horizontalCenter: parent.horizontalCenter; y: over.tells ? 16 : 49; scale: over.tells ? 1.05 : 1.55; kind: over.o.art || "wait"; look: over.o.id === "job" && over.o.art !== "home" ? ui.artLook : 1; nth: over.o.nth === undefined ? -1 : over.o.nth; going: !over.o.still }
         Scene {
             id: scene
-            visible: over.on && has; anchors.horizontalCenter: parent.horizontalCenter; y: over.tells ? -36 : 0; scale: over.tells ? 0.66 : 1
+            visible: over.on && has; x: over.boxes.length ? 156 - width / 2 : (parent.width - width) / 2; y: over.boxes.length ? -28 : over.tells ? -36 : 0; scale: over.boxes.length ? 0.6 : over.tells ? 0.66 : 1
             kind: over.o.id !== "job" && over.o.art === "x0" ? "home" : over.o.art || "any"; nth: over.o.nth === undefined ? -1 : over.o.nth; going: !over.o.still
         }
-        Txt { visible: over.tells; x: 22; y: 160; width: parent.width - 44; height: 72; size: 21; fontSizeMode: Text.Fit; minimumPixelSize: 18; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; maximumLineCount: 3; text: !over.tells ? "" : !over.guide ? T.wide(over.o.about) : T.wide(over.o.text + (over.o.heats ? " Now " + ui.heat(ui.heads[0]) : "")) }
+        Txt { visible: over.tells; x: over.boxes.length ? 14 : 22; y: 160; width: over.boxes.length ? 284 : parent.width - 44; height: over.boxes.length ? 66 : 72; size: over.boxes.length ? 19 : 21; fontSizeMode: Text.Fit; minimumPixelSize: 18; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; maximumLineCount: 3; text: !over.tells ? "" : !over.guide ? T.wide(over.o.about) : T.wide(over.o.text + (over.o.heats ? " Now " + ui.heat(ui.heads[0]) : "")) }
+        StepBoxes { visible: over.boxes.length > 0; x: 312; y: 12; width: 176; columns: 1; tall: (212 - 6 * (over.boxes.length - 1)) / Math.max(1, over.boxes.length); values: true; beside: true; list: over.boxes }
         Heights { id: scanned; visible: over.map.length > 1; rows: over.map; anchors.fill: parent
             Mesh3D { id: hill; x: 6; y: 6; width: 488; height: over.o.why ? 270 : 336; largest: 1.05; page: scanned.known ? scanned : null; onLarger: ui.meshFull.show(scanned, hill) }
             Txt { x: 22; y: 280; width: 456; height: 60; size: 20; wrapMode: Text.WordWrap; maximumLineCount: 2; horizontalAlignment: Text.AlignHCenter; color: over.o.how === "bad" ? T.bad : T.text; text: T.wide(over.o.why || "") }
         }
         Column {
-            visible: over.done && over.map.length < 2; width: parent.width - 60; anchors.centerIn: parent; spacing: 14
-            Image { x: (parent.width - 84) / 2; width: 84; height: 84; source: !over.done ? "" : over.o.how === "good" ? T.okIcon : over.o.how === "bad" ? T.icon("x") : over.o.how === "" ? T.icon("minus") : "icons/triangle-alert" + (T.lit ? "-od" : "-o") + ".png"; smooth: true; mipmap: true }
-            Txt { width: parent.width; size: 23; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; maximumLineCount: 3; text: T.wide(over.o.why || "") }
+            visible: over.done && over.map.length < 2; width: parent.width - 60; x: 30; y: (parent.height - 78 * over.values.length - height) / 2; spacing: over.values.length ? 6 : 14
+            readonly property int big: over.values.length === 0 ? 84 : over.logs ? 40 : 64
+            Image { visible: !(over.logs && over.values.length > 1); x: (parent.width - width) / 2; width: parent.big; height: width; source: !over.done ? "" : over.o.how === "good" ? T.okIcon : over.o.how === "bad" ? T.icon("x") : over.o.how === "" ? T.icon("minus") : "icons/triangle-alert" + (T.lit ? "-od" : "-o") + ".png"; smooth: true; mipmap: true }
+            Txt { width: parent.width; size: 23; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; maximumLineCount: 4; fontSizeMode: Text.Fit; minimumPixelSize: 18; height: Math.min(implicitHeight, over.logs && over.values.length > 1 ? 66 : 112); text: T.wide(over.o.why || "") }
+        }
+        Column {
+            x: 12; anchors.bottom: parent.bottom; anchors.bottomMargin: 12; spacing: 8
+            Repeater { model: over.values.length; ValueRow { width: over.side ? 476 : 770; kind: over.values[index] || "" } }
         }
     }
     Rectangle {
@@ -120,11 +131,18 @@ Rectangle {
     Btn { visible: over.buttons.length > 0; x: 824 - over.wide; y: 360; width: over.wide; height: 96; size: over.three ? 24 : 28; kind: "main"; label: over.buttons.length ? over.buttons[0][1] : ""; onTapped: over.o.press(over.buttons[0][0]) }
     Btn { visible: over.three; x: 299; y: 360; width: over.wide; height: 96; size: 24; label: over.three ? over.buttons[1][1] : ""; onTapped: over.o.press(over.buttons[1][0]) }
     Btn {
-        visible: over.on; x: over.three ? 30 : over.buttons.length ? 248 : 542; y: 360; width: over.wide; height: 96; size: 28; kind: over.guide ? "cancel" : "stop"; icon: "x"
+        visible: over.on; x: over.three ? 30 : over.buttons.length ? 248 : 542; y: 360; width: over.wide; height: 96; size: 28; kind: over.guide ? "cancel" : over.o.risky === true ? "plain" : "stop"; icon: "x"       // red is only for the emergency stop, where there is one
         label: ui.halting ? "Stopping" : over.o.stopping ? "Stopping" : "Cancel"; enabled: !over.o.stopping && !ui.halting && !!over.o.cancel; onTapped: over.o.cancel()
     }
     // Something failed: its logs can go to us
     readonly property bool logs: done && ui.hasLogs && o.how === "bad" && parts.length === 0 && temps.length === 0
     Btn { visible: over.logs; x: 30; y: 360; width: over.flat ? 392 : 500; height: 96; size: 24; icon: "arrow-up-from-line"; label: "Send Logs"; sub: "Helps to find the cause"; onTapped: { over.ok(); ui.open("sendlogs") } }
-    Btn { visible: over.done; x: !over.flat ? 542 : over.logs ? 432 : 30; y: 360; width: !over.flat ? 282 : over.logs ? 392 : 794; height: 96; size: 28; kind: "main"; label: "OK"; onTapped: over.ok() }
+    ChangeResult { visible: over.changes !== null; x: 30; y: 108; r: over.changes || ({}); onClose: ui.fullEnd = null; onNext: { var n = longer ? 500 : r.count || 50; ui.fullEnd = null; ui.testCount = n; ui.testNew = true; ui.open("torture") } }
+    SpeedResult { visible: over.speeds !== null; x: 30; y: 108; r: over.speeds || ({}); used: ui.fastestUsed; advised: ui.fastestIsFast ? "Fast" : "Custom"
+        onClose: ui.fullEnd = null
+        onNext: if (used) { ui.fullEnd = null; ui.testNew = true; ui.open("torture") } else ui.useFastest() }
+    // The selector test found a faster speed
+    readonly property bool offers: done && o.offer === true && ui.selectorBetter && !logs
+    Btn { visible: over.offers; x: 30; y: 360; width: over.flat ? 502 : 500; height: 96; size: 28; kind: "main"; icon: "check"; label: "Use " + Math.round(ui.selectorFound) + " mm/s"; onTapped: { ui.useSelector(); over.ok() } }
+    Btn { visible: over.done && !over.own; x: over.offers ? 542 : !over.flat ? 542 : over.logs ? 432 : 30; y: 360; width: over.offers || !over.flat ? 282 : over.logs ? 392 : 794; height: 96; size: 28; kind: over.offers ? "plain" : "main"; label: over.offers ? "Not now" : "OK"; onTapped: over.ok() }
 }

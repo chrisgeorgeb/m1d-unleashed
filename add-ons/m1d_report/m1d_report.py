@@ -51,11 +51,14 @@ LIST = STATE + 'package/add-ons/m1d_report/messages.json'
 MOST_LOG = 4000000                                          # bytes of the log in one look
 DAY = 86400.
 
+LATE = r"Timer too close(?!' shutdown)"
+
 # What a message is about. Klipper's and Sovol's words, or those of plain_messages. The number
 # of a toolhead is taken from the first group. None: no fault
 CAUSES = [
     (None, r"Shutdown due to (?:webhooks|M112)|Emergency stop"),
-    ('timer_too_close', r"Timer too close"),
+    # Not the advice of the noise cancelling: "... instead of a 'Timer too close' shutdown"
+    ('timer_too_close', LATE),
     ('board_lost', r"Lost communication with MCU|Unable to connect|Serial connection closed"),
     ('temperature_reading', r"ADC out of range|T(\d) thermistor fault|T(\d)'s temperature reading"),
     ('heater', r"not heating at expected rate"),
@@ -64,7 +67,9 @@ CAUSES = [
     ('internal', r"Internal error"),
     ('pick_up', r"Failed to grab nozzle T(\d)|GRAB T(\d) failed|T(\d) couldn't be picked up|"
                 r"GRAB T(\d): slot already empty|T(\d) can't be picked up"),
-    ('put_back', r"Failed to place nozzle T(\d)|PLACE T(\d):|T(\d) couldn't be put back|"
+    # Not Sovol's messages while it tries again, and not "direct place success"
+    ('put_back', r"Failed to place nozzle T(\d)|PLACE T(\d): (?:slot already|no reliably|all slots full but|ALL RETRIES)|"
+                 r"PLACE T(\d) failed|T(\d) couldn't be put back|"
                  r"T(\d) can't be put back"),
     ('heads_out', r"[Mm]ultiple hotends|multiple slots empty|More than one (?:head|dock)|"
                   r"Nozzle state abnormal|No empty slot|can't tell which head"),
@@ -678,7 +683,7 @@ class M1dReport:
         if state in ('error', 'shutdown'):
             found += self.held
             self.held = []
-        late = [m.end() for m in re.finditer(r'^.*Timer too close', log, re.M)]
+        late = [m.end() for m in re.finditer('^.*' + LATE, log, re.M)]
         if late:
             found.append((begin + late[0], dict(cause='timer_too_close', times=len(late))))
         waits, self.waits = self.waits, []

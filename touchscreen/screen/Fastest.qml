@@ -39,9 +39,9 @@ Item {
         id: tops
         anchors.right: parent.right; anchors.rightMargin: page.on ? 224 : 0; spacing: 10
         Btn { visible: !page.on && page.any && !page.explain && !page.came; width: 70; icon: "info"; onTapped: page.explain = true }
-        Btn { visible: !page.on && page.t.can_continue === true; label: "Continue"; enabled: start.enabled; onTapped: page.send(" CONTINUE=1") }
+        Btn { visible: !page.on && page.t.can_continue === true; label: "Continue"; enabled: start.enabled; onTapped: if (page.r.state === "check") ui.checkWant = page.r.finished; else page.send(" CONTINUE=1") }
         Btn {
-            id: start; width: page.on || page.t.can_continue === true ? 120 : 190; kind: page.on ? "stop" : page.result && !page.explain ? "plain" : "main"; icon: page.on ? "" : page.result ? "refresh-cw" : "play"; label: page.on ? (page.t.stopping ? "Stopping" : "Stop") : page.result ? "Test again" : page.t.can_continue === true ? "Start" : "Start"
+            id: start; width: page.on || page.t.can_continue === true ? 120 : 190; kind: page.on ? "plain" : page.result && !page.explain ? "plain" : "main"; icon: page.on ? "" : page.result ? "refresh-cw" : "play"; label: page.on ? (page.t.stopping ? "Stopping" : "Stop") : page.result ? "Test again" : page.t.can_continue === true ? "Start" : "Start"
             enabled: page.on ? !page.t.stopping : ui.ready && !ui.printing && !ui.busy && ui.free
             onTapped: if (page.on) ui.askStopTrial(); else page.send("")
         }
@@ -52,10 +52,10 @@ Item {
             visible: page.any; x: 18; y: 12; width: 702; spacing: 4
             Txt { visible: !page.on; size: 19; color: T.muted; text: page.r.finished > 0 ? "Last test: " + T.when(page.r.finished) : "Last test" }
             Txt { width: 702; size: 26; bold: 600; color: page.on ? T.text : page.failed ? T.bad : page.r.state === "passed" || page.limited ? T.ok : T.hot
-                  text: page.on ? (ui.trial ? ui.trial.line : "") : page.result ? (page.used ? "In use: " : "Recommended speed: ") + page.advised : page.r.state === "passed" ? "Finished" : page.failed ? "It stopped at a problem" : "Stopped" }
+                  text: page.on ? (ui.trial ? ui.trial.line : "") : page.result ? (page.used ? "In use: " : "Recommended speed: ") + page.advised : page.r.state === "passed" ? "Finished" : page.failed ? "It stopped at a problem" : page.r.state === "check" ? "It waits for your check" : "Stopped" }
             Txt { width: 702; visible: text !== ""; wrapMode: Text.WordWrap; maximumLineCount: 2; size: 19; color: T.muted
                   text: page.on ? (ui.trial ? ui.trial.count + (page.t.seconds_left > 0 ? "    " + ui.about(page.t.seconds_left) : "") : "") : page.r.state === "limit" ? page.sentence(T.tools(page.r.problem)) + ". " + ((page.r.advice || [])[0] || "") + ". Look at the docks before you home."
-                        : page.limited ? "Found the limit. " + page.advised + " stays 20% below the best step that passed." : page.r.state === "stopped" ? (/you stopped it/i.test(page.r.problem) ? "" : sentence(page.r.problem) + ". ") + "The toolhead change speed is as before." : page.r.problem ? sentence(page.r.problem) + (page.failed && page.r.setting && page.r.value != null ? ", at " + ui.settingName(page.r.setting).toLowerCase() + " " + ui.settingValue(page.r.setting, page.r.value) : "") : page.result ? "All steps passed." + (page.r.average ? " " + page.r.average.toFixed(1) + " s for each toolhead change." : "") : "" }
+                        : page.limited ? "Found the limit. " + page.advised + " uses the last step that passed." + (page.r.count > 0 ? " " + page.r.count + " random toolhead changes passed at these values." : "") : page.r.state === "check" ? page.sentence(T.wide(T.tools(page.r.problem))) + ". Touch Continue to see what to check." : page.r.state === "stopped" ? (/you stopped it/i.test(page.r.problem) ? "" : sentence(page.r.problem) + ". ") + "The toolhead change speed is as before." : page.r.problem ? sentence(page.r.problem) + (page.failed && page.r.setting && page.r.value != null ? ", at " + ui.settingName(page.r.setting).toLowerCase() + " " + ui.settingValue(page.r.setting, page.r.value) : "") : page.result ? (page.r.count > 0 ? page.r.count + " random toolhead changes passed at these values" : "All steps passed") + (page.r.average ? ", " + page.r.average.toFixed(1) + " s each." : ".") : "" }
         }
     }
     // After a problem: what to do by hand, in the words of the test

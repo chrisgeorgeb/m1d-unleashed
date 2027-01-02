@@ -98,6 +98,14 @@ def result(b, name, data):
     with open(b.home + '/klipper/klippy/extras/' + name + '.saved', 'w') as f: json.dump(data, f)
 LIMIT = {'steps': [{'setting': 'swap_accel', 'value': 5000, 'error': 1.6, 'passed': False}], 'setting': 'swap_accel', 'value': 5000, 'from': 1, 'to': 6, 'done': 0, 'count': 0,
          'retries': 0, 'bumps': 0, 'late_commands': 0, 'position_error': 1.6, 'state': 'failed', 'finished': 5, 'problem': 'the T1 to T6 left-right motor lost its place by 1.6 mm'}
+def t_put_back():
+    b, s = printer(); cause = s.space['cause_of']
+    for l in ('PLACE T4 verify FAILED: slot4=0(need 1) (slot=0 lock=1) -> Phase2 purge=3', 'PLACE T4 purge 1/3 -> re-verify', 'PLACE T4: 3 purges exhausted -> Phase3 SAFE_XY_HOME',
+              'PLACE T4 retry 1/3: SAFE_XY_HOME -> re-place', 'PLACE T4: all slots full, no nozzle on hotend, direct place success'): s.line('// ' + l); assert cause(l)[0] == 'unknown', l
+    s.look(); assert not errors(s), 'it only tries again'
+    for l in ('Failed to place nozzle T4 after retries', 'PLACE T4: ALL RETRIES exhausted -> FAULT', 'E4 PLACE T4 failed: no retries left, tool change aborted', 'PLACE T4: slot already occupied, cannot place',
+              'PLACE T4: no reliably attached nozzle, cannot place', 'PLACE T4: all slots full but nozzle lock did not open', "T4 couldn't be put back"): assert cause(l) == ('put_back', 4), l
+    s.line('!! Failed to place nozzle T4 after retries'); s.look(); assert [r['cause'] for r in errors(s)] == ['put_back']
 def t_failed_test():
     b, s = printer(); result(b, 'head_limit_test', dict(LIMIT, finished=4)); s.look()
     got = errors(s); assert len(got) == 1 and got[0]['cause'] == 'test' and got[0]['error'] == 'head_limit_test', got
@@ -239,6 +247,10 @@ def t_faults():
     t = trace(b, message='ValueError: 10.0.0.9'); s.write(t[:150]); s.look(); n = len(s.waits())
     s.write(t[150:]); s.look(); assert len(s.waits()) == n + 1 and s.waits()[-1]['error'] == 'ValueError', s.waits()
     s.write('MCU x: Timer too close\n' * 3); s.look(); assert (s.waits()[-1]['cause'], s.waits()[-1]['count']) == ('timer_too_close', 3)
+    # The advice of the noise cancelling only names it. The console shows it too
+    n, advice = len(s.waits()), "phase_correction: advice: the link 'nozzle_mcu' (CAN) cannot carry the full correction (x); step compression coarsened to 50.0 us instead of a 'Timer too close' shutdown. The print continues. "
+    s.write(advice + '\n'); s.line('// ' + advice); s.look(); assert len(s.waits()) == n and [x['count'] for x in s.waits() if x.get('cause') == 'timer_too_close'] == [3], s.waits()
+    s.write(advice + "\nMCU 'mcu' shutdown: Timer too close\n"); s.look(); assert [x['count'] for x in s.waits() if x.get('cause') == 'timer_too_close'] == [4], s.waits()
     # Klipper began a new log
     os.rename(s.log, s.log + '.1'); s.write(trace(b, message='OSError: x')); s.look(); assert s.waits()[-1]['error'] == 'OSError'
     private(s)

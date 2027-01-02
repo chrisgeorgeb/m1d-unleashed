@@ -45,6 +45,7 @@ STATE = HOME + '/m1d-unleashed-state/'
 YOURS = STATE + 'yours/'                # the owner's settings, as last seen
 PACKAGE = STATE + 'package'             # this package, for an update from the touchscreen
 DOWNLOADS = STATE + 'downloads/'        # software of others that a part builds on, as fetched
+DOWNLOAD_PAUSE = float(os.environ.get('M1D_DOWNLOAD_PAUSE', 5))     # seconds before another try
 KLIPPY_PYTHON = os.environ.get('M1D_PYTHON', HOME + '/klippy-env/bin/python')
 FACTORY = HOME + '/patch/config/'      # Sovol's own copies, replaced by each update
 VERSION_FILE = os.environ.get('M1D_VERSION_FILE', '/usr/local/etc/sovol_app.ini')
@@ -118,6 +119,9 @@ START_WAIT = float(os.environ.get('M1D_START_WAIT', '120'))
 
 class Stop(Exception):
     pass
+
+class NoDownload(Stop):
+    """The software of others didn't arrive. Another try can work"""
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
@@ -760,14 +764,19 @@ class Fetched:
             print("Downloading %s from %s ..." % (self.about['title'], self.about['url']), flush=True)
             by_hand = ("Run the install again when the printer has internet, or put the file from"
                        " that address, as %s, in %s first" % (self.about['name'], HERE + '/downloads/'))
-            try:
-                data = self._load()
-            except Exception as e:
-                raise Stop("%s couldn't be downloaded (%s). %s" % (self.about['title'], e, by_hand))
+            for left in (2, 1, 0):
+                try:
+                    data = self._load()
+                    break
+                except Exception as e:
+                    if not left:
+                        raise NoDownload("%s couldn't be downloaded (%s). %s"
+                                         % (self.about['title'], e, by_hand))
+                    time.sleep(DOWNLOAD_PAUSE)
             try:
                 files, self.archive = self._changed(data), data
             except Exception as e:
-                raise Stop("the download of %s isn't the version that this package was made for"
+                raise NoDownload("the download of %s isn't the version that this package was made for"
                            " (%s). Nothing of it was installed" % (self.about['title'], e))
         out = {self.folder + f: x for f, x in files.items()}
         out.update((self.folder + f, x) for f, x in self._try(files).items())
@@ -1624,6 +1633,13 @@ def cmd_install(pkg, args):
         except Stop as e:
             if n in args.with_:
                 raise
+            # It works on this printer now, so a slow line must not take it away
+            if isinstance(e, NoDownload) and n in printer.state.get('add_ons', []) \
+                    and pkg.fetched[n].is_ours():
+                print("NOTE: %s." % (e.args[0].rstrip('.'),))     # the touchscreen shows the next line
+                raise Stop("%s needs a download from GitHub, and it didn't arrive. Nothing was"
+                           " changed. Check the internet, then install again"
+                           % (pkg.add_ons[n]['title'].split(',')[0],))
             print("NOTE: left out %s, because %s." % (n, e.args[0]))
             chosen.remove(n)
     lines = pkg.all_of('moonraker', chosen)

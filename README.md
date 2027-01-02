@@ -24,7 +24,7 @@ It installs on top of Sovol's own firmware, keeps your calibration, and can be r
 - **[Clear messages](https://chrisgbrown.com/m1d-unleashed/clear-error-messages)**<br>If something goes wrong, the screen tells you what happened and what to do.
 - **[Print details](https://chrisgbrown.com/m1d-unleashed/finish-time-and-print-control)**<br>See the layer, the finish time, the next toolhead and the filament that is still needed.
 - **[Filament mapping](https://chrisgbrown.com/m1d-unleashed/print-setup)**<br>Compare the colours of a file with the filament you have loaded, and swap toolheads without slicing again.
-- **[My Filaments](https://chrisgbrown.com/m1d-unleashed/new-touchscreen#what-is-new)**<br>A library of your spools with their type, colour and weight.
+- **[My Filaments](https://chrisgbrown.com/m1d-unleashed/new-touchscreen#my-filaments)**<br>Your own filament library: save your spools with their type, colour and weight.
 - **[Bed mesh in 3D](https://chrisgbrown.com/m1d-unleashed/bed-mesh-and-print-preparation#see-the-bed-in-3d)**<br>See the shape of your bed. The printer stores a mesh for each bed temperature.
 
 ### [Faster tool changes](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes)

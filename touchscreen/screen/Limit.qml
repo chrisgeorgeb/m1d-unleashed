@@ -14,7 +14,7 @@ Item {
     Head { title: "Speed Limit Test"; back: ui.back; }
     EStop { visible: page.on; anchors.right: parent.right; height: 70 }
     Btn {
-        visible: page.on; anchors.right: parent.right; anchors.rightMargin: 224; kind: "stop"; width: 160; label: page.t.stopping ? "Stopping" : "Stop"; enabled: !page.t.stopping
+        visible: page.on; anchors.right: parent.right; anchors.rightMargin: 224; width: 160; label: page.t.stopping ? "Stopping" : "Stop"; enabled: !page.t.stopping
         onTapped: ask.sure("Stop the test?", "It cannot continue from here later.", "Stop test", "Continue",
                            function() { qmlWebSocketClient.sendGcode("SPEED_LIMIT_STOP") }, function() { return page.on && !page.t.stopping })
     }

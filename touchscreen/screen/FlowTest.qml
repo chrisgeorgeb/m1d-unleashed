@@ -90,6 +90,7 @@ Item {
     function begin() {
         ask.show("Is the bed empty?", "T" + head + " prints the " + (isFlow ? "flow" : "K factor") + " test at " + temp + "\u00b0, with the bed at " + bed + "\u00b0" + (isFlow ? "" : " and flow " + say("flow", useFlow)) + ". It takes about " + minutes(kind, step) + " minutes, plus the usual print start.", "Print", "Cancel",
                  function() { qmlWebSocketClient.sendGcode((isFlow ? "FLOW_TEST" : "K_TEST") + " HEAD=" + head + " TEMP=" + temp + " BED=" + bed + " FLOW=" + (isFlow ? flow : useFlow).toFixed(3) + (isFlow ? "" : " K=" + k.toFixed(3)) + " STEP=" + step.toUpperCase()) })
+        ask.prints = true
     }
 
     Head { title: page.ends ? "Your Result" : page.reads ? (page.now.kind === "flow" ? "Touch the Best Disc" : page.now.shape === "lines" ? "Touch the Most Even Line" : "Touch the Sharpest Corner") : "Flow and K Factor"; works: true; back: page.reads ? function() { page.fresh = true } : page.sets && page.came ? function() { page.explain = true } : ui.back

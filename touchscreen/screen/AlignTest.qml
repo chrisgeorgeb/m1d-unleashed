@@ -42,6 +42,7 @@ Item {
     function begin() {
         var line = "ALIGN_PRINT HEADS=" + chosen.join(",") + " TEMPS=" + list(hot, 0) + " FLOWS=" + list(flow, 3) + " KS=" + list(k, 3) + " BED=" + bed
         ask.show("Is the bed empty?", T.names(chosen.map(function(n) { return "T" + n })) + " print the scales. This takes about " + minutes + " minutes, plus the usual print start. No setting changes.", "Print", "Cancel", function() { page.later = false; qmlWebSocketClient.sendGcode(line) })
+        ask.prints = true
     }
 
     // ---- The reading: from a photo, or set by hand on one page

@@ -16,13 +16,15 @@ Item {
            note: page.results ? page.date !== "" ? "Last result: " + jobs.low(page.date) : "From before this screen kept the date" : ui.whyNot !== "" ? ui.noStart : page.o.off || page.o.bad || (page.late ? "Due: " + page.o.due : ""); noteColor: page.results ? T.muted : ui.whyNot !== "" || page.late ? T.hot : page.o.bad ? T.bad : T.muted }
     Row {
         id: tops; anchors.right: parent.right
-        Btn { width: 150; kind: "main"; icon: page.results ? "refresh-cw" : "play"; label: page.results ? "Do again" : "Start"; enabled: ui.whyNot === "" && page.o.off === "" && page.o.id !== ""; onTapped: jobs.run([page.o]) }
+        spacing: 8
+        Btn { visible: page.results && page.o.id === "selector" && ui.selectorBetter; width: 200; kind: "main"; icon: "check"; label: "Use " + Math.round(ui.selectorFound) + " mm/s"; enabled: ui.ready && !ui.printing; onTapped: ui.useSelector() }
+        Btn { visible: !(page.results && page.o.id === "selector" && ui.selectorBetter); width: 150; kind: "main"; icon: page.results ? "refresh-cw" : "play"; label: page.results ? "Do again" : "Start"; enabled: ui.whyNot === "" && page.o.off === "" && page.o.id !== ""; onTapped: jobs.run([page.o]) }
     }
     TestInfo {
         visible: !page.results; y: 80; art: page.visible ? jobs.pictures[page.o.id] || "any" : "any"
         what: page.choice ? "Measures the position of each nozzle. More runs find a wrong measurement." : page.o.why || ""; when: page.choice ? "" : page.o.again ? "Do it a" + page.o.again.slice(1) : ""
         facts: [["clock", jobs.lasts(page.o.seconds)]].concat(page.o.still ? [] : [["heater", "Empty the bed"]]).concat(page.o.facts || []).concat(page.o.id === "noise" || page.o.id === "shake" ? [["activity", "This is loud"]] : [])
-            .concat(page.o.sovol !== undefined ? [["refresh-cw", "Printer software restarts"]] : []).concat(page.cal || page.o.id === "object" ? [] : [["info", "Changes no setting"]]).concat(page.o.note ? [["info", page.o.note]] : [])
+            .concat(page.o.sovol !== undefined ? [["refresh-cw", "Printer software restarts"]] : []).concat(page.cal || page.o.id === "object" || page.o.id === "selector" ? [] : [["info", "Changes no setting"]]).concat(page.o.note ? [["info", page.o.note]] : [])
         offers: page.got !== null; last: page.date !== "" ? page.date : "Date not known"; lastColor: page.o.bad ? T.bad : T.muted
         onResults: page.results = true
         Row {       // Toolhead Offsets: how many runs

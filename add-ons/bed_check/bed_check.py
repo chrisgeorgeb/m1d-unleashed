@@ -1,4 +1,4 @@
-# Is the bed clear? Sovol M1D, version 9.
+# Is the bed clear? Sovol M1D, version 10.
 #
 # Replaces Sovol's foreign object detection. Before a print it takes one photo with the
 # printer's light on. A small network marks the plate and what lies on it. At first it
@@ -47,6 +47,9 @@ CLEAR, OBJECT = .35, .65    # below: it looks clear. above: something is there
 UNSURE = .5             # what a photo gets at least if it can't show that the bed is clear
 SURE = .9               # an answer against a guess this sure gets a second look
 QUICK = 2.              # s. It doesn't learn from an answer that came faster
+SAID_HOLDS = 1800.      # s. So long it believes a person who said that the bed is empty
+SAID_MOST = 7200.       # s. Each clear look gives it that time again, at most so long
+SAID_PRINT = 300.       # s. And for the start of a print, once
 NEEDED = 30             # answers before it can stop asking
 RIGHT = 20              # and so many guesses in a row must be right
 PARTS = 5               # and so many finished parts seen, without a miss
@@ -99,6 +102,9 @@ class BedCheck:
         self.late = None        # takes an answer while it looks, with no question open
         self.cancelling = False # Klipper's own cancel or restart is on its way
         self.passed_at = None
+        self.said_at = None     # when a person said last that the bed is empty
+        self.seen_at = 0.       # when the camera agreed last
+        self.said_print = False # that page starts a print now, and it is not used yet
         self.cooled = {}        # head: the temperature it had
         self.trail = []         # the looks of this check, from high to low
         self.error = ""
@@ -107,6 +113,8 @@ class BedCheck:
         for name, handler, desc in (
                 ('BED_CHECK', self.cmd_BED_CHECK,
                  "Look at the bed and ask if it is clear (runs before homing)"),
+                ('BED_IS_CLEAR', self.cmd_BED_IS_CLEAR,
+                 "A person has just said that the bed is empty"),
                 ('BED_CHECK_TEST', self.cmd_BED_CHECK_TEST,
                  "Look at the bed now. Nothing moves, nothing is asked"),
                 ('BED_CHECK_TRAIN', self.cmd_BED_CHECK_TRAIN,
@@ -420,6 +428,8 @@ class BedCheck:
         # LIMIT: after so many seconds the answer is 'nobody'
         self.number += 1
         words = KINDS[kind]
+        if kind == 'step':      # it can tell a person to put something on the bed
+            self._say(False)
         title, text = title or words[0], text or words[1]
         self.question = question = {
             'number': self.number, 'answer': None, 'kind': kind, 'title': title,
@@ -526,6 +536,7 @@ class BedCheck:
             'answers': (question or self.late or {}).get('answers', []),
             'starts_in': starts_in,     # s. None: it waits with no time limit
             'in_print': self._in_print(), 'heads_cooled': bool(self.cooled),
+            'said_clear': self._said(eventtime, self._in_print()),
             'learning': {'mode': self._mode(),
                          'answers': len(self.saved['answers']), 'needed': NEEDED,
                          'always_ask': self.saved['always_ask'],
@@ -536,6 +547,28 @@ class BedCheck:
                                      if self.training else ""),
                             'waits': bool(question) and self.training is not None}}
         return status
+
+    # --- a person said it already ---------------------------------------------
+    # Another page has just asked if the bed is empty. Then the camera still looks before
+    # each homing, but it asks only if it sees something or is not sure.
+    def _said(self, now, in_print=False):
+        if self.said_at is None:
+            return False
+        if in_print:
+            return self.said_print and now < self.said_at + SAID_PRINT
+        return now < min(self.seen_at + SAID_HOLDS, self.said_at + SAID_MOST)
+
+    def _say(self, clear, for_print=False):
+        self.said_at = self.seen_at = self.reactor.monotonic()
+        self.said_print = for_print
+        if not clear:
+            self.said_at = None
+
+    def cmd_BED_IS_CLEAR(self, gcmd):
+        # PRINT=1: that page starts a print now. Without it each print start asks
+        for_print = bool(gcmd.get_int('PRINT', 0, minval=0, maxval=1))
+        if not self._in_print():
+            self._say(True, for_print)
 
     # --- before a print -------------------------------------------------------
     def _already_done(self, now):
@@ -574,18 +607,25 @@ class BedCheck:
         gcmd.respond_info("Bed check: looking at the bed")
         res, answer = self._check_open()
         if answer == 'stop':
+            self._say(False)
             self._stop(gcmd)
         guess, self.error = self._guess(res), res.get('error') or ""
         if self.error:
             gcmd.respond_info("Bed check: no photo, because %s" % (self.error,))
         if res.get('doubt'):
             gcmd.respond_info("Bed check: not sure, because %s" % (res['doubt'],))
-        always = self.saved['always_ask'] or self._mode() != 'ready'
+        in_print = self._in_print()
+        said = self._said(self.reactor.monotonic(), in_print)
+        self.said_print = False
+        always = ((self.saved['always_ask'] or self._mode() != 'ready')
+                  and not said)
         if guess == 'clear' and not always and before is None:
             gcmd.respond_info("Bed check: clear")
+            if said:
+                self.seen_at = self.reactor.monotonic()
         else:
             alone = (self.start_alone > 0. and before is None and guess == 'clear'
-                     and self._in_print())
+                     and in_print)
             answer, seconds = self._ask('clear', res,
                                         limit=self.start_alone if alone else None)
             if answer == 'nobody':
@@ -608,6 +648,7 @@ class BedCheck:
                     self._count(guess, answer)      # new guess
                 if answer == 'clear':
                     self._learn(res, before)
+            self._say(answer == 'clear')
             if answer == 'object':
                 answer, seconds = self._ask('remove', res)
                 if answer == 'done':
@@ -647,6 +688,8 @@ class BedCheck:
             self.complete_at = eventtime
         if state != 'complete':
             self.complete_at = None
+        if self.was in ('printing', 'paused') and state not in ('printing', 'paused'):
+            self._say(False)        # a print leaves something on the bed
         self.was = state
         if self.complete_at is not None and eventtime > self.complete_at + 5.:
             self.complete_at = None
@@ -691,6 +734,8 @@ class BedCheck:
         always = gcmd.get_int('ALWAYS_ASK', None, minval=0, maxval=1)
         if on is not None:
             self.saved['on'] = bool(on)
+            if not on:
+                self._say(False)
         if always is not None:
             self.saved['always_ask'] = bool(always)
         if forget or on is not None or always is not None:
@@ -868,10 +913,10 @@ class Bed:
             with np.load(self._file()) as f:
                 # Numbers from another model would mean nothing to this one
                 if np.array_equal(f['first'], self.first):
-                    self.last = f['last']
                     tested = f['tested'] if 'tested' in f else f['things'] * 0
                     self.examples = [(f['x%d' % i], 2 if tested[i] else int(t))
                                      for i, t in enumerate(f['things'])]
+                    self._fit()     # the file can be from an older version
         except (OSError, ValueError, KeyError, zipfile.BadZipFile):
             pass
 
@@ -1123,6 +1168,20 @@ class Bed:
         clear = sum(1 for x, t in self.examples if not t)
         examples = [e for e in self.examples if clear >= (0, FIRST, SOME)[e[1]]]
         self.last = self.first
+        # A clear bed that the model itself calls clear has nothing to teach. It would only
+        # make it see less of small things. It counts as soon as the other answers would
+        # make the model see something there
+        limit = np.log(CLEAR / (1. - CLEAR))
+        used = [t > 0 for x, t in examples]
+        for i in range(4):
+            more = [u or bool((x @ self.last).max() >= limit)
+                    for u, (x, t) in zip(used, examples)]
+            if more == used and i:
+                break
+            used = more
+            self._solve([e for e, u in zip(examples, used) if u])
+
+    def _solve(self, examples):
         if not examples:
             return
         scale = 1. / (np.vstack([self.things, self.empty]).std(0) + .05)
@@ -1144,7 +1203,12 @@ class Bed:
             yy, mm = np.concatenate(y), np.concatenate(much)
             off = (last - self.first) / scale
             p = 1. / (1. + np.exp(-np.clip(xx @ (last / scale), -30, 30)))
-            slope = xx.T @ (mm * (p - yy)) + PULL * off
+            # Without an answer the model stays as it came: take off what its own numbers
+            # alone would change
+            n0 = len(self.things) + len(self.empty)
+            p0 = 1. / (1. + np.exp(-np.clip(xx[:n0] @ (self.first / scale), -30, 30)))
+            slope = (xx.T @ (mm * (p - yy)) + PULL * off
+                     - xx[:n0].T @ (mm[:n0] * (p0 - yy[:n0])))
             bend = ((xx * (mm * p * (1. - p) + 1e-6)[:, None]).T @ xx
                     + PULL * np.eye(len(last)))
             last = last - np.clip(np.linalg.solve(bend, slope), -2., 2.) * scale

@@ -21,7 +21,7 @@ Item {
         var m = /^(?:Fetching|Picking up|Changing to|Selecting|Getting) T(\d)/.exec(ui.doing || (ui.work || {}).title || "")
         return m ? Number(m[1]) : -1
     }
-    readonly property string file: kind === "job" || (kind === "heads" && target >= 0) ? "Job" : files[kind] || ""
+    readonly property string file: kind === "job" || (kind === "heads" && target >= 0) ? "Job" : /^check-/.test(kind) ? "Check" : files[kind] || ""
     readonly property bool has: file !== ""      // no picture for the other kinds: Art.qml has them
     width: 500; height: 236; clip: true
     onKindChanged: t = 0

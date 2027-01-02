@@ -2,6 +2,21 @@
 
 Versions below 1.0 are betas. Version 1.0 will be the first full version. On the touchscreen, you see the words in bold.
 
+## 0.1.14 Beta
+
+### Better
+
+- **Reports count only toolhead changes that really failed.** If the printer puts a toolhead back after another try, reports leave it out. Only tested in a simulation so far. [Reports](https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports)
+- **You are asked only once if the bed is clear.** Before a test, the camera still looks, and asks if it isn't sure. Only tested in a simulation so far. [Foreign Object Detection](https://chrisgbrown.com/m1d-unleashed/foreign-object-detection)
+- **The speed test gives the last speed that passed.** The Toolchange Swap Speed Test no longer takes off a margin, and it skips one drive that it has already done. Only tested in a simulation so far. [Toolchange Swap Speed Test](https://chrisgbrown.com/m1d-unleashed/toolchange-swap-speed-test)
+- **The Filament Selector Test finds the best speed of your AFS.** Your printer uses Sovol's 30 mm/s for the selector until you run the test and take its result. Only tested in a simulation so far. [Filament selector](https://chrisgbrown.com/m1d-unleashed/faster-tool-changes#the-filament-selector)
+- **Self-Test goes on after a failed test.** You get the whole result in one go. After a failed movement, it first shows you what to look at, and waits for you. The Toolchange Swap Speed Test does the same. Only tested in a simulation so far. [Self-Test](https://chrisgbrown.com/m1d-unleashed/self-test#the-result)
+- Motor noise cancelling no longer gives a false message about "can0" during toolhead changes. Only tested in a simulation so far. [Motor noise cancelling](https://chrisgbrown.com/m1d-unleashed/motor-noise-cancelling)
+- Tests, print statistics and reports no longer count a note from motor noise cancelling as a command that came too late. Only tested in a simulation so far
+- Foreign Object Detection keeps its eye for small things: answers about beds that it already sees as clear no longer change what it has learned. Only tested in a simulation so far
+- If an update can't download the file that motor noise cancelling needs, it stops, and the version you have stays. Only tested in a simulation so far. [Motor noise cancelling](https://chrisgbrown.com/m1d-unleashed/motor-noise-cancelling)
+- My Filaments has its own guide: add, use, change and remove a spool. [My Filaments](https://chrisgbrown.com/m1d-unleashed/new-touchscreen#my-filaments)
+
 ## 0.1.13 Beta
 
 ### New

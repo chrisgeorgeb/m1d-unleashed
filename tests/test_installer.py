@@ -97,7 +97,8 @@ class Box:
             args += ('--no-screen',)
         env = dict(os.environ, M1D_HOME=self.home, M1D_START_WAIT='1',
                    M1D_MOONRAKER='http://127.0.0.1:%d' % PORT, M1D_VERSION_FILE=self.d + '/version',
-                   M1D_ROOT=self.d + '/root', M1D_SYSTEMCTL=self.d + '/systemctl', **self.env)
+                   M1D_ROOT=self.d + '/root', M1D_SYSTEMCTL=self.d + '/systemctl',
+                   M1D_DOWNLOAD_PAUSE='0', **self.env)
         r = subprocess.run([sys.executable, '-B', self.pkg + '/m1d.py'] + list(args),
                            env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.out = r.stdout.decode()
@@ -765,6 +766,21 @@ def t_fetch_fails():
     b = fetch_box()                                         # Sovol changed what it works with
     open(b.home + '/' + sorted(b.man['add_ons']['noise_cancelling']['needs'])[0], 'a').write('#')
     b.ok('install'); assert skipped() and "wasn't made for" in b.out, b.out
+def t_fetch_fails_in_update():
+    """A new version of a part that works now, and no internet: nothing is taken away"""
+    for bad in (None, b'<html>no</html>'):
+        b = fetch_box(); b.ok('install'); assert b.there()
+        shutil.rmtree(b.c + '../../m1d-unleashed-state/downloads', ignore_errors=True)
+        p = b.pkg + '/add-ons/noise_cancelling/new.py'
+        open(p, 'w').write('new = 2\n')
+        b.x['ours']['new.py'] = b.x['sha256']['new.py'] = m1d.sha(b'new = 2\n')
+        b.man['version'] = '99.0.0'; b.save()
+        good = open(b.archive, 'rb').read()
+        os.remove(b.archive) if bad is None else open(b.archive, 'wb').write(bad)
+        before = b.all()
+        b.no('Nothing was changed', 'install'); assert b.all() == before, set(b.all()) ^ set(before)
+        open(b.archive, 'wb').write(good)
+        b.ok('install'); assert b.there()['new.py'] == b'new = 2\n', b.out
 def t_fetch_not_ours():
     """The original, put there by the owner, stays as it is"""
     for link in (False, True):

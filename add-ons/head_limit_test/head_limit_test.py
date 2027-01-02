@@ -1,5 +1,6 @@
 # Find the fastest safe head change of a Sovol M1D.
-# Version 3. After a slip it homes once more. If two homings in a row don't agree, the
+# Version 4. The first travel step counts as passed if the last acceleration step has
+# done the same drive. After a slip it homes once more. If two homings in a row don't agree, the
 # speed isn't the cause, and it says so. Sovol's
 # homing switches the T1 to T6 left-right motor off for a moment, so its carriage can
 # shift then. The advice says at which value it stopped, in words for the touchscreen too.
@@ -10,16 +11,19 @@
 #     slips above the lowest value shows the limit, and the test goes on below it
 #  2. the speed into the docks, one change at a time. X and Y are homed after
 #     every second change
-#     A failure here ends the test, because somebody has to look at the docks. Above
-#     the lowest value it is a result too: the limit of this printer
+#     A failure here switches the motors and the heaters off, and the state is
+#     "check": "ask" says what somebody has to look at. Nothing moves until
+#     HEAD_LIMIT_TEST BED=EMPTY CONTINUE=1. Then it homes, and goes on below the
+#     value that failed
 #  3. every pair of heads is changed once at the result
-# The result is 20% below the best value that passed, if a higher one failed. It is
+# The result is the last value that passed, if a higher one failed. It is
 # never above the level "fast", and never below the lowest value of the test.
 # HEAD_LIMIT_STOP ends it after the current step. HEAD_LIMIT_SAVE keeps the result as
 # the level "tuned" of head_change_speed. Nothing is kept without it.
 #
 # After a failure the heaters and the motors are off. HEAD_LIMIT_TEST BED=EMPTY
-# CONTINUE=1 goes on, and stays below the value that failed.
+# CONTINUE=1 goes on, and stays below the value that failed. A failure at the lowest
+# value is a fault, and the test can't go on.
 #
 # What it can't see: how well a head is seated (no sensor), wear of the docks, and one
 # front-back motor that slips while the one with the switch doesn't. So it never
@@ -30,7 +34,7 @@
 # [head_limit_test] section.
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import json, logging, os, random, time
+import json, logging, os, random, re, time
 
 MOTORS = {'stepper_x': "T0's left-right motor",
           'dual_carriage': "the T1 to T6 left-right motor",
@@ -45,12 +49,11 @@ STEPS = {'swap_accel': [5000, 6000, 7000, 8000, 9000, 10000],
 ORDER = ['swap_accel', 'travel_speed', 'dock_speed']
 WORDS = {'swap_accel': "acceleration", 'travel_speed': "travel speed",
          'dock_speed': "docking speed", 'seat_speed': "seating speed"}
-MARGIN = .8               # of the best value that passed, if a higher one failed
-ROUND = {'swap_accel': 100, 'travel_speed': 60, 'dock_speed': 60}
 DOCK_GROUP = 2            # changes between two homings at a docking step
 CONFIRM_GROUP = 14        # changes between two homings in the last part
 NUDGES_MORE = 1           # extra lock nudges allowed over the first dock step
-LATE = 'Timer too close'
+# Not the advice of the noise cancelling, "... instead of a 'Timer too close' shutdown"
+LATE = re.compile("Timer too close(?!' shutdown)")
 BUMP = 'Collision avoidance ignored'
 # Seconds, for the time left, with the homings in them (one takes about 13 s)
 DRIVE_TIME, CHANGE_TIME, CONFIRM_TIME = 80., 18., 7.
@@ -65,6 +68,10 @@ class Problem(Exception):
     pass
 
 class Slip(Problem):
+    pass
+
+class Bump(Problem):
+    # Sovol's collision sensor felt something
     pass
 
 class Late(Problem):
@@ -108,7 +115,7 @@ class LogWatch(logging.Handler):
     def emit(self, record):
         try:
             msg = record.getMessage()
-            if LATE in msg:
+            if LATE.search(msg):
                 self.late += 1
             if msg.startswith(BUMP):
                 self.bumps += 1
@@ -147,6 +154,7 @@ class HeadLimitTest:
         self.phase = None           # drive, dock or confirm
         self.setting = self.value = None
         self.driven = {}
+        self.proven = {}            # (acceleration, travel speed): error, of drives that passed
         self.speeds = None          # what the changes run at now
         self.steps = []             # {'setting':, 'value':, 'error':, 'passed':}
         self.done = self.count = 0  # changes in the last part
@@ -160,6 +168,8 @@ class HeadLimitTest:
         self.error = None
         self.checks = []            # each homing with each motor, for the file only
         self.problem, self.advice, self.result = '', [], None
+        self.ask = None             # what somebody has to look at before it goes on
+        self.resumed = False
         self.places = None
         self.unchecked = False      # has anything moved since the last homing?
     # What the printer says
@@ -239,8 +249,10 @@ class HeadLimitTest:
             self.found, self.failed = {}, {}
         self.stop_reason = None
         self._reset('homing', heads, seed)
-        self.total = self._time_left()
-        minutes = self.total / 60.
+        if go_on and self.last.get('state') == 'check':
+            self._resume()
+        self.total = self._time_left() / max(.01, 1. - self.share)
+        minutes = self._time_left() / 60.
         gcmd.respond_info(
             "Head limit test: about %d minutes, order %d. It is loud. Stay beside"
             " the printer. HEAD_LIMIT_STOP ends it after the current step, and the"
@@ -270,7 +282,7 @@ class HeadLimitTest:
         gcmd.respond_info("To go back: HEAD_CHANGE_SPEED LEVEL=FAST, MIDDLE or STOCK")
     def _take_last(self):
         last = self.last or {}
-        if last.get('state') not in ('failed', 'stopped'):
+        if last.get('state') not in ('failed', 'stopped', 'check'):
             return False
         def values(name):
             v = last.get(name)
@@ -278,6 +290,15 @@ class HeadLimitTest:
                     if k in STEPS and isinstance(x, (int, float))}
         self.found, self.failed = values('found'), values('failed')
         return bool(self.found or self.failed)
+    def _resume(self):
+        # Somebody has looked. What passed before still counts
+        last, self.resumed = self.last, True
+        self.steps = [dict(x) for x in last.get('steps') or []]
+        self.share = min(.99, float(last.get('share') or 0.))
+        self.normal_nudges, self.normal_bumps = last.get('normal') or (None, None)
+        for x in self.steps:
+            if x['setting'] == 'swap_accel' and x['passed']:
+                self.proven[x['value'], STEPS['travel_speed'][0]] = x['error']
     def _at_lowest(self, failed):
         return any([failed.get(n, 1e9) <= STEPS[n][0] for n in STEPS])
     def _handle_ready(self):
@@ -294,9 +315,16 @@ class HeadLimitTest:
         def func(gcmd):
             if self.is_running():
                 before(gcmd)
+            elif name == 'SDCARD_PRINT_FILE':
+                self._print_starts()
             base(gcmd)
         self.gcode.register_command(name, func,
                                     desc=self.gcode.gcode_help.get(name))
+    def _print_starts(self):
+        # The check isn't the next thing any more, and there is a part on the bed. The
+        # last result stays "check", so CONTINUE=1 still works after the print
+        if self.state == 'check':
+            self.state, self.ask = 'idle', None
     def _refuse(self, gcmd):
         raise gcmd.error("The head limit test is running. HEAD_LIMIT_STOP ends it")
     def _before_step(self, gcmd):
@@ -345,10 +373,9 @@ class HeadLimitTest:
         logging.getLogger().removeHandler(self.log)
         if state == 'failed':
             self._note_failure(failure)
-            if self._is_limit(failure):
-                state = 'limit'
-                self.result = self._result()
             self.advice = self._what_now(failure)
+            if self._can_go_on(failure):
+                state, self.ask = 'check', self._what_to_check(failure)
         self._clean_up(state)
         self._finish(state, problem)
     def _check_after_stop(self):
@@ -419,6 +446,14 @@ class HeadLimitTest:
             steps = self._ladder(name)
             while steps:
                 value = self.value = steps[0]
+                pair = (speeds['swap_accel'], value) if name == 'travel_speed' \
+                    else (value, speeds['travel_speed'])
+                if pair in self.proven:
+                    # The acceleration steps have done this same drive already
+                    self.error = self.proven[pair]
+                    self._passed(name, value)
+                    steps.pop(0)
+                    continue
                 try:
                     self._drive_step(dict(speeds, **{name: value}), gentle)
                 except Slip as e:
@@ -435,6 +470,7 @@ class HeadLimitTest:
                     speeds['swap_accel'] = self._best('swap_accel')
                     self.driven = dict(speeds)
                     continue
+                self.proven[pair] = self.error
                 self._passed(name, value)
                 steps.pop(0)
             speeds[name] = self._best(name)
@@ -475,29 +511,26 @@ class HeadLimitTest:
                 back = self.to_head
                 self._check_place()
                 self._select(back, rng)
-            self.times.append(self._change(head, rng))
+            # T0 has no dock: the head on the carriage stays there while T0 is in use. So
+            # the time counts only if one head goes back and another one is fetched
+            held = (self._heads_out() or [None])[0]
+            taken = self._change(head, rng)
+            if head and held not in (None, head):
+                self.times.append(taken)
             self.done += 1
         self._check_place()
         self.result = self.speeds
     def _best(self, name):
-        # What to use, from the best value that passed
-        best = self.found[name]
-        if name in self.failed:
-            best = max(STEPS[name][0],
-                       int(best * MARGIN) // ROUND[name] * ROUND[name])
-        return min(best, int(self.levels.get_fast()[name]))
-    def _result(self):
-        res = {name: self._best(name) for name in ORDER}
-        res['seat_speed'] = self.speeds['seat_speed']
-        return res
-    def _is_limit(self, failure):
-        # A failure above the lowest value is the limit of this printer, no fault
+        # What to use: the last value that passed
+        return min(self.found[name], int(self.levels.get_fast()[name]))
+    def _can_go_on(self, failure):
+        # A failure above the lowest value is the limit of this printer, no fault. The
+        # test goes on below it, after somebody has looked at the docks
         return (isinstance(failure, Problem)
                 and not isinstance(failure, (Late, Unsteady))
-                and self.phase in ('dock', 'confirm')
+                and (self.phase in ('dock', 'confirm') or isinstance(failure, Bump))
                 and not self.printer.is_shutdown()
-                and self.value is not None and not self._at_lowest(self.failed)
-                and all([name in self.found for name in ORDER]))
+                and self.value is not None and not self._at_lowest(self.failed))
     def _limit_found(self, name, value, problem):
         self.steps.append({'setting': name, 'value': value,
                            'error': self.error, 'passed': False})
@@ -514,6 +547,8 @@ class HeadLimitTest:
             raise Problem("even the lowest %s failed. Repair the printer first"
                           % (WORDS[name],))
         found = self.found.get(name, 0)
+        if self.resumed and found:
+            return [v for v in steps if v > found]
         first = max([v for v in steps if v <= found] or steps[:1])
         return [v for v in steps if v >= first]
     def _passed(self, name, value):
@@ -557,7 +592,7 @@ class HeadLimitTest:
                 self._script("%s\nG90\n%s\nM400\n%s" % (
                     hard, '\n'.join(lines[i:i+14]), self.usual))
                 if self.log.bumps > bumps:
-                    raise Problem("the collision sensor felt a bump")
+                    raise Bump("the collision sensor felt a bump")
             self.part += DRIVE_TIME / 2.
         self._check_place()
     # Head changes
@@ -595,7 +630,7 @@ class HeadLimitTest:
             if self.log.late > late:
                 raise Late("a command came too late for the printer's boards")
             if self.log.bumps > bumps and self.normal_bumps == 0:
-                raise Problem("the collision sensor felt a bump at T%d" % (head,))
+                raise Bump("the collision sensor felt a bump at T%d" % (head,))
         if head:
             self.held = head
         return taken
@@ -748,10 +783,10 @@ class HeadLimitTest:
                          " again")
         elif self.value is None:
             lines.append("Find the cause, then start the test again")
-        elif self._is_limit(failure):
-            lines.append("It failed at %s %s. That is the limit of this printer, and"
-                         " the result is below it. First test the result with the"
-                         " Toolhead Change Test: 50 changes, then 500"
+        elif self._can_go_on(failure):
+            lines.append("It failed at %s %s. That is the limit of this printer. After"
+                         " your check, HEAD_LIMIT_TEST BED=EMPTY CONTINUE=1 homes and"
+                         " goes on below it"
                          % (WORDS[self.setting], plain(self.setting, self.value)))
         elif self._at_lowest(self.failed):
             lines.append("It failed at the lowest %s of the test (%s), so it can't"
@@ -763,6 +798,39 @@ class HeadLimitTest:
                          " that value" % (WORDS[self.setting],
                                           plain(self.setting, self.value)))
         return lines
+    def _what_to_check(self, failure):
+        # The same for the touchscreen: short, the most important first, with the
+        # toolhead and the kind of picture
+        out = self._heads_out()
+        locked = self._status('nozzle_changer').get('lock_status') == 'LOCKED'
+        head = self.to_head or self.from_head or (out or [None])[0]
+        look, picture = [], 'dock'
+        if len(out) > 1:
+            look.append("Put %s back in their docks by hand" % (head_list(out),))
+            picture, head = 'out', out[0]
+        elif out and not locked:
+            look.append("Hold T%d, it can fall. Put it back in its dock" % (out[0],))
+            picture, head = 'out', out[0]
+        elif out:
+            look.append("Check that T%d is straight on the carriage" % (out[0],))
+            picture, head = 'carriage', out[0]
+        else:
+            look.append("Check that each toolhead is fully in its dock")
+        place = self._status('toolhead').get('position')
+        if place is not None and place[1] > 301.:
+            look.append("Pull the carriage gently to the front")
+            # "free": no toolhead comes with it
+            picture = {'dock': 'free', 'carriage': 'pull'}.get(picture, picture)
+        if isinstance(failure, Slip):
+            if failure.motor.startswith('stepper_y'):
+                look.append("Move the gantry to the front. The two sides must be level")
+                picture = 'gantry' if picture in ('dock', 'carriage') else picture
+            look.append("Check that nothing touches the belts or the tubes")
+        else:
+            look.append("Remove loose filament from the dock%s" % (
+                " of T%d" % (head,) if head else "s",))
+        return {'head': head, 'picture': picture, 'look': look,
+                'next': {n: self.found[n] for n in ORDER if n in self.found}}
     def _clean_up(self, state):
         if self.printer.is_shutdown():
             return
@@ -781,7 +849,7 @@ class HeadLimitTest:
         except Exception:
             logging.exception("head_limit_test: end")
         each(self._limits(*self.before))
-        if state not in ('failed', 'limit'):
+        if state not in ('failed', 'check'):
             return
         # Sovol's macros may have ended halfway. Nothing here moves anything
         each("TURN_OFF_HEATERS")
@@ -803,7 +871,8 @@ class HeadLimitTest:
         return {'steps': [dict(s) for s in self.steps], 'found': dict(self.found),
                 'failed': dict(self.failed), 'result': self.result,
                 'verdict': self._verdict(), 'problem': self.problem,
-                'advice': list(self.advice), 'setting': self.setting,
+                'advice': list(self.advice), 'ask': self.ask,
+                'normal': [self.normal_nudges, self.normal_bumps], 'setting': self.setting,
                 'value': self.value, 'from': self.from_head, 'to': self.to_head,
                 'done': self.done, 'count': self.count, 'retries': self.retries,
                 'nudges': self.nudges, 'bumps': self.log.bumps,
@@ -813,22 +882,15 @@ class HeadLimitTest:
                             if self.times else None)}
     def _finish(self, state, problem):
         self.problem = problem
-        self.last = dict(self._figures(), state=state, finished=int(time.time()))
+        self.last = dict(self._figures(), state=state, finished=int(time.time()),
+                         share=self._done_share())
         self.state, self.phase = state, None
         self._write_saved()
         lines = []
-        if state in ('passed', 'limit'):
-            if state == 'passed':
-                lines.append("Head limit test finished. Every pair of heads changed"
-                             " without a fault, %.1f s on average"
-                             % (self.last['average'],))
-            else:
-                lines.append("Head limit test found the limit at %s %s: %s" % (
-                    WORDS[self.setting], plain(self.setting, self.value), problem))
-                lines.append("The heaters and motors are off, and your speeds are as"
-                             " before")
-                lines += self.advice
-                lines.append("The result:")
+        if state == 'passed':
+            lines.append("Head limit test finished. Every pair of heads changed"
+                         " without a fault, %.1f s on average"
+                         % (self.last['average'],))
             lines += ["%s: %s" % (WORDS[n].capitalize(), plain(n, self.result[n]))
                       for n in ORDER]
             lines.append({
@@ -840,6 +902,12 @@ class HeadLimitTest:
             lines.append("HEAD_LIMIT_SAVE keeps this as the tuned level and uses it."
                          " Without it, nothing changes. Then test it:"
                          " HEAD_TORTURE_TEST COUNT=50, and after that COUNT=500")
+        elif state == 'check':
+            lines.append("Head limit test found the limit at %s %s: %s" % (
+                WORDS[self.setting], plain(self.setting, self.value), problem))
+            lines.append("It waits for your check. The heaters and motors are off, and"
+                         " your speeds are as before")
+            lines += self.advice
         elif state == 'stopped':
             lines.append("Head limit test stopped: %s. Your speeds are as before"
                          % (problem,))
@@ -887,6 +955,9 @@ class HeadLimitTest:
                     # The part of a step that is finished counts too
                     left += steps * shared * CHANGE_TIME
             elif order < 1:
+                if name == 'travel_speed' and now < STEPS[name][0] < top:
+                    # The last acceleration step that passed proves it too
+                    steps -= 1
                 left += steps * DRIVE_TIME
         pairs = len(heads) * (len(heads) - 1)
         left += max(0, pairs - self.done) * CONFIRM_TIME
@@ -899,6 +970,8 @@ class HeadLimitTest:
         return round(self.share, 3)
     def get_status(self, eventtime):
         running = self.is_running()
+        if self._status('print_stats').get('state') in ('printing', 'paused'):
+            self._print_starts()
         res = self._figures()
         res.update({
             'state': self.state, 'running': running, 'phase': self.phase,
@@ -908,7 +981,7 @@ class HeadLimitTest:
             'seconds_left': int(self._time_left()) if running else None,
             'share': self._done_share() if running else None,
             'can_continue': (not running and bool(self.last)
-                             and self.last.get('state') in ('failed', 'stopped')
+                             and self.last.get('state') in ('failed', 'stopped', 'check')
                              and bool(self.last.get('found')
                                       or self.last.get('failed'))
                              and not self._at_lowest(self.last.get('failed')

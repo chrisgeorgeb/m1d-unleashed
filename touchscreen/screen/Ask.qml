@@ -13,11 +13,15 @@ Rectangle {
     property var middle: null
     property var other: null        // what the left button does, if it does something
     property var still: null        // says if the question still makes sense; it closes when it doesn't
+    // Start on this question is also the answer for the camera check, so that the printer does not ask the same again
+    readonly property bool empties: title === "Is the bed empty?"
+    property bool prints: false     // a test print starts: then it counts for the start of that print too
+    function accept(go) { var said = empties; visible = false; if (said) ui.bedSaid(prints); if (go) go() }
     readonly property bool holds: still === null || still() === true
     onHoldsChanged: Qt.callLater(look)      // later, because pausing a print looks like neither for a moment
     function look() { if (still !== null && !still()) visible = false }
 
-    function show(t, b, y, n, f) { title = t; body = b; yes = y; no = n || ""; action = f || null; other = null; danger = false; still = null; half = ""; middle = null; visible = true }
+    function show(t, b, y, n, f) { title = t; body = b; yes = y; no = n || ""; action = f || null; other = null; danger = false; still = null; half = ""; middle = null; prints = false; visible = true }
     function choose(t, b, y, f, m, g, n) { show(t, b, y, n, f); half = m; middle = g }
     // Asks before stopping something. It carries on meanwhile, and the question goes if it ends first.
     function sure(t, b, y, n, f, whileTrue) { show(t, b, y, n, f); danger = true; still = whileTrue || null }
@@ -36,10 +40,10 @@ Rectangle {
             Row {
                 anchors.right: parent.right; spacing: 10
                 Btn { kind: "cancel"; visible: ask.no !== ""; width: column.each; height: 80; label: ask.no; onTapped: { var go = ask.other; ask.visible = false; if (go) go() } }
-                Btn { width: column.each; height: 80; visible: ask.half !== ""; label: ask.half; onTapped: { var go = ask.middle; ask.visible = false; if (go) go() } }
+                Btn { width: column.each; height: 80; visible: ask.half !== ""; label: ask.half; onTapped: ask.accept(ask.middle) }
                 Btn {
                     kind: ask.danger ? "stop" : "main"; width: column.each; height: 80; label: ask.yes
-                    onTapped: { var go = ask.action; ask.visible = false; if (go) go() }
+                    onTapped: ask.accept(ask.action)
                 }
             }
         }

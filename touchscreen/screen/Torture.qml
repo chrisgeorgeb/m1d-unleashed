@@ -17,7 +17,10 @@ Item {
     readonly property bool any: on || r.state != null
     readonly property bool before: !on && (choose || !any)
     onOnChanged: choose = false
-    onVisibleChanged: { first = visible && ui.detail; choose = visible && (ui.testNew || ui.detail); if (choose) count = 50; ui.testNew = false; ui.detail = false }
+    onVisibleChanged: fresh()
+    function fresh() { first = visible && ui.detail; choose = visible && (ui.testNew || ui.detail); if (choose) count = ui.testCount; ui.testCount = 50; ui.testNew = false; ui.detail = false }
+    // A result over this page can ask for a new test while the page is already open
+    Connections { target: ui; onTestNewChanged: if (ui.testNew && page.visible) page.fresh() }
     readonly property bool moves: on && t.state === "running" && t.from != null && t.to != null
     readonly property real share: on && t.count ? t.done / t.count : 0
     readonly property var extra: r.retries_by_head || ({})

@@ -186,11 +186,15 @@ Item {
             Repeater { model: 15; Rectangle { width: 24; height: 24; radius: 5; color: Math.floor(art.t * 3) % 15 === index ? T.hot : T.button } }
         }
     }
-    // The selector goes from feeder to feeder
+    // The selector goes along the six inlets in the order of the test. The end switch is at the side of inlet 1
     Item {
         id: feeders
         visible: art.kind === "selector"; width: 304; height: 138
-        readonly property real at: 5 * (0.5 - 0.5 * Math.cos(art.t * 0.9))
+        readonly property var order: [0, 5, 0, 4, 0, 3, 0, 2, 0, 1, 5, 1, 4, 1, 3, 1, 2, 5, 2, 4, 2, 3, 5, 3, 4, 5, 4, 3, 2, 1]
+        readonly property real c: art.t / 1.2 % order.length
+        readonly property real soft: { var f = Math.min(1, (c % 1) * 1.15); return f * f * (3 - 2 * f) }
+        readonly property real at: order[Math.floor(c)] + (order[(Math.floor(c) + 1) % order.length] - order[Math.floor(c)]) * soft
+        Rectangle { x: 8; y: 98; width: 10; height: 20; radius: 3; color: T.frame }
         Row { x: 29; y: 16; spacing: 12; Repeater { model: 6; Rectangle { width: 31; height: 56; radius: 7; color: Math.abs(feeders.at - index) < 0.5 ? T.hot : T.button } } }
         Rectangle { x: 20; y: 104; width: 264; height: 8; radius: 4; color: T.frame }
         Rectangle { x: 29 + 43 * feeders.at; y: 88; width: 31; height: 40; radius: 7; color: T.hot }

@@ -18,7 +18,7 @@
 # the configuration has a [head_torture_test] section (see head_torture_test.cfg).
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import json, logging, os, random, time
+import json, logging, os, random, re, time
 
 T0_EXTRUDER, SHARED_EXTRUDER = 'extruder', 'flexible_extruder'
 MAX_COUNT = 1000
@@ -67,7 +67,9 @@ class LateCommands(logging.Handler):
         self.count = 0
     def emit(self, record):
         try:
-            if 'Timer too close' in record.getMessage():
+            # Not the advice of the noise cancelling, "... instead of a
+            # 'Timer too close' shutdown"
+            if re.search("Timer too close(?!' shutdown)", record.getMessage()):
                 self.count += 1
         except Exception:
             pass

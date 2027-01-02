@@ -1,15 +1,15 @@
-# Runs several tests of the Sovol M1D one after another. Version 4
+# Runs several tests of the Sovol M1D one after another. Version 5
 #
 #   TEST_RUN                             all tests that this printer has
 #   TEST_RUN TESTS=system,travel,heads     only these
 #   TEST_RUN FIRST=1                     the short first test after an install
 #   TEST_RUN FIRST=SKIP                  don't offer it any more
 #   TEST_RUN_STOP                        ends the run, or a test that was started alone
+#   TEST_RUN_CONTINUE                    a person has looked at the printer: go on
 #
 # The tests are the ones that are already there: this file only starts them, waits for
 # each result and keeps one list. The run goes on without the screen. If a test fails,
-# the next one starts. A failed head change test ends the run, because a head can be out
-# of its dock. If the object of the object detection test may still be on the bed,
+# the next one starts. If the object of the object detection test may still be on the bed,
 # nothing moves above it and nothing heats.
 #
 # TEST_RUN_STOP waits in the queue of commands while a test runs that keeps the queue
@@ -28,11 +28,17 @@
 # the offer, whatever the result is. Its parts limits, home and each run only with
 # FIRST=1 or when TESTS names them.
 #
+# Version 5: a failed movement does not end the run any more. Motors and heaters go off,
+# the status says what a person must look at (check), and nothing moves or heats until
+# TEST_RUN_CONTINUE (Moonraker: POST /printer/test_run/continue). Then the printer homes and
+# the next test starts. Without a good homing no test moves. Without good heater limits no
+# test changes toolheads or heats. Such a test is "left", and its text says why.
+#
 # This file is an addition. It changes none of Sovol's files. It is only loaded if the
 # configuration has a [test_run] section (see test_run.cfg).
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import json, logging, os, time
+import json, logging, os, re, time
 
 # id, title, help, the command, the object it needs, moves, seconds
 TESTS = [
@@ -49,8 +55,8 @@ TESTS = [
      'SELF_TEST TEST=travel', 'self_test', True, 150),
     ('height', "Bed sensor", "Measures one point ten times.",
      'SELF_TEST TEST=height', 'self_test', True, 60),
-    ('selector', "Filament selector", "Looks for lost steps of the selector.",
-     'SELECTOR_TEST', 'quick_change', False, 120),
+    ('selector', "Filament selector", "Finds the fastest speed without lost steps.",
+     'SELECTOR_TEST', 'quick_change', False, 312),
     ('heads', "Head changes", "42 changes, each one checked.",
      'HEAD_TORTURE_TEST COUNT=42', 'head_torture_test', True, 300),
     # Last, because the nozzles are hot after it
@@ -81,6 +87,19 @@ BY_HAND = "you stopped it"
 NO_ANSWER = "Nobody answered the question about the bed"
 # How bed_check ends a command that wanted to home
 NOT_CLEAR = ("Bed check: stopped", "Bed check: nobody answered")
+# The tests whose failure can leave a toolhead or an axis in a wrong place
+MOVEMENTS = ('travel', 'heads', 'each')
+CHANGERS = ('heads', 'each')
+# What a wrong heater limit leaves out: all that fetches a toolhead from a dock, or heats
+NEED_LIMITS = CHANGERS + ('heaters', 'shake')
+# A test that says this did not begin, so nothing has moved
+NOT_BEGUN = re.compile(r"can't start|already running|[Aa]nother test is running|can't run during|No self-test now"
+                       r"|can't use T\d| needs \[")
+# What puts Sovol's macros right after a change that ended halfway. Nothing here moves
+MAKE_SAFE = ("TURN_OFF_HEATERS", "_SET_NOZZLE_CHANGE_EXTRUDER_CURRENT",
+             "AUX_FEED_SYNC_MODE MODE=SYNC", "NC_RESTORE_AXIS_LIMIT", "G90", "M84")
+DOCKS_Y = 301.          # behind this the carriage is at the docks, in mm
+FAULT = "The toolhead changer reports a fault"
 LOOK_TIME = 60.         # the longest look at the bed before its question, in seconds
 
 def first_line(text):
@@ -105,6 +124,10 @@ class TestRun:
         self.run, self.why, self.finished = [], '', None
         self.last = {}                      # id: time, state and text of its last result
         self.at = self.since = None         # the test that runs now
+        self.check = None                   # what a person must look at before it goes on
+        self.seen = False                   # the person has looked
+        self.homing = False                 # it homes after that
+        self.clear = False                  # and says that the bed is empty
         self.heard = None                   # what the console says meanwhile
         self._read_saved()
         self.first_file = os.path.join(folder, 'first_test.saved')
@@ -115,9 +138,12 @@ class TestRun:
                                     desc=self.cmd_TEST_RUN_help)
         self.gcode.register_command('TEST_RUN_STOP', self.cmd_TEST_RUN_STOP,
                                     desc=self.cmd_TEST_RUN_STOP_help)
+        self.gcode.register_command('TEST_RUN_CONTINUE', self.cmd_TEST_RUN_CONTINUE,
+                                    desc=self.cmd_TEST_RUN_CONTINUE_help)
         self.gcode.register_output_handler(self._listen)
-        self.printer.lookup_object('webhooks').register_endpoint(
-            'test_run/stop', self._handle_stop)
+        webhooks = self.printer.lookup_object('webhooks')
+        webhooks.register_endpoint('test_run/stop', self._handle_stop)
+        webhooks.register_endpoint('test_run/continue', self._handle_continue)
     def _listen(self, msg):
         if self.heard is not None:
             self.heard.append(msg)
@@ -212,6 +238,18 @@ class TestRun:
     def cmd_TEST_RUN_STOP(self, gcmd):
         if not self._stop():
             gcmd.respond_info("No test is running")
+    cmd_TEST_RUN_CONTINUE_help = "You have looked at the printer: the tests go on"
+    def cmd_TEST_RUN_CONTINUE(self, gcmd):
+        if not self._continue(gcmd.get_int('CLEAR', 0, minval=0, maxval=1)):
+            gcmd.respond_info("No test run waits for you")
+    def _handle_continue(self, web_request):
+        web_request.send({'continuing':
+                          self._continue(web_request.get_int('clear', 0))})
+    def _continue(self, clear):
+        if self.check is None or self.stopping:
+            return False
+        self.seen, self.clear = True, bool(clear)
+        return True
     def _handle_stop(self, web_request):
         web_request.send({'stopping': self._stop()})
     def _stop(self):
@@ -279,6 +317,7 @@ class TestRun:
     # The run. It goes on beside the queue of commands, as the head change test does
     def _run(self, tests):
         on_bed = False      # the object of the object detection test may still be there
+        no_home = no_limits = ''            # why the tests that need them are left out
         try:
             if [t for t in tests if t[0] in ('fans', 'heads', 'each')]:
                 # Both need cold heads
@@ -288,8 +327,16 @@ class TestRun:
                 if on_bed and (test[5] or test[0] == 'heaters'):
                     self._set(entry, 'left', "An object can still be on the bed")
                     continue
+                if no_home and (test[5] or test[0] == 'heaters'):
+                    self._set(entry, 'left', no_home)
+                    continue
+                if no_limits and test[0] in NEED_LIMITS:
+                    self._set(entry, 'left', no_limits)
+                    continue
                 self.at, self.since = test[0], self.reactor.monotonic()
                 self._set(entry, 'running', '')
+                begun = True
+                broken = False      # the test ended in the middle of a movement
                 try:
                     if test[4] == 'self_test':
                         state, text = self._test_self(test[0], test[3])
@@ -297,6 +344,8 @@ class TestRun:
                         state, text = getattr(self, '_test_' + test[0])(test[3])
                 except self.printer.command_error as e:
                     state, text = 'failed', first_line(e)
+                    begun = not NOT_BEGUN.search(text)
+                    broken = test[5] and begun
                     if self.stopping:
                         state, text = 'stopped', "You stopped it"
                     elif self.printer.is_shutdown():
@@ -318,10 +367,23 @@ class TestRun:
                     raise End(None, '', text[0].lower() + text[1:])
                 if test[0] == 'object':
                     on_bed = not self._object('self_test').bed_empty
-                if test[0] in ('heads', 'each') and state == 'failed':
-                    raise End(None, '', "the head change test failed")
-                if test[0] == 'home' and state == 'failed':
-                    raise End(None, '', "homing failed")
+                if state != 'failed':
+                    continue
+                if test[0] == 'limits':
+                    no_limits = "Left out, because a heater limit is wrong"
+                elif test[0] == 'home':
+                    self._make_safe()
+                    no_home = "Left out, because homing failed"
+                elif test[5] and (broken or (begun and test[0] in MOVEMENTS)
+                                  or (test[0] == 'height' and self._no_height())
+                                  or self._docks_wrong()):
+                    self._make_safe()
+                    later = [t for t in tests[tests.index(test) + 1:]
+                             if (t[5] or t[0] == 'heaters') and not on_bed
+                             and not (no_limits
+                                      and t[0] in NEED_LIMITS)]
+                    if later and not self._ask(test, text):
+                        no_home = "Left out, because homing failed"
         except End as e:
             self._end(e.how, str(e), e.why)
         except Exception as e:
@@ -330,6 +392,121 @@ class TestRun:
                       % (first_line(e),), "of a fault in the test run")
         else:
             self._end(why=BY_HAND if self.stopping else '')
+    # A person must look at the printer before anything moves or heats again
+    def _make_safe(self):
+        for command in MAKE_SAFE:
+            if command.startswith("AUX") and self._object('auxiliary_feed') is None:
+                continue
+            try:
+                with self.gcode.get_mutex():
+                    self.gcode.run_script_from_command(command)
+            except Exception:
+                # A printer without that part doesn't have the command
+                logging.info("test_run: %s didn't work", command)
+    def _no_height(self):
+        # The bed sensor test ended before its ten measurements. Without that, a failure
+        # is only a spread that is too large
+        result = self._object('self_test').results.get('height') or {}
+        return 'Difference' not in [r.get('name') for r in result.get('rows') or []]
+    def _heads_out(self):
+        changer = self._status('nozzle_changer')
+        return [h for h in range(1, 7) if changer.get('nozzle_%d_state' % h) == 0]
+    def _docks_wrong(self):
+        # Why a toolhead can't be used now, or None
+        changer, out = self._status('nozzle_changer'), self._heads_out()
+        if len(out) > 1:
+            return "%s are out of their docks" % (
+                ' and '.join(["T%d" % h for h in out]),)
+        if out and changer.get('lock_status') != 'LOCKED':
+            return "T%d is out of its dock, but is not locked on" % (out[0],)
+        if changer.get('system_state') == 'FAULT':
+            return FAULT
+        return None
+    def _what_to_check(self, test, text, docks):
+        # For CheckStep.qml of the touchscreen, in the words of head_limit_test: the kind
+        # of picture, its toolhead, and what to do. Three steps fit
+        out = self._heads_out()
+        found = re.search(r"\bT([1-6])\b", text)
+        head = out[0] if out else int(found.group(1)) if found else None
+        place = self._status('toolhead').get('position')
+        at_docks = place is not None and place[1] > DOCKS_Y
+        picture, look = 'dock', []
+        if len(out) > 1:
+            picture = 'out'
+            look.append("Put %s back in their docks by hand" % (
+                ' and '.join(["T%d" % h for h in out]),))
+        elif docks not in (None, FAULT) and out:
+            picture = 'out'
+            look.append("Hold T%d, it can fall. Put it back in its dock" % (head,))
+        elif test[0] in CHANGERS and out:
+            picture = 'carriage'
+            look.append("Check that T%d is straight on the carriage" % (head,))
+        elif test[0] in CHANGERS:
+            look.append("Check that each toolhead is fully in its dock")
+        if test[0] not in CHANGERS and picture == 'dock':
+            picture = 'gantry'
+            look.append("Move the gantry to the front. The two sides must be level")
+            look.append("Check that nothing touches the belts or the tubes")
+        elif at_docks:
+            look.append("Pull the carriage gently to the front")
+            if picture != 'out':
+                picture = 'pull' if out else 'free'     # free: each toolhead stays in its dock
+        elif 'lost its place' in text:
+            look.append("Check that nothing touches the belts or the tubes")
+        else:
+            look.append("Remove loose filament from the dock%s" % (
+                " of T%d" % (head,) if head else "s",))
+        return {'picture': picture, 'head': head,
+                'look': look[:2] + ["Check that the bed is empty"]}
+    def _ask(self, test, text):
+        # Waits for Continue, then homes. False if the homing failed. Motors and heaters
+        # are off meanwhile, so there is no time limit
+        docks, looks = self._docks_wrong(), 0
+        try:
+            while True:
+                self.seen = self.clear = False
+                self.check = dict(self._what_to_check(test, text, docks),
+                                  test=test[0], text=text, looks=looks,
+                                  still=docks if looks else None)
+                self.gcode.respond_info(
+                    "The test run waits: %s. Look at the printer, then send"
+                    " TEST_RUN_CONTINUE. TEST_RUN_STOP ends the run" % (docks or text,))
+                while not self.seen:
+                    self._check_free()
+                    self.reactor.pause(self.reactor.monotonic() + .2)
+                docks = self._docks_wrong()
+                if docks == FAULT:
+                    # A person has looked, and the switches say that the docks are right
+                    for command in ("NOZZLE_RESET_FAULT", "NOZZLE_CLEAR_FAULT FORCE=1"):
+                        if docks is not None:
+                            self._script(command)
+                            docks = self._docks_wrong()
+                if docks is None:
+                    break
+                looks += 1
+            clear = self.clear
+        finally:
+            self.check = None
+        if clear and hasattr(self._object('bed_check'), 'cmd_BED_IS_CLEAR'):
+            self._script("BED_IS_CLEAR")
+        self.homing = True
+        try:
+            if self._test_home("G28")[0] == 'passed':
+                return True
+        except self.printer.command_error as e:
+            if self.printer.is_shutdown():
+                raise End(None, '', "the printer stopped")
+            if self.stopping:
+                self._make_safe()
+                raise End(None, '', BY_HAND)
+            if str(e).startswith(NOT_CLEAR):
+                raise End(None, '', "the bed isn't clear" if str(e).startswith(
+                    NOT_CLEAR[0]) else NO_ANSWER[0].lower() + NO_ANSWER[1:])
+            logging.info("test_run: homing after a check: %s", e)
+        finally:
+            self.homing = False
+        self._make_safe()
+        return False
     def _set(self, entry, state, text):
         # New lists each time: Klipper only reports a value that is another object
         i = [n for n, e in enumerate(self.run) if e['id'] == entry['id']][0]
@@ -338,6 +515,8 @@ class TestRun:
         if state in ENDED and state != 'left':
             self.last = dict(self.last, **{entry['id']: {
                 'time': int(time.time()), 'state': state, 'text': text}})
+            if entry['id'] == 'selector' and state in ('passed', 'failed'):
+                self.last['selector']['rows'] = self._selector_rows()
         self._save()
     def _check_free(self):
         if self.printer.is_shutdown():
@@ -433,12 +612,22 @@ class TestRun:
         heard = self._script(command)
         for line in heard.split('\n'):
             if "Selector test PASSED" in line:
-                return 'passed', "No lost steps, %s" % (
-                    line.split("PASSED, ")[-1].strip(),)
+                return 'passed', first_line(
+                    line.split("PASSED, ")[-1]).split(". ")[0]
             if "Selector test FAILED" in line:
                 return 'failed', first_line(
-                    line.split("FAILED: ")[-1]).split(". Set ")[0]
+                    line.split("FAILED: ")[-1]).split(". ")[0]
+            if "Selector test stopped" in line:
+                return 'stopped', "You stopped it"
         return 'check', "The selector test gave no result"
+    def _selector_rows(self):
+        # Each speed of the selector test, for the result on the touchscreen
+        rows = getattr(self._object('quick_change'), 'selector_rows', None) or []
+        return [{'name': "%.0f mm/s" % (r['speed'],), 'state': r['state'],
+                 'value': "Not tested" if r['state'] == 'left'
+                 else "Correct" if r['state'] == 'passed'
+                 else "Lost its position" if r['off'] is None
+                 else "%.2f mm off" % (r['off'],)} for r in rows]
     def _test_limits(self, command):
         # One line for each heater: "NAME: shuts down above 310 C, board OK"
         words = {'extruder': 'toolhead 0', 'heater_bed': 'the bed'}
@@ -584,6 +773,11 @@ class TestRun:
                              'state': str(last[i]['state']),
                              'text': str(last[i]['text'])}
                          for i in ids if i in last}
+            rows = (last.get('selector') or {}).get('rows')
+            if rows and 'selector' in self.last:
+                self.last['selector']['rows'] = [
+                    {k: str(r[k]) for k in ('name', 'state', 'value')}
+                    for r in rows]
             for e in run:
                 if (e['state'] in ENDED and e['state'] != 'left' and finished
                     and (e['id'] not in self.last or "during this test" in e['text'])):
@@ -615,7 +809,7 @@ class TestRun:
                     left += need
             left = int(left)
         return {'running': self.running, 'stopping': self.stopping,
-                'stops_any': True,
+                'stops_any': True, 'check': self.check, 'homing': self.homing,
                 'seconds_left': left, 'finished': self.finished, 'why': self.why,
                 'tests': [{'id': t[0], 'title': t[1], 'help': t[2],
                            'seconds': self._seconds(t), 'moves': t[5]}

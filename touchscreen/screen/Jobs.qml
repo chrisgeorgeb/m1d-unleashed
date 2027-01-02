@@ -57,7 +57,7 @@ Item {
         var heat = { id: "heaters", name: "Heater Test", help: "Heats the bed and each nozzle and measures how fast", icon: "heater", why: "A slow heater can have a loose cable. This finds it before a print fails.", again: "After you change a nozzle, or after a heating error.", still: true, facts: [["thermometer", "The nozzles get hot"]] }
         // The order of the add-on: a person is needed at the start, and the nozzles are hot at the end
         return sensors.concat([
-            !suited("selector") ? null : { id: "selector", name: "Filament Selector Test", help: "Moves the selector to each AFS inlet and checks its position", icon: "disc-3", seconds: 120, r: sel, why: "Moves to each AFS inlet and back. An error here can load the wrong filament.", again: "After a problem with a load." },
+            !suited("selector") ? null : { id: "selector", name: "Filament Selector Test", help: "Finds the fastest safe speed of the filament selector", icon: "disc-3", seconds: 180, r: sel, why: "Moves to each AFS inlet, faster in each step. Toolhead changes can then use the last good speed.", again: "After a problem with a load.", still: true, facts: [["info", "Sets the speed of the selector only"]] },
             !ui.hasFirst ? null : { id: "first", name: "M1D Unleashed Initial Test", help: "A short check of the heater limits, homing, the filament selector and each toolhead", icon: "play", seconds: ui.first.seconds, alone: true, r: firstResult() },
             !ui.hasTest ? null : { id: "heads", name: "Toolhead Change Test", help: "Fetches and docks each toolhead", icon: "arrow-down-up", seconds: (suited("heads") || {}).seconds || 300, page: "torture", r: heads }, heat
         ]).filter(function(x) { return x !== null && (x.r !== undefined || suited(x.id) !== null) }).map(function(x) {
@@ -196,6 +196,8 @@ Item {
             return { head: "Vibration of the motors", side: "Longer is better", rows: l.length ? l : [{ name: "Result", value: j.stopped ? "Stopped" : j.ok === false ? "Failed" : "Finished" }], foot: String(j.reason || j.text || ""), bad: j.ok === false }
         }
         if (id === "axes" && o.last !== "") return { head: "", rows: ["X axis", "Y axis", "Z axis"].map(function(x) { return { name: x, good: true, value: "Passed" } }), foot: "The printer keeps no number for this calibration." }
+        // Each speed of the test, and which one the printer now uses
+        if (id === "selector" && (r.state === "passed" || r.state === "failed") && (r.rows || []).length) return { head: "Position after 31 moves at each speed", rows: r.rows.map(function(x) { return { name: x.name, good: x.state === "passed", value: x.value, tint: x.state === "limit" ? (r.state === "failed" ? T.bad : T.hot) : x.state === "left" ? T.muted : undefined } }), foot: ui.selectorWords(r), bad: r.state === "failed" }
         if (id === "selector" && r.state === "passed") return { head: "Position of each AFS inlet", rows: [1, 2, 3, 4, 5, 6].map(function(n) { return { name: "Inlet " + n, good: true, value: "Correct" } }), foot: "" }
         if (r.time > 0 && r.rows && r.rows.length) return { head: "What the test found", foot: r.state === "passed" ? "" : T.sentence(r.text), bad: r.state === "failed", groups: id === "system" && r.state === "stopped" ? halted(groupsOf(r.rows)) : groupsOf(r.rows) }
         if (r.time > 0) return { head: "", rows: [{ name: "Result", value: { passed: "Passed", check: "Look at this", failed: "Failed", stopped: "Stopped" }[r.state] || "Finished" }], foot: r.text ? r.text + (/[.!]$/.test(r.text) ? "" : ".") : "", bad: r.state === "failed" }
@@ -312,15 +314,22 @@ Item {
         var failed = names.length > 0 || !!bad, cal = p.cal, one = p.ids.length === 1 ? of(p.ids[0]) : null
         var text = worst ? d[worst].text || "" : ""
         var lines = p.ids.map(function(i) { return line(i, d[i], cal) })
+        // A test that was left out says why: the first one is enough
+        var out = p.ids.filter(function(i) { return d[i].state === "left" && /^Left out, /.test(d[i].text || "") && of(i) })
+        if (out.length && text) text += ". " + (out.length === 1 ? of(out[0]).name : out.length + " tests") + (out.length === 1 ? " was" : " were") + " left out" + (worst === "home" || worst === "limits" ? " for this reason" : d[out[0]].text.slice(8))
         put(null)
         // Nobody cancelled it here, but not all of it was done
         var short1 = !failed && !p.stop && p.ids.some(function(i) { return d[i].state === "left" || d[i].state === "stopped" })
         // What ended it, when nobody touched Cancel: for example a question without an answer
         var ender = short1 ? p.ids.map(function(i) { return d[i] }).filter(function(x) { return x.state === "stopped" && x.text && !/^you stopped/i.test(x.text) })[0] : null
         if (p.stop && !failed && !look.length && !p.ids.some(function(i) { return d[i].state === "passed" })) { go(); return }
-        ui.fullEnd = { title: p.first ? "M1D Unleashed Initial Test" : one ? one.name : cal ? "Calibrate" : "Self-Test", line: failed ? "Failed" : look.length ? "Look at " + look.join(", ") : p.stop ? "Cancelled" : short1 ? "Not finished" : cal ? "Finished" : "Passed", how: failed ? "bad" : look.length || short1 ? "hot" : p.stop ? "" : "good",
+        // The speeds of the selector test, and a button for a faster one
+        var sel = d.selector && p.ids.indexOf("selector") >= 0 && (d.selector.state === "passed" || d.selector.state === "failed") ? d.selector : null, speeds = sel && one ? result("selector").rows || [] : []
+        if (speeds.length) { lines = speeds.map(function(x) { return { name: x.name, state: x.state === "passed" ? "done" : "", side: x.state === "limit" ? (sel.state === "failed" ? "Failed" : "Too fast") : x.state === "left" ? "Not tested" : "", tint: x.state === "limit" ? (sel.state === "failed" ? T.bad : T.hot) : "" } }); text = ui.selectorWords({ state: sel.state, text: sel.text, rows: speeds }) }
+        ui.fullEnd = { offer: !!one && !!sel && !failed && !look.length && !short1, title: p.first ? "M1D Unleashed Initial Test" : one ? one.name : cal ? "Calibrate" : "Self-Test", line: failed ? "Failed" : look.length ? "Look at " + look.join(", ") : p.stop ? "Cancelled" : short1 ? "Not finished" : cal ? "Finished" : "Passed", how: failed ? "bad" : look.length || short1 ? "hot" : p.stop ? "" : "good",
             why: text && p.first && page ? text + ". Touch OK to see what to do." : text || (failed && names.length && !why ? names.join(", ") + " failed" : "") || why || (p.stop && !failed ? "The rest was not done" : short1 ? (ender ? ender.text : "Not all of it was done") + ". You can start it again." : "") || (p.first ? "Your printer is ready. Print something small first, and stay beside it." : cal ? "The printer uses the new values" : one && d[p.ids[0]].text || "No problem found"),
-            list: one && one.id === "system" && d.system.state !== "stopped" && d.system.state !== "left" ? groupsOf(result("system").rows || []).map(function(g) { return ui.partLine(g) }) : lines, figures: [], page: page, leave: go }
+            list: one && one.id === "system" && d.system.state !== "stopped" && d.system.state !== "left" ? groupsOf(result("system").rows || []).map(function(g) { return ui.partLine(g) }) : lines, figures: [], page: page, leave: go,
+            values: ["selector", "shake"].filter(function(k) { return !(one && k === "selector") && d[k] && ["passed", "check"].indexOf(d[k].state) >= 0 && ui.ownValue(k) !== null }) }
     }
     function line(i, r, cal) { return { name: (of(i) || { name: i }).name, state: r.state === "passed" ? "done" : "", side: { passed: cal === false ? "Passed" : "", check: "Look", failed: "Failed", stopped: "Stopped", left: "Not done" }[r.state] || "", tint: r.state === "failed" ? T.bad : r.state === "check" ? T.hot : "" } }
     Timer { interval: 1000; repeat: true; running: jobs.plan !== null; onTriggered: jobs.tick() }
@@ -463,7 +472,7 @@ Item {
         }
         return { id: "plan", first: p.first === true, again: steps && c.again === true, title: p.first ? "M1D Unleashed Initial Test" : p.ids.length === 1 ? list[0].name : p.cal ? "Calibrate" : "Self-Test", line: at !== "" && p.ids.length > 1 && said !== at ? at + ": " + said.replace(/^[A-Z](?=[a-z])/, function(x) { return x.toLowerCase() }) : said, step: steps && c.runs > 1 && p.ids.length === 1 ? "Run " + c.run + " of " + c.runs : inner ? "Step " + inner + " of " + ui.testParts.length : n ? (p.cal ? "Step " : "Test ") + n + " of " + p.ids.length : "",
             percent: all ? Math.min(99, 100 * past / all) : 0, left: left, art: ui.homingOn ? "home" : steps ? c.art : p.stage === "restart" ? "home" : cooling ? "cool" : j && !t ? j.picture || "x1" : ui.trialArt || arts[next || p.ids[p.ids.length - 1]] || "any", nth: steps ? c.nth : -1, still: p.stage === "restart",
-            list: p.ids.length > 1 ? list : ui.testParts.length ? ui.testParts : steps ? c.parts || [] : t && t.id === "shake" ? ui.shakeSteps : j && !t ? ui.jobList(j) : [], figures: t && p.ids.length === 1 ? t.figures : [],
+            list: p.ids.length > 1 ? list : ui.testParts.length ? ui.testParts : steps ? c.parts || [] : t && t.id === "selector" ? t.list : t && t.id === "shake" ? ui.shakeSteps : j && !t ? ui.jobList(j) : [], figures: t && p.ids.length === 1 ? t.figures : [],
             risky: p.stage === "tests" && ui.suiteMoves, stopping: p.stop, after: steps ? "Stops after this step" : "Stopping", cancel: p.stop || (steps && runner.at < 0) ? null : steps && p.ids.length === 1 ? ui.askHalt : askStop }
     }
 }

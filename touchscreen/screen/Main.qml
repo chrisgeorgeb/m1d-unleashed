@@ -385,7 +385,7 @@ Item {
         asking = true
         var q = ["webhooks", "print_stats", "display_status", "virtual_sdcard=progress", "toolhead=extruder,homed_axes,axis_maximum", "axis_limit",
                  "idle_timeout=state", "gcode_move=speed_factor,gcode_position,position", "gcode_macro%20_T_INNER=speed_hold,saved_speed_pct", "extruder=temperature,target",
-                 "heater_bed=temperature,target", "gcode_macro%20_BED_FULL_POWER=real_target", "dual_carriage", "nozzle_changer=current_nozzle_id,has_nozzle_attached,plan_target_id,plan_grab_target,system_state", "save_variables=variables", "print_adjust", "nozzle_fans", "chamber_heat", "offset_runs", "offset_guard", "phase_correction=job,last_job,switch", "purge_place", "steady_zero", "test_run", "self_test", "flow_test", "align_print", "heat_in_time=on,problem,cool,pull,materials,wanted", "quick_light", "manual_stepper%20extruder_z_stepper=home_state", "manual_stepper%20tool_changer_stepper=home_state", "bed_check", "head_dock_check",
+                 "heater_bed=temperature,target", "gcode_macro%20_BED_FULL_POWER=real_target", "dual_carriage", "nozzle_changer=current_nozzle_id,has_nozzle_attached,plan_target_id,plan_grab_target,system_state", "save_variables=variables", "print_adjust", "nozzle_fans", "chamber_heat", "offset_runs", "offset_guard", "phase_correction=job,last_job,switch", "purge_place", "steady_zero", "test_run", "quick_change=selector_test,selector_speed,selector_found", "self_test", "flow_test", "align_print", "heat_in_time=on,problem,cool,pull,materials,wanted", "quick_light", "manual_stepper%20extruder_z_stepper=home_state", "manual_stepper%20tool_changer_stepper=home_state", "bed_check", "head_dock_check",
                  "auxiliary_feed=switch_states,nozzle_to_channel,unloading,prefeeding,active_prefeed_channel", "gcode_macro%20_HEAD_LOADED",
                  "filament_switch_sensor%20nozzle_filament_0", "gcode_button%20nozzle_pla", "quick_home", "head_care", "head_change_speed", "head_torture_test",
                  "skip_object", "spaghetti_watch", "vibration_test", "maintenance", "print_start", "everyday_options", "print_ahead", "file_heads", "speed_limit_test", "head_limit_test", "t0_feed_watch=warning", "upgrade_backup", "cold_pull", "load_steps", "filament_steps", "gcode_macro%20_BACKUP_SPOOL", "backup_match",
@@ -1534,6 +1534,7 @@ Item {
     // A faster toolhead change can wear the parts faster, so the screen says that before it goes up to one, and which test to do
     function swapRank(value) { for (var i = 0; i < swapLevels.length; i++) if (swapLevels[i][0] === String(value).toLowerCase()) return i; return -1 }
     readonly property string swapCare: "Faster changes can wear the parts faster. " + (printing ? "After this print, do" : "Do") + " the Toolhead Change Test with 50 changes, then with 500. Stay beside the printer, ready to press Emergency stop."
+    property int testCount: 50          // and with this number of changes
     property bool testNew: false        // the test page opens with the choices, not with the last result: that was at another speed
     // Custom can be slower than Gentle: the time decides, if the printer tells it
     function swapWears(value) { var t = swapSeconds(value), g = swapSeconds("middle"); return value !== "tuned" || t === null || g === null ? swapRank(value) >= 3 : t < g - 0.05 }
@@ -3017,8 +3018,8 @@ Item {
         if (guide) { var g = guide; return { id: "guide", guide: true, title: g.title, line: g.steps[g.step - 1] || "", step: "Step " + g.step + " of " + g.steps.length, percent: -1, left: g.seconds_left || 0, art: g.picture, still: false, text: g.text, heats: g.picture === "heat",
             list: g.steps.map(function(n, i) { return { name: n, state: i + 1 < g.step ? "done" : i + 1 === g.step ? "now" : "", side: "" } }), figures: [], risky: false, stopping: cancelled, after: "It stops after this step", buttons: cancelled ? [] : g.buttons || [], press: guideAnswer, cancel: askGuide } }
         if (printing) return null
-        if (trial) { var t = trial, suited = t.id === "suite"; return { id: t.id, title: suited ? "Self-Test" : t.name, line: (suited && suiteAt >= 0 && t.name !== t.line ? t.name + ": " + t.line.charAt(0).toLowerCase() + t.line.slice(1) : t.line).replace(/: t(\d)/, ": T$1"), step: t.count, percent: t.percent, left: t.left > 0 ? t.left : leftOf(t.percent / 100), art: homingOn ? "home" : trialArt, still: false,
-            list: suited ? (suite.run.length > 1 ? suiteList : testParts) : t.id === "shake" ? shakeSteps : t.list || [], about: t.about || "",
+        if (trial) { var t = trial, suited = t.id === "suite"; return { id: t.id, title: suited ? "Self-Test" : t.name, line: (suited && suiteAt >= 0 && t.name !== t.line ? t.name + ": " + t.line.charAt(0).toLowerCase() + t.line.slice(1) : t.line).replace(/: t(\d)/, ": T$1"), boxes: t.boxes || [], step: t.id === "fastest" ? "" : t.count, percent: t.percent, left: t.left > 0 ? t.left : leftOf(t.percent / 100), art: homingOn ? "home" : trialArt, still: false,
+            list: suited ? (suite.run.length > 1 ? suiteList : trialOne && trialOne.id === "selector" ? trialOne.list : testParts) : t.id === "shake" ? shakeSteps : t.list || [], about: t.about || "",
             waits: t.waits === true, figures: suited ? [] : t.figures, risky: (["torture", "fastest", "limit"].indexOf(t.id) >= 0 && !(suiteAt >= 0 && suite.run[suiteAt].id === "each")) || (suited && suiteMoves), stopping: t.stopping, after: t.after,
             cancel: t.stop || suite.stops_any ? askStopTrial : askHalt } }
         if (job) return { id: "job", title: noiseName(job.line === "Saving" && longSeen ? longSeen : job), line: homingOn ? homingSays : job.part ? (/^Check/.test(job.line) ? "Checking: " : "") + job.part : job.line, step: job.steps > 1 ? "Step " + job.step + " of " + job.steps : "", percent: job.share == null ? -1 : 100 * job.share, left: job.seconds_left || 0,
@@ -3087,6 +3088,12 @@ Item {
     function workLeftOf(share) { var gone = clockNow - workBegan; return share > 0.08 && workBegan > 0 && gone > 10 ? gone * (1 - share) / share : 0 }
     // The time that is left, in the same words on every page, also in a print
     function about(n) { return !(n > 0) ? "" : n < 60 ? "Under 1 min left" : T.time(n) + " left" }
+    // The filament selector: the speed that toolhead changes use, and a faster one that its test found
+    readonly property real selectorUses: (s.quick_change || {}).selector_speed || 0
+    readonly property real selectorFound: (s.quick_change || {}).selector_found || 0
+    readonly property bool selectorBetter: selectorFound > selectorUses + 0.1 && selectorUses > 0
+    function selectorWords(r) { return r.state === "failed" ? ((r.rows || []).some(function(x) { return x.state === "limit" }) ? "The selector lost its position at 30 mm/s. Check that it moves freely." : T.wide(r.text || "")) : selectorBetter ? "Your selector is good up to " + Math.round(selectorFound) + " mm/s. It uses " + Math.round(selectorUses) + " mm/s now." : "The selector uses " + Math.round(selectorUses) + " mm/s in toolhead changes." }
+    function useSelector() { command("SELECTOR_SPEED USE=1", function(ok, why) { ui.poll(); if (!ok) ask.show("It did not work", why || "Try again.", "OK") }) }
     // The moving picture for a test that has no figures to show
     readonly property string trialArt: { if (!trial) return ""; var id = trial.id === "suite" ? (suiteAt < 0 ? "" : suite.run[suiteAt].id) : trial.id; return { torture: "heads", heads: "heads", fastest: "heads", shake: "shake", fans: "fan", camera: "camera", selector: "selector", noise: "x1", object: "camera", system: "system", spin: "fan", travel: "home", height: "sensor", heaters: "warm", limits: "warm", home: "home", each: "heads" }[id] || "any" }
     // What a test still finishes after Stop
@@ -3094,6 +3101,11 @@ Item {
     readonly property var trialOne: {
         if (!online || !ready) return null
         var t, first = homingSays
+        // The Filament Selector Test: one line for each speed
+        if ((s.quick_change || {}).selector_test) { t = s.quick_change.selector_test; return { id: "selector", name: "Filament Selector Test", page: "check", moves: false, percent: 100 * (t.share || 0), left: 0,
+            line: !(t.speed > 0) || t.phase === "homing" ? "Homing" : t.phase === "checking" ? "Checking the position" : (t.final ? "Final check at " : "Moves at ") + Math.round(t.speed) + " mm/s", next: -1, count: "",
+            list: (t.steps || []).map(function(x) { var now = Math.round(x.speed) === Math.round(t.speed || 0) && x.state !== "limit"; return { name: Math.round(x.speed) + " mm/s", state: now ? "now" : x.state === "passed" ? "done" : "", side: now ? "" : x.state === "limit" ? "Too fast" : "", tint: x.state === "limit" ? T.hot : "" } }),
+            figures: [], stop: suite.running ? "TEST_RUN_STOP" : "", stopping: false, after: "Stopping", ask: "It ends after this speed." } }
         if (test.running) { t = test; return { id: "torture", name: "Toolhead Change Test", page: "torture", moves: true, percent: t.count ? 100 * t.done / t.count : 0, left: t.seconds_left || 0,
             line: first || { homing: "Homing", checking: "Checking the position" }[t.state] || (t.from == null || t.to == null ? "Getting ready" : "Toolhead " + t.from + " to toolhead " + t.to), next: t.to == null ? -1 : t.to,
             count: t.done + " of " + t.count + " changes", figures: [[figure(t.average, " s"), "Average"], [figure(t.slowest, " s"), "Slowest"], [String(t.retries || 0), "Extra tries"]],
@@ -3103,9 +3115,9 @@ Item {
             count: "Round " + Math.min(d + 1, n) + " of " + n, figures: [[t.best ? thousands(t.best) : "-", "Best so far"], [t.accel ? thousands(t.accel) : "-", "Now"]],
             stop: "SPEED_LIMIT_STOP", stopping: !!t.stopping, after: stopSays(t, "round"), ask: "It cannot continue from here later." } }
         if (fastestOn) { t = s.head_limit_test; var checks = t.state === "checking", part = fastestPart(t); return { id: "fastest", name: "Toolchange Swap Speed Test", page: "fastest", moves: true, percent: t.share != null ? 100 * t.share : -1, left: t.stopping ? 0 : t.seconds_left || 0,
-            line: checks ? "Homing to check the position" : first || (part === 3 ? (t.to == null || t.from == null ? "Final check" : "Toolhead " + t.from + " to toolhead " + t.to) : part >= 0 && t.value != null ? settingName(t.setting) + " " + settingValue(t.setting, t.value) : "Getting ready"), next: t.to == null ? -1 : t.to,
-            count: t.position_error != null ? "Check good: " + t.position_error.toFixed(2) + " mm" : "", list: fastestList(t, part),
-            about: checks || t.stopping ? "Homing shows if a motor skipped steps." : ["Hard starts and stops above the bed, to see if a motor skips.", "Fast moves above the bed, to see if a motor skips.", "Toolhead changes with faster docking, to see if each one works.", "Every toolhead change at the speed that passed."][part] || "The first step is at the Standard speed.",
+            line: part >= 0 && checks ? (part === 3 ? "Final check: " + t.done + " of " + t.count + " changes done" : settingName(t.setting) + " " + settingValue(t.setting, t.value)) : checks ? "Homing to check the position" : first || (part === 3 ? (t.to == null || t.from == null ? "Final check" : "Random change " + Math.min(t.done + 1, t.count) + " of " + t.count + ": T" + t.from + " to T" + t.to) : part >= 0 && t.value != null ? settingName(t.setting) + " " + settingValue(t.setting, t.value) : "Getting ready"), next: t.to == null ? -1 : t.to,
+            boxes: part >= 0 ? fastestBoxes(t, part) : [], count: "", list: fastestList(t, part),
+            about: checks || t.stopping ? "Homing now, to see if a motor skipped steps." : part >= 0 ? (limitNow(t) ? "A motor skipped here, so this is the limit." : ["Hard starts and stops.", "Fast moves.", "Faster docking.", (t.count || "") + " toolhead changes in random order, at the speed that passed."][part] + (part === 3 ? "" : " A skip shows as 0.8 mm or more.")) : "The first step is at the Standard speed.",
             figures: t.average ? [[figure(t.average, " s"), "Average"], [String(t.retries || 0), "Extra tries"]] : [],
             stop: "HEAD_LIMIT_STOP", stopping: !!t.stopping, after: checks || part < 0 ? "Stopping after this homing" : "Stopping. It homes one last time", ask: "The printer homes one last time. Then the test stops." } }
         if (shaking) { var at = shakeOrder.indexOf(shake.measuring); return { id: "shake", name: "Input Shaping", page: "shake", moves: true, percent: at < 0 ? -1 : 100 * at / shakeOrder.length, left: at < 0 ? shakeOrder.length * 115 + 30 : (shakeOrder.length - at) * 115,
@@ -3117,9 +3129,20 @@ Item {
     function fastestPart(t) { return t.phase === "confirm" ? 3 : t.phase ? ["swap_accel", "travel_speed", "dock_speed"].indexOf(t.setting) : -1 }
     function fastestList(t, part) {
         return ["swap_accel", "travel_speed", "dock_speed"].map(function(k, i) {
-            var l = (t.ladder || {})[k] || [], at = l.indexOf(t.value) + 1
-            return { name: settingName(k), state: part > i ? "done" : part === i ? "now" : "", side: part === i && at > 0 ? at + " of " + l.length : "" }
-        }).concat([{ name: "Final check", state: part === 3 ? "now" : "", side: part === 3 && t.count ? t.done + " of " + t.count : "" }])
+            var l = (t.ladder || {})[k] || [], at = l.indexOf(t.value) + 1, best = null, bad = false
+            ;(t.steps || []).forEach(function(x) { if (x.setting === k) { if (x.passed) best = x.value; else bad = true } })
+            return { name: settingName(k), state: part > i ? "done" : part === i ? "now" : "", side: part === i && at > 0 ? at + " of " + l.length : part > i && best !== null ? (bad ? "Limit " : "Up to ") + settingValue(k, best).split(" ")[0] : "", tint: part > i ? bad ? T.hot : T.ok : undefined }
+        }).concat([{ name: "Final check", state: part === 3 ? "now" : "", side: part === 3 && t.count ? t.done + " of " + t.count : part < 3 ? "Random" : "" }])
+    }
+    // One box for each step of the part that runs, for StepBoxes.qml. A motor that skips is off by at least 0.8 mm
+    function limitNow(t) { var l = t.steps || [], x = l[l.length - 1]; return !!x && !x.passed && x.setting === t.setting && x.value === t.value }
+    function fastestBoxes(t, part) {
+        var kind = ["swap_accel", "travel_speed", "dock_speed"][part]
+        if (part === 3) return [14, 28, 42].map(function(n) { return Math.min(n, t.count || 42) }).filter(function(n, i, l) { return l.indexOf(n) === i }).map(function(n, i) { var at = t.done - (t.state === "checking" ? 1 : 0); return { name: n + " changes", state: at >= n ? "good" : at >= n - 14 || i === 0 ? "now" : "", off: null } })
+        return ((t.ladder || {})[kind] || []).map(function(v) {
+            var x = (t.steps || []).filter(function(y) { return y.setting === kind && y.value === v })[0]
+            return { name: settingValue(kind, v).split(" ")[0], state: x ? (x.passed ? "good" : "limit") : v === t.value ? "now" : "", off: x ? x.error : null }
+        })
     }
     // A flow or K test is a usual print. When it is done, its page asks for the best patch
     readonly property string flowTest: String(flowNow.state || "")
@@ -3139,6 +3162,48 @@ Item {
     readonly property var fastest: s.head_limit_test || ({})
     function settingName(k) { return { swap_accel: "Acceleration", travel_speed: "Travel speed", dock_speed: "Docking speed", seat_speed: "Seating speed" }[k] || String(k || "") }
     function settingValue(k, v) { return v == null ? "" : k === "swap_accel" ? thousands(v) + " mm/s\u00b2" : Math.round(v / 60) + " mm/s" }
+    // A test found a limit, and waits until a person has looked at the printer: CheckStep.qml
+    property real checkLeft: 0          // the person touched Cancel for this one
+    property real checkWant: 0          // and Continue on the page of the test brings it back
+    // A print that starts is a Cancel too: after it, a part is on the bed. Continue on the page of the test stays
+    readonly property real checkPast: printing && ((s.head_limit_test || {}).last || {}).state === "check" ? s.head_limit_test.last.finished : 0
+    onCheckPastChanged: if (checkPast > 0) { checkLeft = checkPast; checkWant = 0 }
+    readonly property var checkNow: {
+        if (!online || !ready || printing) return null
+        if (suite.running && suite.check && !suite.stopping) return suiteCheck
+        var t = s.head_limit_test || {}, l = t.last || {}, a = l.ask
+        if (l.state !== "check" || !t.can_continue || !a || l.finished !== checkWant && (t.state !== "check" || l.finished === checkLeft)) return null
+        var limit = settingName(l.setting) + " " + settingValue(l.setting, l.value), next = (a.next || {})[l.setting]
+        return { title: "Toolchange Swap Speed Test", line: limit + ": " + T.wide(T.tools(l.problem)).replace(/^T(?=oolhead)/, "t"), picture: a.picture, head: a.head, look: a.look || [],
+            next: "Motors and heaters are off. The bed must be empty. Continue homes the printer" + (next ? ", then tests " + settingValue(l.setting, next) + "." : " and goes on."),
+            go: function(done) { bedSaid(); command("HEAD_LIMIT_TEST BED=EMPTY CONTINUE=1", function(ok, why) { if (!ok) done(why.replace(/^.*can't start: /, "") || "The printer did not take it. Try again") }) },
+            leave: function() { checkLeft = l.finished; checkWant = 0; open("fastest") } }
+    }
+    // The same page in a run of several tests: test_run waits, and sends what to check
+    readonly property var suiteCheck: {
+        var c = suite.check || {}, p = jobs.plan, rest = (suite.run || []).filter(function(x) { return x.state === "waiting" })[0]
+        return { title: p && p.first ? "M1D Unleashed Initial Test" : "Self-Test", line: c.still ? T.wide(T.tools(c.still)) : suiteTest(c.test).title + ": " + T.wide(T.tools(c.text)).replace(/^T(?=oolhead)/, "t"), picture: c.picture, head: c.head, look: c.look || [], looks: c.looks || 0,
+            next: "The motors and the heaters are off. Continue homes the printer" + (rest ? ", then starts: " + suiteTest(rest.id).title + "." : "."),
+            go: function(done) { post("/printer/test_run/continue", { clear: 1 }, function(r) { ui.poll(); if (!r) done("The printer did not take it. Try again") }) },
+            leave: function() { ask.sure("Cancel the tests?", "The tests after this one are not done. The results until now stay.", "Cancel it", "Go back", function() { if (jobs.plan) jobs.halt(); else post("/printer/test_run/stop", {}) }, function() { return ui.checkNow !== null }) } }
+    }
+    // What a test found for this printer, for ValueRow.qml: { name, value, label of the button ("" = in use), go }
+    function ownValue(kind) {
+        if (kind === "selector") {
+            var q = s.quick_change || {}, best = Number(q.selector_found) || 0
+            return best > 0 ? { name: "AFS selector, your best speed", value: Math.round(best) + " mm/s", label: best > Number(q.selector_speed) + 0.1 ? "Use " + Math.round(best) + " mm/s" : "", waits: true, go: function() { useSelector() } } : null
+        }
+        if (kind === "shake") return (shake.can_use || []).length > 0 ? { name: "Input Shaping", value: "Better settings found", label: "See them", go: function() { var e = fullEnd; fullEnd = null; if (e && e.leave) e.leave(); open("shake") } } : null
+        return null
+    }
+    // The result of the speed test: which speed has these values, if it is in use, and how to use it
+    readonly property var fastestLast: ((s.head_limit_test || {}).last || {}).result ? s.head_limit_test.last : null
+    readonly property bool fastestIsFast: fastestLast !== null && ["swap_accel", "travel_speed", "dock_speed"].every(function(k) { return Number(fastestLast.result[k]) === Number((swap.fast || { travel_speed: 30000, swap_accel: 10000, dock_speed: 2400 })[k]) })
+    readonly property bool fastestUsed: fastestLast !== null && (fastestIsFast ? String(swap.level).toLowerCase() === "fast" : String(swap.level).toLowerCase() === "tuned" && !!swap.tuned && ["swap_accel", "travel_speed", "dock_speed"].every(function(k) { return Number(fastestLast.result[k]) === Number(swap.tuned[k]) }))
+    function useFastest() {
+        var name = fastestIsFast ? "Fast" : "Custom", use = function() { want("swap", "the toolhead change speed", fastestIsFast ? "fast" : "tuned", fastestIsFast ? "HEAD_CHANGE_SPEED LEVEL=FAST" : "HEAD_LIMIT_SAVE") }
+        ask.choose("Use " + name + "?", "Then test 50 toolhead changes before you print. That test also checks for lost steps.", "Use and test", function() { fullEnd = null; use(); testNew = true; open("torture") }, "Use it", function() { fullEnd = null; use() }, "Cancel")
+    }
     function askStopTrial() {
         var t = trial
         if (t) ask.sure(t.id === "suite" ? "Cancel the tests?" : "Cancel the test?", t.ask || "It ends as soon as it can.", "Cancel it", "Continue", function() { ui.cancelled = true; if (t.id === "suite" || ui.suite.stops_any) ui.post("/printer/test_run/stop", {}); else qmlWebSocketClient.sendGcode(t.stop) }, function() { return !!ui.trial && ui.trial.id === t.id && !ui.trial.stopping })
@@ -3158,13 +3223,16 @@ Item {
         if (printing) return
         if (t.id === "fans") { fanResultDue = true; fanLater.restart(); return }
         var l = (t.id === "torture" ? test.last : t.id === "limit" ? limit.last : t.id === "fastest" ? (s.head_limit_test || {}).last : t.id === "shake" ? shake : t.id === "suite" ? suiteEnds((s.test_run || {}).run) : { state: "done" }) || {}      // suiteEnd can still be the one before
+        if (t.id === "fastest" && l.state === "check") return         // it only waits: CheckStep.qml
         var good = ["passed", "done", "limit"].indexOf(l.state) >= 0
         var line = { passed: "Passed", done: "Finished", limit: "Found the limit", check: "Finished, but not cleanly", failed: "Failed", stopped: "Stopped" }[l.state] || "Finished"
         if (l.state === "stopped" && /^$|by hand|you stopped/i.test(String(l.problem || "")) || /^Bed check: stopped/.test(String(l.problem || ""))) return
         // The speed test has a result to use: OK opens it
         var gives = t.id === "fastest" && good && !!l.result
-        if (gives && Object.keys(l.failed || {}).length > 0) line = "Found the limit"
-        endTrial({ id: t.id, result: gives, name: t.id === "suite" ? "Self-Test" : t.name, page: t.page, percent: good || l.state === "check" ? 100 : t.id === "torture" && l.count ? 100 * l.done / l.count : t.percent, line: line, how: good ? "good" : l.state === "failed" ? "bad" : l.state === "check" ? "hot" : "",
+        if (gives) line = Object.keys(l.failed || {}).length > 0 ? "Found the limit. Custom uses the last step that passed" : "All steps passed. Recommended speed: " + (l.verdict === "same" ? "Fast" : "Custom")
+        var changed = t.id === "torture" && (l.state === "passed" || l.state === "check") && !!l.per_head
+        if (changed) line = l.state === "passed" ? l.done + " toolhead changes passed" : l.done + " changes finished, but " + (l.retries > 0 ? T.names(Object.keys(l.retries_by_head || {}).filter(function(h) { return l.retries_by_head[h] > 0 })) + " needed extra tries" : "the test found a weak point")
+        endTrial({ id: t.id, speeds: gives ? l : null, changes: changed ? l : null, result: gives, name: t.id === "suite" ? "Self-Test" : t.name, page: t.page, percent: good || l.state === "check" ? 100 : t.id === "torture" && l.count ? 100 * l.done / l.count : t.percent, line: line, how: good ? "good" : l.state === "failed" ? "bad" : l.state === "check" ? "hot" : "",
                       why: gives ? "Recommended speed: " + (l.verdict === "same" ? "Fast" : "Custom") + ". Touch OK to see it." : String(l.problem || "").replace(/^[a-z]/, function(c) { return c.toUpperCase() }), count: t.id === "torture" ? l.done + " of " + l.count + " changes" : t.id === "suite" ? l.count : t.count,
                       figures: t.id === "torture" ? [[figure(l.average, " s"), "Average"], [figure(l.slowest, " s"), "Slowest"], [String(l.retries || 0), "Extra tries"]]
                              : t.id === "limit" ? [[l.best ? thousands(l.best) : "-", "Best"], [l.advice ? thousands(l.advice) : "-", "Advice"]] : t.id === "suite" ? [] : t.figures })
@@ -3172,7 +3240,7 @@ Item {
     function endTrial(o) {
         if (cancelled) return
         var more = o.result === true || o.id === "shake" && (shake.can_use || []).length > 0       // the person has something to choose
-        fullEnd = { title: o.name, line: o.line, how: o.how, why: o.why || (more ? "Better settings are ready. Touch OK to see them." : o.count), more: more, list: o.id === "suite" ? suiteRows((s.test_run || {}).run) : [], figures: o.figures, page: o.page }
+        fullEnd = { title: o.name, speeds: o.speeds || null, changes: o.changes || null, line: o.line, how: o.how, why: o.why || (more ? "Better settings are ready. Touch OK to see them." : o.count), more: more, list: o.id === "suite" ? suiteRows((s.test_run || {}).run) : [], figures: o.figures, page: o.page }
     }
     // The result of the nozzle fan test is only in the printer's console lines: one line for each head
     property var fanResult: null        // { time, fault, heads: [{ ok, rpm, low, why }] }
@@ -3586,6 +3654,8 @@ Item {
     readonly property bool hasBedCheck: Number(bedCheck.version) >= 2
     readonly property bool bedOn: shown("bedlook", (bedCheck.learning || {}).mode !== undefined && bedCheck.learning.mode !== "off" ? "On" : "Off") === "On"
     readonly property string bedState: online && ready && hasBedCheck ? String(bedCheck.state || "") : ""
+    // A person said on a question of the screen that the bed is empty. The camera still looks, and asks only if it sees something
+    function bedSaid(prints) { if (bedState !== "" && bedCheck.said_clear !== undefined) qmlWebSocketClient.sendGcode("BED_IS_CLEAR" + (prints ? " PRINT=1" : "")) }
     // Nothing runs while it waits: a test ends at once, and not after its homing. First the test hears it, then the question
     function bedStop(question, done) {
         cancelled = true
@@ -3621,6 +3691,7 @@ Item {
     Loader { anchors.fill: parent; active: ui.bedIntro; source: active ? "BedIntro.qml" : "" }
     Loader { anchors.fill: parent; active: ui.bedState === "calibrating"; source: active ? "BedTrain.qml" : "" }
     Overlay { anchors.fill: parent }
+    Loader { anchors.fill: parent; active: ui.checkNow !== null; source: active ? "CheckStep.qml" : "" }
     // Over the page of the run
     Loader { anchors.fill: parent; active: ui.online && ui.ready && ui.selfTest.active === "object" && ui.selfTest.question != null; source: active ? "TestAsk.qml" : "" }
     Loader { anchors.fill: parent; active: ui.firstPage !== ""; source: active ? "FirstTest.qml" : "" }
@@ -3690,7 +3761,7 @@ Item {
     // Home shows and the printer has nothing to do
     readonly property bool rests: calm && sub === "" && (page === 1 || page === 16)
     // The printer has nothing to do and no question is open, on any page
-    readonly property bool calm: visible && ours && online && ready && !printing && free && !busy && !moving && trouble === "" && fullEnd === null
+    readonly property bool calm: visible && ours && online && ready && !printing && free && !busy && !moving && trouble === "" && fullEnd === null && checkNow === null
         && (bedState === "" || bedState === "idle") && !bedIntro && dockCheck.state !== "asking" && !powerCut.visible && !wait.visible && !pad.visible && !percents.visible && !board.visible && !nudge.visible && !mix.visible
     readonly property bool modTime: newMod !== "" && spoolsRead && newer(newMod, modSeen) && !(mod.run && mod.run.state) && !(mod.soon > 0) && !mod.autoNote && String(mod.why || "") === "" && rests
     property int modWaits: 0            // how many times 10 s it is idle now
