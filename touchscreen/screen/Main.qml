@@ -119,7 +119,7 @@ Item {
         if (!printing || starting) { keepSpeed(v); return }
         want("speed", "the speed", v, function(x) { return "M220 S" + Math.round(x * 100) }, wait)
     }
-    function askSpeed() { pad.show("Print Speed", "", 150, [80, 100, 120], function(v) { setSpeed(Math.max(50, v) / 100, 0) }, { unit: "%", clears: false, first: Math.round(speed * 100), note: "For the next print only. 50 to 150%" }) }
+    function askSpeed() { pad.show("Print Speed", "", 150, [80, 100, 120], function(v) { setSpeed(Math.max(50, v) / 100, 0) }, { least: 50, unit: "%", clears: false, first: Math.round(speed * 100), note: "For the next print only. 50 to 150%" }) }
     property real speedGoal: 0          // sent to this print, and not yet seen there
     property int speedTries: 0
     property bool speedOwn: false
@@ -385,7 +385,7 @@ Item {
         asking = true
         var q = ["webhooks", "print_stats", "display_status", "virtual_sdcard=progress", "toolhead=extruder,homed_axes,axis_maximum", "axis_limit",
                  "idle_timeout=state", "gcode_move=speed_factor,gcode_position,position", "gcode_macro%20_T_INNER=speed_hold,saved_speed_pct", "extruder=temperature,target",
-                 "heater_bed=temperature,target", "gcode_macro%20_BED_FULL_POWER=real_target", "dual_carriage", "nozzle_changer=current_nozzle_id,has_nozzle_attached,plan_target_id,plan_grab_target,system_state", "save_variables=variables", "print_adjust", "nozzle_fans", "chamber_heat", "offset_runs", "phase_correction=job,last_job,switch", "purge_place", "steady_zero", "test_run", "self_test", "flow_test", "align_print", "quick_light", "manual_stepper%20extruder_z_stepper=home_state", "manual_stepper%20tool_changer_stepper=home_state", "bed_check", "head_dock_check",
+                 "heater_bed=temperature,target", "gcode_macro%20_BED_FULL_POWER=real_target", "dual_carriage", "nozzle_changer=current_nozzle_id,has_nozzle_attached,plan_target_id,plan_grab_target,system_state", "save_variables=variables", "print_adjust", "nozzle_fans", "chamber_heat", "offset_runs", "offset_guard", "phase_correction=job,last_job,switch", "purge_place", "steady_zero", "test_run", "self_test", "flow_test", "align_print", "heat_in_time=on,problem,cool,pull,materials,wanted", "quick_light", "manual_stepper%20extruder_z_stepper=home_state", "manual_stepper%20tool_changer_stepper=home_state", "bed_check", "head_dock_check",
                  "auxiliary_feed=switch_states,nozzle_to_channel,unloading,prefeeding,active_prefeed_channel", "gcode_macro%20_HEAD_LOADED",
                  "filament_switch_sensor%20nozzle_filament_0", "gcode_button%20nozzle_pla", "quick_home", "head_care", "head_change_speed", "head_torture_test",
                  "skip_object", "spaghetti_watch", "vibration_test", "maintenance", "print_start", "everyday_options", "print_ahead", "file_heads", "speed_limit_test", "head_limit_test", "t0_feed_watch=warning", "upgrade_backup", "cold_pull", "load_steps", "filament_steps", "gcode_macro%20_BACKUP_SPOOL", "backup_match",
@@ -613,8 +613,16 @@ Item {
         if (JSON.stringify(next) !== JSON.stringify(atTemp)) atTemp = next
     }
     // A temperature that was just set counts at once, before the printer reports it. If the printer refuses it, the old one is back
-    function aimOf(key, target) { var w = !key || wantsTick < 0 ? null : wants[key === "bed" ? "hotbed" : key === "box" ? "hotbox" : "hot" + key.charAt(1)]; return w ? w.value : target }
-    function isWarm(key, target) { var aim = aimOf(key, target); return aim > 0 && (atTemp[key] === aim || (!!heaters[key] && heaters[key][1] !== aim && Math.abs(heaters[key][0] - aim) <= nearOf(key)[0])) }
+    // Just-in-Time Preheat turns the heater down some seconds before a toolhead goes back to its dock. The print still uses the
+    // old temperature, so the pages keep that one. A wait is never above 165 degrees: a
+    // higher target is the choice of a person or of the file. -1: no toolhead is in these seconds
+    readonly property int lastHead: {
+        var n = activeHead, t = phase === "printing" && standby.on === true && n >= 0 ? heads[n].target : 0
+        return t > 0 && t < 170 && Number((standby.wanted || [])[n]) > t ? n : -1
+    }
+    readonly property int lastHeat: lastHead < 0 ? 0 : Math.round(standby.wanted[lastHead])
+    function aimOf(key, target) { var w = !key || wantsTick < 0 ? null : wants[key === "bed" ? "hotbed" : key === "box" ? "hotbox" : "hot" + key.charAt(1)]; return w ? w.value : lastHead >= 0 && key === "T" + lastHead ? lastHeat : target }
+    function isWarm(key, target) { var aim = aimOf(key, target); return aim > 0 && (lastHead >= 0 && key === "T" + lastHead && aim === lastHeat || atTemp[key] === aim || (!!heaters[key] && heaters[key][1] !== aim && Math.abs(heaters[key][0] - aim) <= nearOf(key)[0])) }
     function cools(key, target) { var h = heaters[key]; target = aimOf(key, target); return !!h && !isWarm(key, target) && h[0] > target + (target > 0 ? 0 : 2) }
     function isCooling(key, target) { target = aimOf(key, target); return target > 0 && cools(key, target) }
     function isHeating(key, target) { target = aimOf(key, target); return target > 0 && !isWarm(key, target) && !cools(key, target) }
@@ -819,6 +827,7 @@ Item {
     function takeKept(all) {
             var v = (all || {}).my_filaments
             if (!all || typeof all !== "object" || ui.spoolsRead) return
+            ui.sovolOff = all.sovol_updates === false
             if (Array.isArray(v)) ui.ownSpools = v.filter(function(o) { return o && o.id && o.type && /^#/.test(String(o.colour)) }).map(function(o) { return { id: String(o.id), maker: String(o.maker || ""), type: String(o.type), colour: String(o.colour), grams: typeof o.grams === "number" ? o.grams : null, head: o.head >= 0 && o.head < 7 ? o.head : -1 } })
             if (all.quiet_hours && all.quiet_hours.from >= 0) ui.night = Object.assign({}, ui.night, all.quiet_hours)
             if (Array.isArray(all.makes_first)) ui.firstMakes = all.makes_first.map(ui.cleanMaker).filter(String).map(function(m) { return ["Sovol", "Generic"].concat(ui.makers).filter(function(x) { return x.toLowerCase() === m.toLowerCase() })[0] || m })
@@ -1111,7 +1120,7 @@ Item {
     function warmthOf(h) { var v = h === "bed" ? bedNow : h === "box" ? (knows ? chamber.current_temp : null) : heads[h.charAt(1)].told ? heads[h.charAt(1)].temperature : null; return v == null ? null : Number(v) }
     function readingOf(h) { return h === "bed" ? degrees(bedNow, bed.target, "bed") : h === "box" ? degrees(knows ? chamber.current_temp : null, chamber.target_temp, "box") : heat(heads[h.charAt(1)]) }
     // The temperature that a heater must have now, 0 if it is off
-    function goalOf(h) { return Math.round((h === "bed" ? shown("hotbed", bed.target) : h === "box" ? shown("hotbox", chamber.target_temp) : shown("hot" + h.charAt(1), heads[h.charAt(1)].target)) || 0) }
+    function goalOf(h) { return Math.round((h === "bed" ? shown("hotbed", bed.target) : h === "box" ? shown("hotbox", chamber.target_temp) : hotNow("hot" + h.charAt(1), heads[h.charAt(1)].target)) || 0) }
     function askBed() { pad.show("Bed Temperature", degrees(bedNow, bed.target, "bed"), topBed(), [55, 60, 80], function(v) { ui.setBed(v, 0) }, null, "bed") }
     function askChamber() { pad.show("Chamber Temperature", degrees(knows ? chamber.current_temp : null, chamber.target_temp, "box"), Math.min(chamber.max_temp || 60, chamberHeat.max_target || 60), [40, 50, 60], function(v) { ui.setBox(v, 0) }, null, "box") }
     function askHead(n) { pad.show("T" + n + " Temperature", heat(heads[n]), topHead(n), [hotFor(n) - 20, hotFor(n), Math.min(topHead(n), hotFor(n) + 20)], function(v) { ui.setHead(n, v, 0) }, null, "T" + n) }
@@ -1122,7 +1131,7 @@ Item {
     function hotFor(n) { var type = heads[n].type, t = loadHeat(n); return Math.min(topHead(n), t >= 170 && t <= 300 ? t : T.hotOf(type)) }
     function topHead(n) { return (qmlWebSocketParseProfiles.getToolheadProfile("T" + n) || {}).max_temp || 280 }
     // Through Sovol's own functions, in steps too. The value shows until the printer has it.
-    function hotNow(key, actual) { return Math.round(shown(key, Math.round(actual || 0))) }
+    function hotNow(key, actual) { return Math.round(shown(key, lastHead >= 0 && key === "hot" + lastHead ? lastHeat : Math.round(actual || 0))) }
     function setHead(n, v, wait) { if (warmed === n) warmed = -1; want("hot" + n, "the temperature of T" + n, v, function(x) { qmlWebSocketClient.setExtruderTemp(String(n), x) }, wait, function() { return Math.round(ui.heads[n].target) }) }
     // Heat the bed first, wait until the heat is even, then do a job on it. This runs in the screen, not
     // in the printer's queue, so Stop works at once. { goal, was, commands, name, seconds, began, even }
@@ -1224,6 +1233,7 @@ Item {
     }
     // Sovol's box sets its download page up, then asks. We asked already.
     function installUpdate() {
+        if (sovolOff || !spoolsRead) return
         host.getDialogOpen({ layout: 10, data: {} })
         for (var i = 0; i < boxes.length; i++) if (boxes[i].visible && boxes[i].otaType === 0) buttonsIn(boxes[i].contentItem.children[0], [])[0].clicked()
     }
@@ -1384,7 +1394,7 @@ Item {
     readonly property bool hasSwap: swap.level != null
     // What the printer offers. Without a list from the printer, the standard levels count.
     // From slow to fast. "tuned" holds the values that a person set, or that the Toolchange Swap Speed Test found
-    readonly property var swapLevels: [["stock", "Standard", 14.3], ["steady", "Extra Gentle", 10.5], ["middle", "Gentle", 6.3], ["fast", "Fast", 4.6], ["tuned", "Custom", 0]]
+    readonly property var swapLevels: [["stock", "Standard", 14.3], ["steady", "Extra Gentle", 11.6], ["middle", "Gentle", 6.2], ["fast", "Fast", 4.6], ["tuned", "Custom", 0]]
     readonly property var swapChoices: {
         var have = Array.isArray(swap.levels) && swap.levels.length ? swap.levels.map(function(l) { return String(l).toLowerCase() }) : ["fast", "middle", "stock"]
         return swapLevels.filter(function(l) { return have.indexOf(l[0]) >= 0 || l[0] === "stock" })
@@ -1488,6 +1498,8 @@ Item {
     readonly property var tidy: hasTidy ? s.everyday_options.tidy : ({})
     // The file, read ahead: the layer, the end, the next head and the filament still needed
     readonly property bool hasAhead: s.print_ahead != null
+    readonly property var standby: s.heat_in_time || ({})      // how toolheads heat and wait in a print
+    readonly property bool hasStandby: s.heat_in_time != null
     readonly property bool weighed: { if (hasAhead) for (var n = 0; n < 7; n++) if (gramsOf(n) !== "") return true; return false }     // a person entered at least one weight
     readonly property var ahead: s.print_ahead || ({})
     readonly property bool aheadReady: ahead.state === "ready"
@@ -1763,6 +1775,8 @@ Item {
         var now = leftNow(), gone = t - countAt
         // A load and an unload always keep the number
         if (countAll < 0 && now !== null) countAll = t - countFrom + now
+        // Nothing runs while the printer waits for an answer: the time and the percentage stand still
+        if ((bedAsks || trial && trial.waits === true) && countLeft >= 0) { countFrom += gone; if (fullBegan > 0) { fullBegan += gone; fullFrom += gone } countAt = t; return }
         if (!quickKnown && now !== null) { quickKnown = true; quick = isShort(t - countFrom + now) }
         countAt = t
         if (busy && homingOn) headHomed += gone
@@ -1926,6 +1940,7 @@ Item {
     readonly property int tipAll: tipTimes.reduce(function(a, n) { return a + n }, 0)
     // Toolhead Offsets in several runs (offset_runs): each more run is shorter, as it does not home and measures no scale
     readonly property var offsetRuns: s.offset_runs || null
+    readonly property var offsetGuard: s.offset_guard || null
     readonly property int runsWanted: offsetRuns ? Number(shown("offsetruns", String(offsetRuns.count || 1))) : 1
     readonly property real runHeadTime: ((offsetRuns || {}).run_seconds || 329) / 7      // one toolhead in one more run
     function runsTime(n) { return tipAll + (n - 1) * runHeadTime * 7 }
@@ -2714,7 +2729,7 @@ Item {
     readonly property int startOpen: startSteps.filter(function(x) { return x.seconds == null }).length
     property bool startSeen: false          // the add-on's steps are the ones of this print
     onStartStageChanged: if (startStage !== "" && printing) startSeen = true
-    onPrintingChanged: { chamberTook = -1; skipsHeat = false; if (!printing) speedGoal = 0; if (printing) { onceUsed(); reportPage = "" } checkFlowOld(); startSeen = printing && startStage !== ""; given = says; if (printing) { steps = []; heatedFirst = ""; stepsDone = false; heights = []; layerNow = 0 } }      // also for the same file again
+    onPrintingChanged: { chamberTook = -1; skipsHeat = false; if (!printing) speedGoal = 0; if (printing) { onceUsed(); reportPage = ""; firstPage = "" } checkFlowOld(); startSeen = printing && startStage !== ""; given = says; if (printing) { steps = []; heatedFirst = ""; stepsDone = false; heights = []; layerNow = 0 } }      // also for the same file again
     readonly property bool starting: phase === "printing" && (startStage !== "" || (startSeen && startSteps.length ? startOpen > 0 : !(stats.filament_used > 0)))
     onStartingChanged: given = starting ? -1 : says      // what the start says about the progress is not the print
     property var info: ({})
@@ -2914,8 +2929,8 @@ Item {
     readonly property var suite: s.test_run || ({})
     readonly property int suiteAt: { var l = suite.run || []; for (var i = 0; i < l.length; i++) if (l[i].state === "running") return i; return -1 }
     // Only the test with toolhead changes has the emergency stop
-    readonly property bool suiteMoves: suiteAt >= 0 && suite.run[suiteAt].id === "heads"
-    readonly property var suiteNames: ({ fans: "Nozzle Fan Speed", noise: "Motor Noise Cancellation", heads: "Toolhead Change Test", shake: "Input Shaping", selector: "Filament Selector Test", object: "Object Detection Test", system: "System Test", spin: "Fan Test", travel: "Axis Movement Test", height: "Bed Sensor Test", heaters: "Heater Test" })      // where our words differ from the add-on's
+    readonly property bool suiteMoves: suiteAt >= 0 && suite.run[suiteAt].id === "heads"         // the few changes of the first test need no emergency stop
+    readonly property var suiteNames: ({ fans: "Nozzle Fan Speed", noise: "Motor Noise Cancellation", heads: "Toolhead Change Test", shake: "Input Shaping", selector: "Filament Selector Test", object: "Object Detection Test", system: "System Test", spin: "Fan Test", travel: "Axis Movement Test", height: "Bed Sensor Test", heaters: "Heater Test", limits: "Heater limits", home: "Homing", each: "Each toolhead" })      // where our words differ from the add-on's
     // self_test: { active, line, part, steps, question, results }. Its tests run as a part of test_run
     readonly property var selfTest: s.self_test || ({})
     // The parts of the System Test, while it runs. Alone, it has them as its list. In a run of several tests the list stays as it is, and the picture shows them: { name, state: running, waiting or the result }
@@ -2940,9 +2955,10 @@ Item {
                  count: now ? "Test " + (suiteAt + 1) + " of " + suite.run.length : "", figures: o ? o.figures : [], stop: "TEST_RUN_STOP", stopping: !!suite.stopping, after: "Stopping", ask: "The present test ends as soon as it can. The tests after it do not start." }
     }
     // What the last run found
-    readonly property var suiteEnd: {
-        var l = suite.run || [], of = function(k) { return l.filter(function(x) { return x.state === k }) }, bad = of("failed"), look = of("check"), names = function(x) { return x.map(function(y) { return suiteTest(y.id).title }).join(", ") }
-        return { state: bad.length ? "failed" : look.length ? "check" : of("passed").length === l.length ? "passed" : "stopped", problem: bad.length ? names(bad) + " failed" : look.length ? "Look at " + names(look) : "", count: of("passed").length + " of " + l.length + " tests passed" }
+    readonly property var suiteEnd: suiteEnds(suite.run)
+    function suiteEnds(run) {
+        var l = run || [], of = function(k) { return l.filter(function(x) { return x.state === k }) }, bad = of("failed"), look = of("check"), names = function(x) { return x.map(function(y) { return suiteTest(y.id).title }).join(", ") }
+        return { state: bad.length ? "failed" : look.length ? "check" : of("passed").length === l.length ? "passed" : "stopped", problem: bad.length ? names(bad) + " failed" : look.length ? "Look at " + names(look) : of("stopped").length ? String(of("stopped")[0].text || "") : "", count: of("passed").length + " of " + l.length + " tests passed" }
     }
 
     // Guided cold pull (cold_pull): its page is ColdPull.qml, its run covers the screen like the calibrations
@@ -3002,18 +3018,19 @@ Item {
             list: g.steps.map(function(n, i) { return { name: n, state: i + 1 < g.step ? "done" : i + 1 === g.step ? "now" : "", side: "" } }), figures: [], risky: false, stopping: cancelled, after: "It stops after this step", buttons: cancelled ? [] : g.buttons || [], press: guideAnswer, cancel: askGuide } }
         if (printing) return null
         if (trial) { var t = trial, suited = t.id === "suite"; return { id: t.id, title: suited ? "Self-Test" : t.name, line: (suited && suiteAt >= 0 && t.name !== t.line ? t.name + ": " + t.line.charAt(0).toLowerCase() + t.line.slice(1) : t.line).replace(/: t(\d)/, ": T$1"), step: t.count, percent: t.percent, left: t.left > 0 ? t.left : leftOf(t.percent / 100), art: homingOn ? "home" : trialArt, still: false,
-            list: suited ? (suite.run.length > 1 ? suiteList : testParts) : t.id === "shake" ? shakeSteps : [],
-            figures: suited ? [] : t.figures, risky: ["torture", "fastest", "limit"].indexOf(t.id) >= 0 || (suited && suiteMoves), stopping: t.stopping, after: t.after,
+            list: suited ? (suite.run.length > 1 ? suiteList : testParts) : t.id === "shake" ? shakeSteps : t.list || [], about: t.about || "",
+            waits: t.waits === true, figures: suited ? [] : t.figures, risky: (["torture", "fastest", "limit"].indexOf(t.id) >= 0 && !(suiteAt >= 0 && suite.run[suiteAt].id === "each")) || (suited && suiteMoves), stopping: t.stopping, after: t.after,
             cancel: t.stop || suite.stops_any ? askStopTrial : askHalt } }
         if (job) return { id: "job", title: noiseName(job.line === "Saving" && longSeen ? longSeen : job), line: homingOn ? homingSays : job.part ? (/^Check/.test(job.line) ? "Checking: " : "") + job.part : job.line, step: job.steps > 1 ? "Step " + job.step + " of " + job.steps : "", percent: job.share == null ? -1 : 100 * job.share, left: job.seconds_left || 0,
             art: job.picture || (homingOn || homingNow ? "home" : "x1"), still: !job.picture && !homingOn && !homingNow, list: jobList(job), figures: [], risky: false, stopping: !!job.stopping, after: "Stopping", cancel: job.stop ? askStopJobOf : askHalt }
         return null
     }
-    readonly property var suiteList: (suite.run || []).map(function(r) {
+    readonly property var suiteList: suiteRows(suite.run)
+    function suiteRows(run) { return (run || []).map(function(r) {
         var now = r.state === "running", wait = r.state === "waiting"
         return { name: suiteTest(r.id).title, state: now ? "now" : r.state === "passed" ? "done" : "", side: now ? "Now" : wait ? (suite.stopping ? "Left out" : T.time(suiteTest(r.id).seconds)) : { passed: "Passed", check: "Look", failed: "Failed", stopped: "Stopped", left: "Not done" }[r.state] || "",
                  tint: r.state === "failed" ? T.bad : r.state === "check" ? T.hot : "" }
-    })
+    }) }
     // Steps for a person, with a picture for each: from the T0 height check, or our own before Sovol's calibration
     readonly property var guide: (s.steady_zero || {}).guide || null
     property var ownGuide: null
@@ -3071,26 +3088,38 @@ Item {
     // The time that is left, in the same words on every page, also in a print
     function about(n) { return !(n > 0) ? "" : n < 60 ? "Under 1 min left" : T.time(n) + " left" }
     // The moving picture for a test that has no figures to show
-    readonly property string trialArt: { if (!trial) return ""; var id = trial.id === "suite" ? (suiteAt < 0 ? "" : suite.run[suiteAt].id) : trial.id; return { torture: "heads", heads: "heads", fastest: "heads", shake: "shake", fans: "fan", camera: "camera", selector: "selector", noise: "x1", object: "camera", system: "system", spin: "fan", travel: "home", height: "sensor", heaters: "warm" }[id] || "any" }
+    readonly property string trialArt: { if (!trial) return ""; var id = trial.id === "suite" ? (suiteAt < 0 ? "" : suite.run[suiteAt].id) : trial.id; return { torture: "heads", heads: "heads", fastest: "heads", shake: "shake", fans: "fan", camera: "camera", selector: "selector", noise: "x1", object: "camera", system: "system", spin: "fan", travel: "home", height: "sensor", heaters: "warm", limits: "warm", home: "home", each: "heads" }[id] || "any" }
+    // What a test still finishes after Stop
+    function stopSays(t, part) { return "Stopping after " + (homingSays || t.state === "homing" ? "the homing" : t.state === "checking" ? "the check" : "this " + part) }
     readonly property var trialOne: {
         if (!online || !ready) return null
         var t, first = homingSays
         if (test.running) { t = test; return { id: "torture", name: "Toolhead Change Test", page: "torture", moves: true, percent: t.count ? 100 * t.done / t.count : 0, left: t.seconds_left || 0,
             line: first || { homing: "Homing", checking: "Checking the position" }[t.state] || (t.from == null || t.to == null ? "Getting ready" : "Toolhead " + t.from + " to toolhead " + t.to), next: t.to == null ? -1 : t.to,
             count: t.done + " of " + t.count + " changes", figures: [[figure(t.average, " s"), "Average"], [figure(t.slowest, " s"), "Slowest"], [String(t.retries || 0), "Extra tries"]],
-            stop: "HEAD_TORTURE_STOP", stopping: !!t.stopping, after: "Stopping after this change", ask: "It finishes the change it is on first." } }
+            stop: "HEAD_TORTURE_STOP", stopping: !!t.stopping, after: stopSays(t, "change"), ask: "It finishes the change it is on first." } }
         if (limitRunning) { t = limit; var n = (t.levels || []).length, d = (t.rounds || []).length; return { id: "limit", name: "Speed Limit Test", page: "limit", moves: true, percent: n ? 100 * d / n : 0, left: t.seconds_left || 0,
             line: first || { homing: "Homing", checking: "Checking the position" }[t.state] || (t.accel ? "Driving at " + thousands(t.accel) : "Getting ready"), next: -1,
             count: "Round " + Math.min(d + 1, n) + " of " + n, figures: [[t.best ? thousands(t.best) : "-", "Best so far"], [t.accel ? thousands(t.accel) : "-", "Now"]],
-            stop: "SPEED_LIMIT_STOP", stopping: !!t.stopping, after: "Stopping after this round", ask: "It cannot continue from here later." } }
-        if (fastestOn) { t = s.head_limit_test; return { id: "fastest", name: "Toolchange Swap Speed Test", page: "fastest", moves: true, percent: -1, left: t.seconds_left || 0,
-            line: first || (t.phase === "confirm" ? (t.to == null ? "Checking every pair" : "Checking T" + t.from + " to T" + t.to) : t.setting ? settingName(t.setting) + " " + settingValue(t.setting, t.value) : "Getting ready"), next: t.to == null ? -1 : t.to,
-            count: t.phase === "confirm" && t.count ? t.done + " of " + t.count + " changes" : (function(n) { return n + (n === 1 ? " step passed" : " steps passed") })((t.steps || []).filter(function(x) { return x.passed }).length), figures: [[figure(t.average, " s"), "Average"], [String(t.retries || 0), "Extra tries"]],
-            stop: "HEAD_LIMIT_STOP", stopping: !!t.stopping, after: "Stopping after this change", ask: "It finishes the change it is on first." } }
+            stop: "SPEED_LIMIT_STOP", stopping: !!t.stopping, after: stopSays(t, "round"), ask: "It cannot continue from here later." } }
+        if (fastestOn) { t = s.head_limit_test; var checks = t.state === "checking", part = fastestPart(t); return { id: "fastest", name: "Toolchange Swap Speed Test", page: "fastest", moves: true, percent: t.share != null ? 100 * t.share : -1, left: t.stopping ? 0 : t.seconds_left || 0,
+            line: checks ? "Homing to check the position" : first || (part === 3 ? (t.to == null || t.from == null ? "Final check" : "Toolhead " + t.from + " to toolhead " + t.to) : part >= 0 && t.value != null ? settingName(t.setting) + " " + settingValue(t.setting, t.value) : "Getting ready"), next: t.to == null ? -1 : t.to,
+            count: t.position_error != null ? "Check good: " + t.position_error.toFixed(2) + " mm" : "", list: fastestList(t, part),
+            about: checks || t.stopping ? "Homing shows if a motor skipped steps." : ["Hard starts and stops above the bed, to see if a motor skips.", "Fast moves above the bed, to see if a motor skips.", "Toolhead changes with faster docking, to see if each one works.", "Every toolhead change at the speed that passed."][part] || "The first step is at the Standard speed.",
+            figures: t.average ? [[figure(t.average, " s"), "Average"], [String(t.retries || 0), "Extra tries"]] : [],
+            stop: "HEAD_LIMIT_STOP", stopping: !!t.stopping, after: checks || part < 0 ? "Stopping after this homing" : "Stopping. It homes one last time", ask: "The printer homes one last time. Then the test stops." } }
         if (shaking) { var at = shakeOrder.indexOf(shake.measuring); return { id: "shake", name: "Input Shaping", page: "shake", moves: true, percent: at < 0 ? -1 : 100 * at / shakeOrder.length, left: at < 0 ? shakeOrder.length * 115 + 30 : (shakeOrder.length - at) * 115,
-            line: first || (shake.measuring ? "Shaking " + shakeName(shake.measuring) : "Getting ready"), next: -1, count: at < 0 ? "" : (at + 1) + " of " + shakeOrder.length + " measurements", figures: [], stop: "", stopping: false, after: "", ask: "" } }
-        if (fanTest !== "") return { id: "fans", name: "Nozzle Fan Speed", page: "fantest", moves: false, percent: s.nozzle_fans.test_part != null ? 100 * s.nozzle_fans.test_part : -1, left: 0, line: fanTest, next: -1, count: "", figures: [], stop: "", stopping: false, after: "", ask: "" }
+            line: first || (shake.measuring ? "Shaking " + shakeName(shake.measuring) : "Getting ready"), next: -1, count: at < 0 ? "" : (at + 1) + " of " + shakeOrder.length + " measurements", figures: [], stop: "", stopping: shake.stopping === true || cancelled, after: first || at < 0 ? "Stopping after the homing" : "Stopping after this measurement", ask: "It finishes the present measurement first." } }
+        if (fanTest !== "") return { id: "fans", name: "Nozzle Fan Speed", page: "fantest", moves: false, waits: /^Waiting/.test(fanTest), percent: /^Waiting/.test(fanTest) ? -1 : s.nozzle_fans.test_part != null ? 100 * s.nozzle_fans.test_part : -1, left: 0, line: fanTest.replace(/(\d) C\b/g, "$1\u00b0"), next: -1, count: "", figures: [], stop: "", stopping: false, after: "", ask: "" }
         return null
+    }
+    // The parts of the speed test: what it does now, and how far each part is
+    function fastestPart(t) { return t.phase === "confirm" ? 3 : t.phase ? ["swap_accel", "travel_speed", "dock_speed"].indexOf(t.setting) : -1 }
+    function fastestList(t, part) {
+        return ["swap_accel", "travel_speed", "dock_speed"].map(function(k, i) {
+            var l = (t.ladder || {})[k] || [], at = l.indexOf(t.value) + 1
+            return { name: settingName(k), state: part > i ? "done" : part === i ? "now" : "", side: part === i && at > 0 ? at + " of " + l.length : "" }
+        }).concat([{ name: "Final check", state: part === 3 ? "now" : "", side: part === 3 && t.count ? t.done + " of " + t.count : "" }])
     }
     // A flow or K test is a usual print. When it is done, its page asks for the best patch
     readonly property string flowTest: String(flowNow.state || "")
@@ -3128,19 +3157,22 @@ Item {
         if (jobs.plan) return
         if (printing) return
         if (t.id === "fans") { fanResultDue = true; fanLater.restart(); return }
-        var l = (t.id === "torture" ? test.last : t.id === "limit" ? limit.last : t.id === "fastest" ? (s.head_limit_test || {}).last : t.id === "shake" ? shake : t.id === "suite" ? suiteEnd : { state: "done" }) || {}
+        var l = (t.id === "torture" ? test.last : t.id === "limit" ? limit.last : t.id === "fastest" ? (s.head_limit_test || {}).last : t.id === "shake" ? shake : t.id === "suite" ? suiteEnds((s.test_run || {}).run) : { state: "done" }) || {}      // suiteEnd can still be the one before
         var good = ["passed", "done", "limit"].indexOf(l.state) >= 0
         var line = { passed: "Passed", done: "Finished", limit: "Found the limit", check: "Finished, but not cleanly", failed: "Failed", stopped: "Stopped" }[l.state] || "Finished"
-        if ((l.state === "stopped" && /^$|by hand|you stopped/i.test(String(l.problem || "")))) return
-        endTrial({ id: t.id, name: t.id === "suite" ? "Self-Test" : t.name, page: t.page, percent: good || l.state === "check" ? 100 : t.id === "torture" && l.count ? 100 * l.done / l.count : t.percent, line: line, how: good ? "good" : l.state === "failed" ? "bad" : l.state === "check" ? "hot" : "",
-                      why: String(l.problem || ""), count: t.id === "torture" ? l.done + " of " + l.count + " changes" : t.id === "suite" ? l.count : t.count,
+        if (l.state === "stopped" && /^$|by hand|you stopped/i.test(String(l.problem || "")) || /^Bed check: stopped/.test(String(l.problem || ""))) return
+        // The speed test has a result to use: OK opens it
+        var gives = t.id === "fastest" && good && !!l.result
+        if (gives && Object.keys(l.failed || {}).length > 0) line = "Found the limit"
+        endTrial({ id: t.id, result: gives, name: t.id === "suite" ? "Self-Test" : t.name, page: t.page, percent: good || l.state === "check" ? 100 : t.id === "torture" && l.count ? 100 * l.done / l.count : t.percent, line: line, how: good ? "good" : l.state === "failed" ? "bad" : l.state === "check" ? "hot" : "",
+                      why: gives ? "Recommended speed: " + (l.verdict === "same" ? "Fast" : "Custom") + ". Touch OK to see it." : String(l.problem || "").replace(/^[a-z]/, function(c) { return c.toUpperCase() }), count: t.id === "torture" ? l.done + " of " + l.count + " changes" : t.id === "suite" ? l.count : t.count,
                       figures: t.id === "torture" ? [[figure(l.average, " s"), "Average"], [figure(l.slowest, " s"), "Slowest"], [String(l.retries || 0), "Extra tries"]]
                              : t.id === "limit" ? [[l.best ? thousands(l.best) : "-", "Best"], [l.advice ? thousands(l.advice) : "-", "Advice"]] : t.id === "suite" ? [] : t.figures })
     }
     function endTrial(o) {
         if (cancelled) return
-        var more = o.id === "shake" && (shake.can_use || []).length > 0       // the person has something to choose
-        fullEnd = { title: o.name, line: o.line, how: o.how, why: o.why || (more ? "Better settings are ready. Touch OK to see them." : o.count), more: more, list: o.id === "suite" ? suiteList : [], figures: o.figures, page: o.page }
+        var more = o.result === true || o.id === "shake" && (shake.can_use || []).length > 0       // the person has something to choose
+        fullEnd = { title: o.name, line: o.line, how: o.how, why: o.why || (more ? "Better settings are ready. Touch OK to see them." : o.count), more: more, list: o.id === "suite" ? suiteRows((s.test_run || {}).run) : [], figures: o.figures, page: o.page }
     }
     // The result of the nozzle fan test is only in the printer's console lines: one line for each head
     property var fanResult: null        // { time, fault, heads: [{ ok, rpm, low, why }] }
@@ -3518,7 +3550,7 @@ Item {
             // a fault in one can't hide the others.
             Loader {
                 id: extra
-                readonly property var files: ({ storage: "Storage", quiethours: "QuietHours", coldpull: "ColdPull", about: "About", account: "Account", policy: "Policy", updates: "Updates", blocked: "Blocked", places: "Places", docks: "Docks",
+                readonly property var files: ({ storage: "Storage", sendlogs: "SendLogs", quiethours: "QuietHours", standby: "Standby", standbyheat: "StandbyHeat", coldpull: "ColdPull", about: "About", account: "Account", policy: "Policy", updates: "Updates", blocked: "Blocked", places: "Places", docks: "Docks",
                                                 printing: "Prepare", messages: "Console", stats: "Stats", shape: "Shape", working: "Working", trouble: "Trouble", fastest: "Fastest", swaplimits: "SwapLimits", printstats: "PrintStats", backup: "Backup", filelook: "FileLook", bedlook: "BedLook" })
                 // the bed check asks above everything, see below
                 anchors.fill: parent; active: files[ui.sub] !== undefined; source: active ? files[ui.sub] + ".qml" : ""
@@ -3532,6 +3564,7 @@ Item {
     PowerCut { id: powerCut; anchors.fill: parent }
     Nozzles { id: nozzles; anchors.fill: parent }
     OffsetRuns { anchors.fill: parent }
+    OffsetGuard { anchors.fill: parent }
     Jobs { id: jobs }
     JobAll { id: jobAll; anchors.fill: parent }
     Push { id: pushIn; anchors.fill: parent }
@@ -3553,6 +3586,16 @@ Item {
     readonly property bool hasBedCheck: Number(bedCheck.version) >= 2
     readonly property bool bedOn: shown("bedlook", (bedCheck.learning || {}).mode !== undefined && bedCheck.learning.mode !== "off" ? "On" : "Off") === "On"
     readonly property string bedState: online && ready && hasBedCheck ? String(bedCheck.state || "") : ""
+    // Nothing runs while it waits: a test ends at once, and not after its homing. First the test hears it, then the question
+    function bedStop(question, done) {
+        cancelled = true
+        var answer = function() { post("/printer/bed_check/answer", { answer: "stop", question: question }, function(r) { poll(); if (done) done(r) }) }
+        if (jobs.plan && !jobs.plan.stop) jobs.halt()
+        if (trial && !trial.stopping && suite.stops_any) post("/printer/test_run/stop", {}, answer); else answer()
+    }
+    // Somebody cancelled the test while the camera still looked at the bed: then no question is necessary
+    readonly property bool bedEnds: bedState === "asking" && !printing && selfTest.active !== "object" && bedCheck.question != null && (!!trial && trial.stopping === true || !!jobs.plan && jobs.plan.stop === true || !!job && !!job.stopping)
+    onBedEndsChanged: if (bedEnds) bedStop(bedCheck.question, null)
     property bool bedAsks: false        // the question stays while the camera looks again after "Done"
     // Not the question of the Object Detection Test, which is a "step" and has its own page. A new question can follow another one without a change of the state
     // All three from one answer of the printer: bedState could still be the one before
@@ -3577,11 +3620,10 @@ Item {
     // Each page exists only while it is needed
     Loader { anchors.fill: parent; active: ui.bedIntro; source: active ? "BedIntro.qml" : "" }
     Loader { anchors.fill: parent; active: ui.bedState === "calibrating"; source: active ? "BedTrain.qml" : "" }
-    Loader { anchors.fill: parent; active: ui.bedAsks && ui.selfTest.active !== "object"; source: active ? "BedAsk.qml" : "" }
-    Loader { anchors.fill: parent; active: ui.online && ui.dockCheck.state === "asking"; source: active ? "HeadAsk.qml" : "" }
     Overlay { anchors.fill: parent }
     // Over the page of the run
     Loader { anchors.fill: parent; active: ui.online && ui.ready && ui.selfTest.active === "object" && ui.selfTest.question != null; source: active ? "TestAsk.qml" : "" }
+    Loader { anchors.fill: parent; active: ui.firstPage !== ""; source: active ? "FirstTest.qml" : "" }
     Loader { anchors.fill: parent; active: ui.reportPage !== ""; source: active ? "ReportAsk.qml" : "" }
     MeshFull { id: fullMesh; anchors.fill: parent }
     PickHead { id: picker; anchors.fill: parent }
@@ -3595,6 +3637,9 @@ Item {
     Finder { id: nameFinder; anchors.fill: parent }
     Keyboard { id: board; anchors.fill: parent }
     Nudge { id: nudge; anchors.fill: parent }
+    // A question that the printer waits for is over all pages, also over a test, a calibration and the keyboard: nothing moves before the answer
+    Loader { anchors.fill: parent; active: ui.bedAsks && ui.selfTest.active !== "object"; source: active ? "BedAsk.qml" : "" }
+    Loader { anchors.fill: parent; active: ui.online && ui.dockCheck.state === "asking"; source: active ? "HeadAsk.qml" : "" }
     Ask { id: ask; anchors.fill: parent }
     Wait { id: wait; anchors.fill: parent }
     // While an update runs, the printer's software and this screen restart. That is a part of it, so no window comes over its page.
@@ -3609,7 +3654,23 @@ Item {
     readonly property bool modBack: !!mod && mod.byHand !== true && !!mod.firmware
     // Our version for the firmware that Sovol offers, or ""
     function firmCode(t) { var m = String(t || "").match(/(\d+)\.(\d+)\.(\d+)/); if (m) return m[1] + m[2] + m[3]; m = String(t || "").match(/\d{3,6}/); return m ? m[0] : "" }
-    readonly property string modFirm: { var o = qmlWebSocketParseProfiles.parseOtaInfoProfile() || {}; return o.have_latest ? firmCode(o.latest_version) : "" }
+    // The owner can switch the updates of Sovol's firmware off (Settings, System, Advanced). Then no page offers one, and nothing here starts one.
+    // The same until the setting is read: spoolsRead
+    // Out of reach of this screen: a firmware file on a USB stick that installs without a question, and the original pages
+    property bool sovolOff: false
+    readonly property bool sovolNew: !sovolOff && spoolsRead && !!(qmlWebSocketParseProfiles.parseOtaInfoProfile() || {}).have_latest
+    function setSovol(on) {
+        sovolOff = !on
+        post("/server/database/item", { namespace: "m1d_screen", key: "sovol_updates", value: on }, function(r) {
+            if (r !== null || sovolOff === on) return
+            sovolOff = on
+            ask.show("The setting did not change", "The printer did not save it. Try again.", "OK")
+        })
+    }
+    function askSovolOff() {
+        ask.sure("Switch off Sovol firmware updates?", "\u2022 This screen then updates only M1D Unleashed.\n\u2022 You do not get new functions and corrections from Sovol.\n\u2022 A later version of M1D Unleashed can need newer Sovol firmware. It does not install until you update that.\n\u2022 A USB stick can still install Sovol firmware without a question, if the name of its file starts with \u201csovol_force_V\u201d.\n\u2022 The original screen can still install it, also after you remove M1D Unleashed.", "Switch off", "Cancel", function() { ui.setSovol(false) })
+    }
+    readonly property string modFirm: { var o = qmlWebSocketParseProfiles.parseOtaInfoProfile() || {}; return sovolNew ? firmCode(o.latest_version) : "" }
     readonly property string modFits: modBack && modFirm !== "" ? String((mod.firmware.fits || {})[modFirm] || "") : ""
     readonly property bool modComes: modBack && (mod.auto === true || mod.firmware.plan === true)
     // A new version: a dot on Settings and a line under the bell until it is installed, and one window when the printer has nothing to do.
@@ -3664,18 +3725,40 @@ Item {
     function askReports() { reportDone = false; reportNext = true; lookReports() }
     function lookReports() { get("/server/m1d_report/status", function(r) { if (r !== null && r.sending !== undefined) { ui.reports = r; if (r.asked === true) ui.reportNext = false } else ui.reportTries++ }) }
     property int reportTries: 0
+    // Send Logs is in m1d_report from version 9
+    property bool hasLogs: false
+    Timer { interval: 7000; running: ui.visible && ui.online && ui.reports !== null && !ui.hasLogs && ui.logTries < 5; repeat: true; triggeredOnStart: true
+        onTriggered: { ui.logTries++; ui.get("/server/m1d_report/logs", function(r) { if (r && r.sending === true) ui.hasLogs = true }) } }
+    property int logTries: 0
     Timer { interval: 5000; running: ui.visible && ui.online && ui.reports === null && ui.reportTries < 12; repeat: true; onTriggered: ui.lookReports() }
     // The question is open, and nothing is more important
     readonly property bool reportTime: reports !== null && reports.sending === true && reports.asked === false && !reportDone && calm && !modRuns
     onReportTimeChanged: { if (reportTime) reportShut.stop(); else if (reportPage === "ask") { if (elsewhere && !reportStops) reportShut.restart(); else reportPage = "" } }
     readonly property bool reportStops: !(bedState === "" || bedState === "idle") || dockCheck.state === "asking" || trouble !== "" || fullEnd !== null
-    onReportStopsChanged: if (reportStops) reportPage = ""       // another question or a problem: at once
+    onReportStopsChanged: if (reportStops) { reportPage = ""; firstPage = "" }       // another question or a problem: at once
     // The light that comes back at a touch is a command too, and looks like work for a second: the page stays. Real work closes it
     Timer { id: reportShut; interval: 4000; onTriggered: if (!ui.reportTime && ui.reportPage === "ask") ui.reportPage = "" }
     readonly property bool reportOpens: reportNext && reportTime && !ask.visible
     onReportOpensChanged: if (reportOpens) Qt.callLater(function() { if (ui.reportOpens) { ui.reportNext = false; ui.reportPage = "ask" } })
     // The light after OK can take a second. After that the question waits for the next update
     Timer { interval: 4000; running: ui.reportNext; onTriggered: ui.reportNext = false }
+    // The First Test after an install (test_run, version 4): the printer keeps the offer until a person starts or skips it.
+    // A printer that had the upgrades before gets no offer. Tools, Self-Test always has the test
+    readonly property var first: suite.first || ({ waiting: false, tests: [], seconds: 0 })
+    readonly property bool hasFirst: first.tests.length > 1
+    property string firstPage: ""       // "offer": it opened by itself. "open": from Self-Test
+    property bool firstDone: false      // answered here: the printer can need a moment to know it
+    readonly property bool firstFits: calm && !modRuns && reportPage === "" && !bedIntro && !reportStops
+    onFirstFitsChanged: if (!firstFits && firstPage !== "") firstShut.restart(); else firstShut.stop()
+    Timer { id: firstShut; interval: 4000; onTriggered: if (!ui.firstFits) ui.firstPage = "" }       // the light that comes back at a touch looks like work for a second
+    Timer { interval: 2500; running: ui.first.waiting === true && !ui.firstDone && ui.firstPage === "" && ui.firstFits && ui.sub === "" && !ask.visible && !jobs.plan; onTriggered: { ui.firstPage = "offer"; ui.wake() } }
+    function endFirst(start) {
+        if (firstPage === "") return
+        var offered = firstPage === "offer"
+        firstPage = ""
+        if (start) { jobs.runFirst(); firstDone = jobs.plan !== null }        // not started: the offer comes again
+        else if (offered) { firstDone = true; qmlWebSocketClient.sendGcode("TEST_RUN FIRST=SKIP"); tell("You find it in Tools, Self-Test") }
+    }
     Loader { id: modRun; anchors.fill: parent; source: "ModRun.qml" }        // by itself: a fault in it can't hide the pages
     Tip { id: tip }
     function tell(words) { tip.show(words) }

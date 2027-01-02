@@ -11,6 +11,7 @@ Rectangle {
     property string key: ""         // its name among the changes that wait for the printer
     property var allowed: null      // function(value), for choices that can't be used now
     property string wanted: ""      // the tapped one shows at once, the printer's own takes over a little later
+    property bool other: false      // off because of another setting on this page: then the reason of ui.whyNot is a wrong one
     property bool open: false
     signal chosen(string value)
     signal opened()
@@ -31,7 +32,7 @@ Rectangle {
             id: words
             x: 18; anchors.verticalCenter: parent.verticalCenter; width: 640 - now.width
             Txt { width: parent.width; bold: 500; color: pick.enabled ? T.text : T.muted; text: pick.title }
-            Txt { visible: text !== ""; width: parent.width; size: 19; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: pick.note !== "" ? T.hot : T.muted; text: pick.note || (!pick.enabled && ui.whyNot !== "" ? ui.whyNot.replace(/^Not /, "You cannot change this ") + ". " + pick.help : pick.help) }
+            Txt { visible: text !== ""; width: parent.width; size: 19; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: pick.note !== "" ? T.hot : T.muted; text: pick.note || (!pick.enabled && !pick.other && ui.whyNot !== "" ? ui.whyNot.replace(/^Not /, "You cannot change this ") + ". " + pick.help : pick.help) }
         }
         Txt { id: now; anchors.right: parent.right; anchors.rightMargin: 50; height: parent.height; bold: 500; color: pick.enabled ? T.text : T.muted; text: pick.nowName }
         Image { x: 686; anchors.verticalCenter: parent.verticalCenter; width: 26; height: 26; rotation: pick.open ? 180 : 0; source: T.icon("chevron-down-m"); smooth: true; mipmap: true }

@@ -1,4 +1,4 @@
-# Is the printer healthy? Tests for the Sovol M1D. Version 1
+# Is the printer healthy? Tests for the Sovol M1D. Version 2.
 #
 #   SELF_TEST TEST=system      boards and motor drivers, sensors, storage and network,
 #                              camera and light. One fault doesn't stop the others
@@ -66,6 +66,10 @@ BED_DEAD, BED_DEAD_TIME = 1.5, 45.
 BED_LEAST = .15             # C/s. Measured on a healthy bed: 0.40 to 0.45
 QUICK = 2.                  # s. A quicker answer teaches the camera nothing
 WORST = ('passed', 'check', 'failed')
+MOST_ACCEL = 10000.         # mm/s2, for the moves of a test
+# How bed_check ends a homing if nobody said that the bed is clear. No fault of a part
+NOT_CLEAR = {"Bed check: stopped": "The bed isn't clear",
+             "Bed check: nobody answered": "Nobody answered the question about the bed"}
 
 class Stopped(Exception):
     pass
@@ -168,8 +172,10 @@ class SelfTest:
         except self.printer.command_error as e:
             if self.printer.is_shutdown() and test != 'object':
                 raise
-            report.state = 'stopped' if self.ask_stop else 'failed'
-            report.text = "You stopped it" if self.ask_stop else self._plain(e)
+            why = [t for s, t in NOT_CLEAR.items() if str(e).startswith(s)]
+            report.state = 'stopped' if self.ask_stop or why else 'failed'
+            report.text = ("You stopped it" if self.ask_stop else
+                           why[0] if why else self._plain(e))
         except Exception as e:
             logging.exception("self_test: %s", test)
             report.state, report.text = 'failed', "The test itself went wrong: %s" % (e,)
@@ -773,10 +779,24 @@ class SelfTest:
     def _travel(self, x_range):
         x0, x1 = x_range
         y0, y1 = self.y_range
+        self._calm()        # a toolhead change can leave another limit
         for i in range(LEAVE):
             for x, y in ((x1, y0), (x1, y1), (x0, y1), (x0, y0), (x1, y1), (x0, y0)):
                 self._run("G90\nG1 X%.1f Y%.1f F%d\nM400" % (x, y, self.speed * 60.))
+    def _calm(self):
+        toolhead = self.printer.lookup_object('toolhead')
+        if toolhead.max_accel > MOST_ACCEL:
+            toolhead.set_max_velocities(None, MOST_ACCEL, None, None)
     def _test_travel(self, report):
+        toolhead = self.printer.lookup_object('toolhead')
+        before = toolhead.max_accel
+        try:
+            self._calm()
+            self._test_axes(report)
+        finally:
+            if not self.printer.is_shutdown():
+                toolhead.set_max_velocities(None, before, None, None)
+    def _test_axes(self, report):
         self._say("Homing", 0.)
         self._home()
         self._run("_T_INNER T=0 MAP=0")

@@ -12,17 +12,20 @@ Rectangle {
     readonly property bool brief: kind === "DialogTopTip"      // a note that a tap closes
     readonly property bool looks: kind === "DialogPrintingTip" || kind === "DialogPrintingWarning"      // the camera saw something
     readonly property bool usb: kind === "DialogOTAUpgrade"
-    readonly property int buttons: looks || usb ? 2 : logs ? 1 : kind === "DialogBox" ? (box.btnModel === 0 ? 2 : box.btnModel === 1 ? 1 : 0) : 0
+    readonly property bool held: usb && ui.sovolOff      // the owner switched the updates of Sovol's firmware off: no button here installs one
+    readonly property int buttons: held ? 1 : looks || usb ? 2 : logs ? 1 : kind === "DialogBox" ? (box.btnModel === 0 ? 2 : box.btnModel === 1 ? 1 : 0) : 0
     readonly property bool logs: kind === "DialogBox" && box.jobModel === 7
     readonly property bool waits: !brief && buttons === 0
-    readonly property string words: usb ? ui.modComes ? "Install the update?\n\nIt removes M1D Unleashed and these pages. They come back by themselves when a version for this firmware is available. Do not switch the printer off while it runs."
+    readonly property string words: held ? "Sovol firmware updates are off\n\nThis USB stick has Sovol firmware. The printer does not install it.\n\nTo install it, open Settings, System, Advanced and switch Sovol Firmware Updates on. Then put the stick in again."
+        : usb ? ui.modComes ? "Install the update?\n\nIt removes M1D Unleashed and these pages. They come back by themselves when a version for this firmware is available. Do not switch the printer off while it runs."
         : "Install the update?\n\nIt puts the original files back, so these pages and the added upgrades stop until they are installed again. Do not switch the printer off while it runs."
         : T.plain(box ? box.tipText : "").replace(/[^.\n]*FOREIGN_OBJECT_DETECTION[^.\n]*\.?\s*/g, "").trim()
     readonly property string first: looks ? "Stop print" : usb ? "Cancel" : buttons === 2 ? T.word(box.btnLText) : ""
-    readonly property string second: looks ? "Continue" : usb ? "Install it" : buttons === 2 ? T.word(box.btnRText) : kind === "DialogBox" && box.jobModel === 2 ? T.word(box.btnLText) : "OK"
+    readonly property string second: looks ? "Continue" : held ? "OK" : usb ? "Install it" : buttons === 2 ? T.word(box.btnRText) : kind === "DialogBox" && box.jobModel === 2 ? T.word(box.btnLText) : "OK"
     function press(one) {
         if (looks) { box.close(); if (one) ui.askStop() }
-        else if (usb) pressable[one ? 1 : 0].clicked()
+        else if (held) pressable[1].clicked()       // Cancel. 0 is the button that installs
+        else if (usb) { if (one || ui.spoolsRead) pressable[one ? 1 : 0].clicked() }
         else if (logs) box.close()      // the logs can go to Sovol from Settings
         else pressable[buttons === 1 ? 2 : one ? 0 : 1].clicked()
     }
@@ -68,7 +71,7 @@ Rectangle {
             Row {
                 visible: dress.buttons > 0; anchors.right: parent.right; spacing: 10
                 Btn { visible: dress.buttons === 2; width: 285; height: 80; kind: dress.looks ? "stop" : "plain"; label: dress.first; onTapped: dress.press(true) }
-                Btn { width: dress.buttons === 2 ? 285 : 200; height: 80; kind: dress.usb || (dress.kind === "DialogBox" && dress.buttons === 2 && dress.box.jobModel === 1) ? "stop" : "main"; label: dress.second; onTapped: dress.press(false) }
+                Btn { width: dress.buttons === 2 ? 285 : 200; height: 80; kind: dress.usb && !dress.held || (dress.kind === "DialogBox" && dress.buttons === 2 && dress.box.jobModel === 1) ? "stop" : "main"; enabled: !dress.usb || ui.spoolsRead; label: dress.second; onTapped: dress.press(false) }
             }
         }
     }

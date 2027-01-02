@@ -76,7 +76,8 @@ SCREEN_VARIABLES = (['head_maker_t%d' % n for n in range(7)] + ['head_type_t%d' 
                     + ['head_makers_own'])
 # What we put back of those choices. The others are results or a job that was under way
 SCREEN_CHOICES = ['colours', 'dark', 'own_colours', 'region', 'quiet', 'flow_by_filament',
-                  'home_times', 'job_times', 'my_filaments', 'quiet_hours', 'makes_first', 'own_types']
+                  'home_times', 'job_times', 'my_filaments', 'quiet_hours', 'makes_first', 'own_types',
+                  'sovol_updates']
 # Our values in Sovol's saved_variables.cfg that are settings. The others say what the
 # printer was doing
 KEEP_VARIABLES = SCREEN_VARIABLES
@@ -1209,9 +1210,9 @@ REPORT_TEXT = """Help improve by allowing anonymous error reporting. This is opt
   What:   errors, with the place in the software and the last messages of the log before it, as
           numbers from a public list. Each install or update, and if it worked.
           Once a week, that it is in use. Always with our version and Sovol's firmware version.
-  Never:  file names, pictures, names, passwords, the text of messages and logs, or a number
-          that identifies your printer. The receiver sees your network address when a message
-          arrives, like every website. The reports are stored without it.
+  Never:  file names, pictures, names, passwords, or the text of messages and logs.
+          The receiver sees your network address when a message arrives, like every website.
+          The reports are stored without it.
   When:   at most once a day, in one message to %s. Never during a print.
           The first one goes out soon after the install, and one after each update.
   Example, a toolhead could not be picked up:
@@ -1267,7 +1268,7 @@ def save_reports(pkg, choice):
         on=choice, text=pkg.manifest['reports']['text'],
         day=time.strftime('%Y-%m-%d', time.gmtime()), counted=counted)))
     if not choice:
-        for f in ('queue.json', 'installs.json'):
+        for f in ('queue.json', 'installs.json', 'number.json'):
             if os.path.exists(REPORTS + f):
                 os.remove(REPORTS + f)
 
@@ -1302,6 +1303,9 @@ def cmd_reports(pkg, args):
     print("\nReports are %s%s." % ('on' if choice else 'off',
                                    "" if choice is not None else ", because you haven't chosen yet"))
     waiting = load_json(REPORTS + 'queue.json', []) if choice else []
+    number = load_json(REPORTS + 'number.json', {}).get('number') if choice else None
+    if number:
+        print("The random number of your reports: %s" % (number,))
     print("%d reports wait on the printer%s" % (len(waiting), ":" if waiting else "."))
     for r in waiting:
         print("  " + json.dumps(r, sort_keys=True))
@@ -1663,6 +1667,9 @@ def cmd_install(pkg, args):
         for f in pkg.all_of('saved'):
             if os.path.exists(YOURS + f) and not os.path.exists(CONFIG + f):
                 writes[CONFIG + f] = read(YOURS + f)
+    if before is None and 'test_run' in chosen:
+        # The touchscreen offers the First Test once, and never after an update
+        writes[CONFIG + 'first_test.saved'] = '{"state": "waiting"}\n'
     for name in chosen:
         f = name + '.cfg'
         if f in pkg.files:
@@ -1692,7 +1699,8 @@ def cmd_install(pkg, args):
                 for p in [pkg.path(f)]
                 if os.path.exists(p)]
     was_in = printer.state.get('add_ons', []) + by_hand
-    removes += leftovers(pkg, [n for n in pkg.order if n not in chosen or n not in was_in])
+    removes += [p for p in leftovers(pkg, [n for n in pkg.order if n not in chosen or n not in was_in])
+                if p not in writes]
     removes += dropped(pkg, printer.state)
     removes += [p for x in pkg.fetched.values() for p in x.installed() if p not in writes]
     # Moonraker loads its parts only when it starts, so it must restart for a changed one too

@@ -36,7 +36,7 @@ def refused(words, **more):
 refused('the download failed')
 files.update({'SHA256SUMS': sums.encode(), name: data[:-9] + b'x' * 9}); refused('damaged')
 files['SHA256SUMS'] = b'<html>'; refused('no package')
-files.update({'SHA256SUMS': sums.encode(), name: data}); refused("isn't a Sovol M1D", home=b.d)
+files.update({'SHA256SUMS': sums.encode(), name: data}); refused('no package for this computer', home=b.d)     # not a printer: wants the setup program
 print('OK  refuses')
 code, out = run(b); assert code == 0 and 'is in place' in out and b.all() != clean, out
 print('OK  installs')

@@ -8,7 +8,8 @@ Rectangle {
     property string value: ""
     property string key: ""         // its name among the changes that wait for the printer
     readonly property string note: key === "" ? "" : ui.changing(key)
-    readonly property string why: enabled || !visible ? "" : ui.whyNot       // off now, and the reason
+    readonly property string why: enabled || !visible || other ? "" : ui.whyNot       // off now, and the reason
+    property bool other: false      // off because of another setting on this page: then the reason of ui.whyNot is a wrong one
     property bool toggle: false     // changes at a tap, so no arrow
     readonly property bool flips: toggle && (value === "On" || value === "Off")
     property string act: ""         // for something that is done here and now: a button with this word

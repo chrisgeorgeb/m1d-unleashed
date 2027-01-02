@@ -50,7 +50,7 @@ Item {
     readonly property bool outside: bad.some(function(r) { return r.peak < 35 || r.peak > 45 })
     function dated(x) { var m = /^(\d+)-(\d+)-(\d+) (\d+:\d+)$/.exec(String(x || "")); return m ? Number(m[3]) + " " + ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][m[2] - 1] + " at " + m[4] : String(x || "") }
     function begin() {
-        ask.show("Is the bed empty?", "The toolheads shake for about " + minutes + ". This is loud. Only the emergency stop can end the test. No setting changes.", "Start", "Cancel",
+        ask.show("Is the bed empty?", "The toolheads shake for about " + minutes + ". This is loud. Cancel ends it after the present measurement. No setting changes.", "Start", "Cancel",
                  function() { ui.shakeHeads = page.heads.slice(); qmlWebSocketClient.sendGcode("VIBRATION_TEST") })
     }
 

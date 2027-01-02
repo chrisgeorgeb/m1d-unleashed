@@ -103,9 +103,10 @@ function outOfRange(text) {
     var m = /Sensor '([^']+)' temperature (-?[\d.]+) not in range (-?[\d.]+):(-?[\d.]+)/i.exec(text)
     if (!m) return null
     var p = part(m[1]), is = Number(m[2]), most = Number(m[4])
-    // One decimal when the value and the limit would look equal
-    var least = Number(m[3]), limit = is > most ? most : least, places = Math.round(is) === Math.round(limit) ? 1 : 0
-    var measured = "The sensor measured " + is.toFixed(places).replace(/\.0$/, "") + "\u00b0. "
+    // One decimal when the value and the limit would look equal. It goes away from the limit, so 315.04 is not "315" too
+    var least = Number(m[3]), limit = is > most ? most : least, shown = Math.round(is)
+    if (shown === Math.round(limit)) shown = is > most ? Math.ceil(is * 10 - 0.001) / 10 : Math.floor(is * 10 + 0.001) / 10
+    var measured = "The sensor measured " + shown + "\u00b0. "
     if (is > most) return { title: p === "a sensor" ? "A temperature was too high" : p.charAt(0).toUpperCase() + p.slice(1) + " was too hot", what: measured + "The limit is " + Math.round(most) + "\u00b0. The printer stopped.", steps: tooHot, act: null, known: true, hot: true }
     // The first step is to switch the printer off here too, so Restart isn't the main button
     return { title: "Temperature sensor fault" + (p === "a sensor" ? "" : ": " + p.replace("the ", "")), what: measured + "The printer stopped.", steps: ["Switch the printer off.", "Look for a loose plug or a broken sensor wire.", "Switch the printer on. Then open Control and touch Home axes."], act: null, known: true, hot: true }

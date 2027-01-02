@@ -1,5 +1,5 @@
 # How hard can the X and Y motors accelerate before they lose steps? For the Sovol M1D.
-# Version 2
+# Version 3. A question about the bed that ends without "clear" is no fault
 #
 # SPEED_LIMIT_TEST BED=EMPTY drives fast on the empty bed, first with 10,000 mm/s^2
 # and then 1,000 harder each round, up to 15,000 (or MAX=). Each round has three short
@@ -29,6 +29,8 @@ GROUPS = [('left-right', 'X'), ('front-back', 'XY'), ('diagonal', 'XY')]
 START, STEP, LIMIT = 10000, 1000, 15000
 ROUND_TIME = 110.         # seconds, for the time left until a round is done
 MARGIN = .8               # of the hardest round that passed
+
+NO_ANSWER = "nobody answered the question about the bed"
 
 class Stop(Exception):
     pass
@@ -188,7 +190,15 @@ class SpeedLimitTest:
                 if self._status('print_stats').get('state') in (
                     'printing', 'paused'):
                     raise Stop("a print was started")
-            self.gcode.run_script_from_command(script)
+            try:
+                self.gcode.run_script_from_command(script)
+            except self.printer.command_error as e:
+                # The bed question before a homing ended without "clear": no fault
+                if str(e).startswith("Bed check: stopped"):
+                    raise Stop(self.stop_reason or "the bed isn't clear")
+                if str(e).startswith("Bed check: nobody answered"):
+                    raise Stop(self.stop_reason or NO_ANSWER)
+                raise
     def _limits(self, accel, velocity):
         return "SET_VELOCITY_LIMIT VELOCITY=%d ACCEL=%d" % (velocity, accel)
     def _where(self, at):

@@ -14,21 +14,26 @@ Item {
     readonly property var r: on ? t : t.last || ({})
     readonly property bool any: on || r.state != null
     readonly property bool failed: !on && r.state === "failed"
+    // A higher value failed, and lower ones passed: no fault, but the limit of this printer
+    readonly property bool limited: !on && (r.state === "limit" || (r.state === "passed" && Object.keys(r.failed || {}).length > 0))
     readonly property var steps: r.steps || []
     readonly property var kinds: ["swap_accel", "travel_speed", "dock_speed"]
+    function sentence(x) { x = String(x || ""); return x.charAt(0).toUpperCase() + x.slice(1) }
     function send(more) {
         ask.show("Is the bed empty?", "The test is loud. Stay beside the printer, because a failed step can leave a toolhead out of its dock.", "Start", "Cancel",
                  function() { qmlWebSocketClient.sendGcode("HEAD_LIMIT_TEST BED=EMPTY" + more) })
     }
     // The values that the test advises, once all of it passed
-    readonly property var result: t.last && t.last.state === "passed" ? t.last.result || null : null
+    readonly property var result: t.last && (t.last.state === "passed" || t.last.state === "limit") ? t.last.result || null : null
     readonly property bool byHand: ui.swap.limits != null
-    readonly property bool used: result !== null && String(ui.swap.level).toLowerCase() === "tuned" && !!ui.swap.tuned && kinds.every(function(k) { return Number(page.result[k]) === Number(ui.swap.tuned[k]) })
+    readonly property bool isFast: result !== null && kinds.every(function(k) { return Number(page.result[k]) === Number(page.fast[k]) })
+    readonly property string advised: isFast ? "Fast" : "Custom"        // the name of the speed with these values
+    readonly property bool used: result !== null && isFast && String(ui.swap.level).toLowerCase() === "fast" || result !== null && String(ui.swap.level).toLowerCase() === "tuned" && !!ui.swap.tuned && kinds.every(function(k) { return Number(page.result[k]) === Number(ui.swap.tuned[k]) })
     readonly property var fast: ui.swap.fast || ({ travel_speed: 30000, swap_accel: 10000, dock_speed: 2400 })
     // The best value that passed, and the one that failed
     function best(kind) { var v = null; steps.forEach(function(x) { if (x.setting === kind && x.passed) v = x.value }); return v }
     function worst(kind) { var v = null; steps.forEach(function(x) { if (x.setting === kind && !x.passed) v = x.value }); return v }
-    Head { title: "Toolchange Swap Speed Test"; beside: page.on ? null : tops; back: page.came ? function() { page.came = false; page.explain = true } : ui.back; noteColor: ui.noStart !== "" ? T.hot : T.muted; note: page.on ? "" : ui.noStart || "Finds the fastest safe speed for toolhead changes" }
+    Head { title: "Toolchange Swap Speed Test"; beside: page.on ? null : tops; back: page.came ? function() { page.came = false; page.explain = true } : ui.back; noteColor: ui.noStart !== "" ? T.hot : T.muted; note: page.on ? "" : ui.noStart || "Finds the fastest safe speed" }
     EStop { visible: page.on; anchors.right: parent.right; height: 70 }
     Row {
         id: tops
@@ -46,10 +51,11 @@ Item {
         Column {
             visible: page.any; x: 18; y: 12; width: 702; spacing: 4
             Txt { visible: !page.on; size: 19; color: T.muted; text: page.r.finished > 0 ? "Last test: " + T.when(page.r.finished) : "Last test" }
-            Txt { width: 702; size: 26; bold: 600; color: page.on ? T.text : page.failed ? T.bad : page.r.state === "passed" ? T.ok : T.hot
-                  text: page.on ? (ui.trial ? ui.trial.line : "") : page.r.state === "passed" ? ({ slower: "Your printer needs a slower speed than Fast", same: "Your printer can use Fast, but not more", faster: "Your printer can go faster than Fast" }[page.r.verdict] || "Finished") : page.failed ? "It stopped at a problem" : "Stopped" }
+            Txt { width: 702; size: 26; bold: 600; color: page.on ? T.text : page.failed ? T.bad : page.r.state === "passed" || page.limited ? T.ok : T.hot
+                  text: page.on ? (ui.trial ? ui.trial.line : "") : page.result ? (page.used ? "In use: " : "Recommended speed: ") + page.advised : page.r.state === "passed" ? "Finished" : page.failed ? "It stopped at a problem" : "Stopped" }
             Txt { width: 702; visible: text !== ""; wrapMode: Text.WordWrap; maximumLineCount: 2; size: 19; color: T.muted
-                  text: page.on ? (ui.trial ? ui.trial.count + (page.t.seconds_left > 0 ? "    " + ui.about(page.t.seconds_left) : "") : "") : page.r.problem ? page.r.problem : page.r.average ? page.r.average.toFixed(1) + " s for each toolhead change" : "" }
+                  text: page.on ? (ui.trial ? ui.trial.count + (page.t.seconds_left > 0 ? "    " + ui.about(page.t.seconds_left) : "") : "") : page.r.state === "limit" ? page.sentence(T.tools(page.r.problem)) + ". " + ((page.r.advice || [])[0] || "") + ". Look at the docks before you home."
+                        : page.limited ? "Found the limit. " + page.advised + " stays 20% below the best step that passed." : page.r.state === "stopped" ? (/you stopped it/i.test(page.r.problem) ? "" : sentence(page.r.problem) + ". ") + "The toolhead change speed is as before." : page.r.problem ? sentence(page.r.problem) + (page.failed && page.r.setting && page.r.value != null ? ", at " + ui.settingName(page.r.setting).toLowerCase() + " " + ui.settingValue(page.r.setting, page.r.value) : "") : page.result ? "All steps passed." + (page.r.average ? " " + page.r.average.toFixed(1) + " s for each toolhead change." : "") : "" }
         }
     }
     // After a problem: what to do by hand, in the words of the test
@@ -70,7 +76,7 @@ Item {
                 readonly property var bad: { page.steps; return page.worst(modelData) }
                 width: 738; height: 48; radius: 12; color: T.panel; border.width: page.on && page.t.setting === modelData ? 2 : 0; border.color: T.text
                 Txt { x: 18; height: 48; bold: 500; text: ui.settingName(modelData) }
-                Txt { x: 260; height: 48; color: parent.good != null ? T.ok : T.muted; text: parent.good != null ? "Passed " + ui.settingValue(modelData, parent.good) : "Not tested" }
+                Txt { x: 260; height: 48; color: parent.good != null ? T.ok : T.muted; text: parent.good != null ? (page.result ? "Result " : "Passed ") + ui.settingValue(modelData, parent.good) : "Not tested" }
                 Txt { anchors.right: parent.right; anchors.rightMargin: 18; height: 48; color: T.bad; visible: parent.bad != null; text: "Failed " + ui.settingValue(modelData, parent.bad) }
                 Txt { anchors.right: parent.right; anchors.rightMargin: 18; height: 48; size: 19; color: T.muted; visible: parent.bad == null; text: "Fast uses " + ui.settingValue(modelData, page.fast[modelData]) }
             }
@@ -79,13 +85,17 @@ Item {
     Row {
         visible: !page.on; y: 392; spacing: 10
         Btn { visible: page.byHand; width: 364; height: 64; icon: "sliders-horizontal"; label: "Set manually"; onTapped: ui.open("swaplimits") }
-        Btn { visible: page.t.can_save === true && !page.explain; width: 364; height: 64; kind: "main"; label: page.used ? "This result is in use" : "Use this result"; enabled: !page.used && !ui.pending("swap") && ui.ready && !ui.printing && ui.free
-              onTapped: ask.show("Use this speed?", "The speed \u201cCustom\u201d then uses the test result. You can choose a different speed at any time.", "Use it", "Cancel", function() { ui.want("swap", "the toolhead change speed", "tuned", "HEAD_LIMIT_SAVE") }) }
+        Btn { visible: page.t.can_save === true && !page.explain && !page.used; width: 364; height: 64; kind: "main"; label: "Use " + page.advised; enabled: !ui.pending("swap") && ui.ready && !ui.printing && ui.free
+              onTapped: { var use = function() { ui.want("swap", "the toolhead change speed", page.isFast ? "fast" : "tuned", page.isFast ? "HEAD_CHANGE_SPEED LEVEL=FAST" : "HEAD_LIMIT_SAVE") }
+                            if (ui.hasTest) ask.choose("Use " + page.advised + "?", "Then test 50 toolhead changes before you print. That test also checks for lost steps.", "Use and test", function() { use(); ui.testNew = true; ui.open("torture") }, "Use it", use, "Cancel")
+                            else ask.show("Use " + page.advised + "?", "You can choose a different speed at any time.", "Use it", "Cancel", use) } }
+        // The result is in use: next, many changes at this speed
+        Btn { visible: page.used && ui.hasTest && !page.explain; width: 364; height: 64; kind: "main"; icon: "arrow-down-up"; label: "Test 50 changes"; enabled: ui.ready && !ui.printing && ui.free; onTapped: { ui.testNew = true; ui.open("torture") } }
     }
     // What it does, in a picture, and what the person must know before it starts
     TestInfo {
         visible: !page.on && (page.explain || !page.any); y: 80; height: page.byHand ? 302 : 376; art: "heads"
-        what: "Changes toolheads faster and faster, until this printer cannot do more."; when: page.byHand ? "" : "The speed \u201cCustom\u201d can then use the result."
+        what: "Tests acceleration, travel speed and docking speed, in steps from Standard up to Fast."; when: page.byHand ? "" : "The speed \u201cCustom\u201d can then use the result."
         facts: [["clock", "About 25 min"], ["heater", "Empty the bed"], ["user", "Stay beside the printer"]]
         last: page.any ? page.r.finished > 0 ? T.when(page.r.finished) : "Stopped" : ""; lastColor: page.failed ? T.bad : T.muted
         onResults: { page.explain = false; page.came = true }

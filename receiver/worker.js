@@ -1,16 +1,27 @@
 // The receiver of the reports of M1D Unleashed. Printers of owners who allowed it send to it, once a day.
 //
 // It takes only the fields of add-ons/m1d_report/m1d_report.py, each with a strict format. A report with anything else in it
-// is thrown away. It adds what is left to totals per day, so what one printer sent can't be read back. For each different fault it
+// is thrown away. It adds what is left to totals per day. For each different fault it
 // keeps the log messages of one report. These are numbers of messages in the public list messages.json, with figures: no text. It doesn't store network
 // addresses: the address is only used for the limit per minute, which Cloudflare keeps for a moment. Its log is off.
 // Totals are deleted after KEEP days.
+//
+// Each printer picks a random number for its reports. Beside the totals, the receiver keeps which faults came with which number, to see
+// how many printers have a fault, and which faults come from the same printer. It deletes this KEEP_NUMBERS days after the last report,
+// and never writes a number to GitHub. Versions before 0.1.13 send no number.
+//
+// An owner can also send cleaned logs, with a touch on Send on the printer (the class Logs in m1d_report.py says what is in them). They
+// stay in the table logs under a short code for KEEP_LOGS days, or until the owner deletes them. The code only says which ones they are:
+// nobody can get them from here with it. They are kept without an address and without the random number.
 //
 // Once a day it writes to a private GitHub repository: one issue for each different fault in the software, and one overview.
 // Anybody can send false reports to a public address. So there are limits, and an issue is a hint, not a proof or an order.
 
 const KEEP = 365                     // days
+const KEEP_NUMBERS = 90              // days
+const KEEP_LOGS = 30                 // days
 const LONGEST = 128000               // bytes in one message
+const LONGEST_LOGS = 340000, LOGS_A_DAY = 40  // with 30 days this stays below the 500 MB of the database
 const MOST = 50                      // reports in one message
 const WRITES = 20000                 // rows written in one day
 const NEW_FAULTS = 100               // different faults that can begin in one day
@@ -19,7 +30,7 @@ const TIMES = 1000                   // the most that one report can count for o
 
 // The same lists and formats as in m1d_report.py. tests/test.mjs compares them
 export const CAUSES = ['timer_too_close', 'board_lost', 'temperature_reading', 'heater', 'configuration', 'internal', 'pick_up', 'put_back',
-  'heads_out', 'heads_locked', 'bumped', 'clog', 'load', 'unload', 'bed_sensor', 'zero_height', 'fault', 'update', 'unknown']
+  'heads_out', 'heads_locked', 'bumped', 'clog', 'load', 'unload', 'bed_sensor', 'zero_height', 'fault', 'update', 'test', 'unknown']
 export const STEPS = ['install', 'klipper', 'screen']
 const WHAT = ['new', 'update', 'failed']
 // Only these are faults of the software. The others are mostly filament and hardware: they are counted in the overview
@@ -54,39 +65,45 @@ async function idOf(...parts) {
   return [...new Uint8Array(sum)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-async function short(request) {        // the text of a message, or null if it is too long
+async function short(request, longest = LONGEST) {        // a message, or null if it is too long
   const parts = [], reader = request.body?.getReader()
   let size = 0
   while (reader) {
     const { done, value } = await reader.read()
     if (done) break
-    if ((size += value.length) > LONGEST) { reader.cancel().catch(() => 0); return null }
+    if ((size += value.length) > longest) { reader.cancel().catch(() => 0); return null }
     parts.push(value)
   }
-  return new Blob(parts).text()
+  return new Blob(parts)
 }
 
 async function receive(request, env, now) {
-  if (new URL(request.url).pathname !== '/v1') return answer(404)
+  const path = new URL(request.url).pathname
+  if (!['/v1', '/v1/logs', '/v1/logs/delete'].includes(path)) return answer(404)
   if (request.method !== 'POST') return answer(405)
   // A web page can't send this type to another site without asking first, and nothing here says yes
-  if ((request.headers.get('content-type') || '').split(';')[0].trim() !== 'application/json') return answer(415)
+  if ((request.headers.get('content-type') || '').split(';')[0].trim() !== (path === '/v1/logs' ? 'application/x-m1d-logs' : 'application/json')) return answer(415)
   const from = request.headers.get('cf-connecting-ip') || ''
   if (!(await env.PER_SENDER.limit({ key: from })).success || !(await env.ALL.limit({ key: 'all' })).success) return answer(429)
-  const body = await short(request)
-  if (body === null) return answer(413)
-  let list
-  try { list = JSON.parse(body).reports } catch { return answer(400) }
+  const message = await short(request, path === '/v1/logs' ? LONGEST_LOGS : LONGEST)
+  if (message === null) return answer(413)
+  if (path === '/v1/logs') return keepLogs(message, env, now)
+  const body = await message.text()
+  if (path === '/v1/logs/delete') return deleteLogs(body, env)
+  let list, number
+  try { ({ reports: list, number } = JSON.parse(body)) } catch { return answer(400) }
+  if (typeof number !== 'string' || !/^[0-9a-f]{16}$/.test(number)) number = null
   if (!Array.isArray(list) || list.length > MOST) return answer(400)
   const first = dayOf(now, 16), last = dayOf(now, -1), today = dayOf(now)
   const good = list.filter(r => fits(r) && r.day >= first && r.day <= last)
 
-  const rows = [], add = (r, name) => rows.push(env.DB.prepare(
+  const rows = [], faults = new Set(), add = (r, name) => rows.push(env.DB.prepare(
     'INSERT INTO counts VALUES (?1, ?2, ?3, 1) ON CONFLICT DO UPDATE SET n = n + 1').bind(r.day, r.version, name))
   const errors = []
   for (const r of good) {
     if (r.type === 'error') {
-      const places = r.where.map(plain)
+      // Of a test, each different result is a fault of its own
+      const places = r.cause === 'test' ? r.log.map(l => l.slice(0, 8)) : r.where.map(plain)
       errors.push({ r, places, id: await idOf(r.cause, r.step, r.error, places) })
     } else add(r, r.type === 'install' ? 'install ' + r.what : 'active ' + r.firmware)
   }
@@ -99,6 +116,7 @@ async function receive(request, env, now) {
     let room = NEW_FAULTS - begun.results[0].n
     for (const { r, places, id } of errors) {
       if (!have.has(id)) { if (room-- <= 0) continue; have.set(id, '') }
+      faults.add(id)
       const sample = r.log.length > 0 && (!have.get(id) || (r.version !== have.get(id) && newer(r.version, have.get(id))))
       if (sample) have.set(id, r.version)
       // Of the log messages only those of one report stay, of the newest version that sent any
@@ -110,6 +128,7 @@ async function receive(request, env, now) {
     }
   }
   if (!rows.length) return answer(204)
+  if (number) for (const f of ['', ...faults]) rows.push(env.DB.prepare('INSERT INTO printers VALUES (?1, ?2, ?3) ON CONFLICT DO UPDATE SET last = ?3').bind(number, f, today))
   const used = await env.DB.prepare("SELECT value FROM notes WHERE name = 'writes'").first('value')
   const [day, n] = (used || ' 0').split(' ')
   if (day === today && +n + rows.length > WRITES) return answer(503)      // the printer keeps its reports and tries again the next day
@@ -117,6 +136,35 @@ async function receive(request, env, now) {
     " (CAST(?2 AS INTEGER) + CASE WHEN value LIKE ?1 || ' %' THEN CAST(substr(value, 12) AS INTEGER) ELSE 0 END)").bind(today, rows.length))
   await env.DB.batch(rows)
   return answer(204)
+}
+
+// ---- Logs that an owner sends ----
+
+const LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', SECRET = text('[0-9a-f]{32}')       // without 0, O, 1, I and L
+function newCode() {
+  let out = ''
+  while (out.length < 8) for (const b of crypto.getRandomValues(new Uint8Array(16))) if (b < 248 && out.length < 8) out += LETTERS[b % 31]
+  return out.slice(0, 4) + '-' + out.slice(4)
+}
+async function keepLogs(message, env, now) {
+  // One line of JSON, then the packed text. That isn't unpacked here: whoever reads it must treat it as the text of a stranger
+  const bytes = new Uint8Array(await message.arrayBuffer()), end = bytes.indexOf(10)
+  let head
+  try { head = JSON.parse(new TextDecoder().decode(bytes.subarray(0, end))) } catch { return answer(400) }
+  const packed = bytes.slice(end + 1), today = dayOf(now)
+  if (end < 0 || !head || !VERSION(head.version) || !SECRET(head.secret) || typeof head.summary !== 'string' || !/^[\n -~]{1,30000}$/.test(head.summary) ||
+    packed[0] !== 0x1f || packed[1] !== 0x8b) return answer(400)
+  if (await env.DB.prepare('SELECT COUNT(*) n FROM logs WHERE day = ?').bind(today).first('n') >= LOGS_A_DAY) return answer(503)
+  const code = newCode()
+  await env.DB.prepare('INSERT INTO logs VALUES (?, ?, ?, ?, ?, ?)').bind(code, today, head.version, head.secret, head.summary, packed.buffer).run()
+  return Response.json({ code })
+}
+async function deleteLogs(body, env) {
+  let code, secret
+  try { ({ code, secret } = JSON.parse(body)) } catch { return answer(400) }
+  if (typeof code !== 'string' || !SECRET(secret)) return answer(400)
+  await env.DB.prepare('DELETE FROM logs WHERE code = ? AND secret = ?').bind(code, secret).run()
+  return answer(204)        // the same answer if there were none, so that nobody can try codes
 }
 
 // ---- Once a day: delete what is old, and write to GitHub ----
@@ -163,7 +211,11 @@ async function bodyOf(env, f) {
     env.DB.prepare('SELECT version, firmware, SUM(reports) r, SUM(times) t, MIN(day) a, MAX(day) b FROM seen WHERE id = ? GROUP BY version, firmware ORDER BY b DESC, r DESC LIMIT 20').bind(f.id),
     env.DB.prepare('SELECT version, places, SUM(reports) r FROM seen WHERE id = ? GROUP BY version, places ORDER BY MAX(day) DESC, r DESC LIMIT 5').bind(f.id)])).map(x => x.results)
   const log = await words(env, f.log_version, JSON.parse(f.log))
-  return [NOTICE, '', `Cause: \`${f.cause}\`${f.step ? `, step \`${f.step}\`` : ''}${f.error ? `, kind \`${f.error}\`` : ''}. ${f.reports} reports, from ${f.first} to ${f.last}.`, '',
+  const seen = await env.DB.prepare('SELECT COUNT(*) n FROM printers WHERE fault = ?').bind(f.id).first('n')
+  const same = (await env.DB.prepare(`SELECT f.issue, COUNT(*) n FROM printers a JOIN printers b ON b.number = a.number AND b.fault <> a.fault JOIN faults f ON f.id = b.fault
+    WHERE a.fault = ? AND f.issue IS NOT NULL GROUP BY f.issue ORDER BY n DESC, f.issue LIMIT 5`).bind(f.id).all()).results
+  return [NOTICE, '', `Cause: \`${f.cause}\`${f.step ? `, step \`${f.step}\`` : ''}${f.error ? `, kind \`${f.error}\`` : ''}. ${f.reports} reports, from ${f.first} to ${f.last}.` + (seen ? ` Seen on ${seen} printer${seen > 1 ? 's' : ''} in the last ${KEEP_NUMBERS} days.` : '') +
+      (same.length ? ` Also on the same printers: ${same.map(s => `#${s.issue} (${s.n})`).join(', ')}.` : ''), '',
     table(['Version', 'Firmware', 'Reports', 'Times', 'First', 'Last'], versions.map(v => [v.version, v.firmware, v.r, v.t, v.a, v.b])), '',
     '**Places**, the last one is where it stopped:', ...places.map(p => `\nVersion ${p.version}, ${p.r} reports\n\`\`\`\n${JSON.parse(p.places).join('\n') || 'none'}\n\`\`\``), '',
     '**The last messages of the log** before it, on one printer' + (log.length ? ` with version ${f.log_version}:\n\`\`\`\n${log.join('\n')}\n\`\`\`` : ': none came.'), '',
@@ -211,7 +263,8 @@ async function overview(env, now) {
 async function daily(env, now) {
   const old = dayOf(now, KEEP)
   await env.DB.batch([env.DB.prepare('DELETE FROM seen WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM counts WHERE day < ?').bind(old),
-    env.DB.prepare('DELETE FROM faults WHERE last < ?').bind(old)])
+    env.DB.prepare('DELETE FROM faults WHERE last < ?').bind(old), env.DB.prepare('DELETE FROM printers WHERE last < ?').bind(dayOf(now, KEEP_NUMBERS)),
+    env.DB.prepare('DELETE FROM logs WHERE day < ?').bind(dayOf(now, KEEP_LOGS))])
   if (!env.GITHUB_TOKEN || !env.GITHUB_REPO) return
   await issues(env)
   const body = await overview(env, now), number = await env.DB.prepare("SELECT value FROM notes WHERE name = 'overview'").first('value')

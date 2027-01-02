@@ -3,7 +3,7 @@
 | Path | What it is |
 |---|---|
 | `m1d.py` | The installer. Python 3.9 or newer, nothing else needed |
-| `get.sh` | Downloads the newest release and runs the installer |
+| `get.sh`, `get.ps1` | On a computer: download the setup program and start it in the terminal. `get.sh` on the printer: downloads the newest release and runs the installer |
 | `manifest.json` | The add-ons, their order, kind and checksums |
 | `add-ons/NAME/` | One add-on: a `.cfg` and, for some, a `.py` for `klippy/extras` |
 | `patches/Macro.cfg.patch` | The package's changes inside Sovol's macros |
@@ -93,6 +93,7 @@ The touchscreen has its own check: the checksums of Sovol's program and main pag
 | `node setup/test/window.mjs` | The setup program in Chrome, with the real installer on a pretend printer: a wrong password, a running print, a lost network, the wait for the permission on a Mac, install, update, backup, uninstall. Needs Go and `npm install puppeteer-core` in `setup/` |
 | `python3 tests/test_pull_requests.py` | Which labels a pull request gets, and that no workflow gives a stranger's code more than reading |
 | `python3 setup/test/start.py PROGRAM` | That a finished setup program starts and opens its own window. GitHub runs it on Windows, macOS and Linux |
+| `python3 setup/test/text.py` | The setup in a terminal, started with `get.sh`: all questions, with the real installer on a pretend printer. With a finished program as `PROGRAM`, it only tests that the line starts it. GitHub runs that with `get.ps1` on Windows too |
 
 The ones in `tests/` run on made-up files that only have the places the installer looks for (`tests/pretend_sovol.py`). GitHub runs them after each change, with Python 3.9 and 3.13. They don't test the add-ons themselves.
 

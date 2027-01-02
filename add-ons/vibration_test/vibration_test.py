@@ -1,5 +1,8 @@
-# Enhanced vibration test for the Sovol M1D. Version 5
+# Enhanced vibration test for the Sovol M1D. Version 6
 # Version 3: another add-on (test_run) can stop it between two measurements
+#
+# Version 6: the status shows that a stop was asked for, and a question about the bed
+# that ends without "clear" is no fault
 #
 # Version 5: a setting is type, frequency and damping ratio together. The slower
 # axis limits sharp corners, so a higher limit of the other one is no gain
@@ -42,6 +45,9 @@ LESS_LEFT = 3.         # percentage points less vibration left
 TRADE_LEFT = 5.        # the same, if sharp corners must be slower for it
 MORE_ACCEL = 1.1       # times the acceleration for sharp corners
 LOSES_ACCEL = .9
+# How bed_check ends a homing if nobody said that the bed is clear
+NOT_CLEAR = {"Bed check: stopped": "the bed isn't clear",
+             "Bed check: nobody answered": "nobody answered the question about the bed"}
 
 class VibrationTest:
     def __init__(self, config):
@@ -145,8 +151,10 @@ class VibrationTest:
             self.measuring = 'results'
             results = self._compare(tester, measured, corner)
         except Exception as e:
-            self.state = 'stopped' if self.stop_asked else 'failed'
-            self.problem = str(e)
+            why = [t for s, t in NOT_CLEAR.items() if str(e).startswith(s)]
+            self.state = 'stopped' if self.stop_asked or why else 'failed'
+            self.problem = ("you stopped it" if self.stop_asked else
+                            why[0] if why else str(e))
             raise
         finally:
             self.measuring = ''
@@ -518,6 +526,7 @@ class VibrationTest:
             logging.exception("vibration_test: can't save the results")
     def get_status(self, eventtime):
         res = {'state': self.state, 'measuring': self.measuring,
+               'stopping': self.state == 'measuring' and self.stop_asked,
                'problem': self.problem, 'when': self.when,
                'results': self.results, 'can_use': [], 'in_use': [],
                'can_go_back': False, 'old_settings': '', 'needs_again': False}

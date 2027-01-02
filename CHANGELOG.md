@@ -2,6 +2,29 @@
 
 Versions below 1.0 are betas. Version 1.0 will be the first full version. On the touchscreen, you see the words in bold.
 
+## 0.1.13 Beta
+
+### New
+
+- **Toolhead Standby: each toolhead heats just in time.** It is hot just before its turn and cooler while it waits, so less filament can drip. It is on at first. You can set the temperatures for each material, or switch it off, under Settings, Printing. Only tested in a simulation so far. [Toolhead Standby](https://chrisgbrown.com/m1d-unleashed/toolhead-standby)
+- Sovol Firmware Updates can be switched off. The touchscreen then only updates M1D Unleashed. Only tested in a simulation so far. [Firmware updates](https://chrisgbrown.com/m1d-unleashed/firmware-updates#stay-on-the-firmware-you-have)
+- The touchscreen offers the M1D Unleashed Initial Test once after the first install. In about 8 minutes, it shows that the printer is ready. Only tested in a simulation so far. [First tests](https://chrisgbrown.com/m1d-unleashed/install#first-tests)
+- **Send Logs.** If something goes wrong, you can send us the log, and you get a code for it. You see first what is in it, and you can delete it again. Only tested in a simulation so far. [Reports](https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports)
+- The touchscreen tells you if the toolhead offsets changed without a calibration, and can put them back. Only tested in a simulation so far. [Toolhead Offsets](https://chrisgbrown.com/m1d-unleashed/toolhead-offsets#if-the-offsets-change-later)
+
+### Better
+
+- Foreign Object Detection: if the bed looks clear and nobody answers, the print starts after 2 minutes. The camera now looks from two heights. Only tested in a simulation so far. [Foreign Object Detection](https://chrisgbrown.com/m1d-unleashed/foreign-object-detection)
+- **Faster Start: less waiting before a print.** Each nozzle heats while the printer homes and measures the bed, so it is hot when its step begins. You can switch it off. Only tested in a simulation so far. [Faster Start](https://chrisgbrown.com/m1d-unleashed/faster-print-start#faster-start)
+- **The Toolchange Swap Speed Test stops at the Fast speed.** If a step fails, you get the fastest safe speed below it. Only tested in a simulation so far. [Toolchange Swap Speed Test](https://chrisgbrown.com/m1d-unleashed/toolchange-swap-speed-test)
+- Timelapse parking: each toolhead goes to a place that it can reach. Only tested in a simulation so far. [Timelapse](https://chrisgbrown.com/m1d-unleashed/finish-time-and-print-control#timelapse-with-seven-toolheads)
+- A test that you stop at the question about the bed shows as stopped, not as failed
+- **Toolhead Alignment Test: one photo gives the result.** Scan the code on the touchscreen with your phone, and take a photo of the print. The photo goes to your printer only. Without a phone, all toolheads are now on one page. Only tested in a simulation so far. [Toolhead Alignment Test](https://chrisgbrown.com/m1d-unleashed/toolhead-alignment-test)
+- Installing with one command is easier. Run it on your computer: it finds your printer, or takes its IP address, and asks before it changes anything. There is a line for Windows too. [Install](https://chrisgbrown.com/m1d-unleashed/install)
+- The Toolhead Alignment Test heats the next toolhead just before its turn, and not minutes ahead. Only tested in a simulation so far
+- Reports, if you allow them, leave out messages that Klipper writes without a fault. [Reports](https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports)
+- Reports have a random number, like a raffle ticket, which shows us when faults come from the same printer. It says nothing about you. You are asked once more if you allow reports. [What is in a report](https://chrisgbrown.com/m1d-unleashed/error-and-usage-reports#what-is-in-a-report)
+
 ## 0.1.12 Beta
 
 ### New

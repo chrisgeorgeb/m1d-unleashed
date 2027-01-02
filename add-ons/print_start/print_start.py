@@ -1,9 +1,9 @@
 # Choices for the start of a print, for the Sovol M1D: a quick bed check, letting the
 # bed settle, purging the heads before the first layer, and how much they purge.
-# Version 15
+# Version 16
 #
 # Every choice starts on what the printer does without this file, except for the three
-# last checks in the list, which start on. PRINT_START_SET changes them, and a change counts from the next print.
+# last checks in the list and Faster Start, which start on. PRINT_START_SET changes them, and a change counts from the next print.
 #
 # The quick bed check scans 6 lines instead of 20 and compares them with the stored
 # full scan for this bed temperature, after taking out height and tilt (levelling and
@@ -29,6 +29,13 @@
 # 140 C. Each gets its full heat during the purge before its own. T0's check needs a
 # steady push, which that routine has not, so it doesn't run then.
 #
+# Faster Start uses the heat times that heat_in_time has learned. Each nozzle heats
+# so that it is ready just when the start needs it: the first one in the last part of the
+# homing, the next ones during the purges before their own, T0 during the last purge, and
+# the first head of the print during the scan. Over the bed, T0 stays too cold to drip.
+# How long the homing, a purge and a scan take is learned as well. It does nothing
+# without heat_in_time, in copy prints and with the optimised routine.
+#
 # BED_SHAPE levels and scans the bed at chosen temperatures, one after another, and
 # keeps one map for each. Prints use these maps for the quick bed check. The bed heats
 # to the first temperature while the printer homes. The time to settle counts from when
@@ -51,6 +58,8 @@ WARM_TEMP = 160          # for the heads that purge first, during homing
 # before its own. It leaves its dock from this much below that on
 HOLD_TEMP = 140
 NEARLY = 7.              # C
+T0_OVER_BED = 165.       # T0 in the last part of the homing. From 170 on, its cleaning
+                         # would take this for the temperature to purge at
 CHECK_TIME = 2.
 MAP_REACH = 5.           # C. A stored bed map also serves this much hotter or colder
 MOST_MAPS = 20           # from prints, one for each temperature
@@ -67,7 +76,8 @@ MOST_KEPT = 30           # from BED_SHAPE and scans by hand. Prints don't delete
 SAME_TEMP = 1.           # C. A new map takes the place of one this close
 MAP_KEYS = ('points', 'params', 'settings', 'bed', 'time', 'uses')
 
-# name: (parameter, title, help, choices, default). The first item is Sovol's way.
+# name: (parameter, title, help, choices). The first item is Sovol's way, and where the
+# choice starts, except for the one in STARTS_ON.
 OPTIONS = [
     ('bed_scan', 'Bed scan', 'Quick scans fully if the heights look off',
      [('full', 'Every print'), ('quick', 'Quick check first'),
@@ -90,7 +100,11 @@ OPTIONS = [
     ('purge_again', 'If too little filament moves', 'T1 to T6, before the print pauses',
      [('hotter', 'Purge again, then hotter'), ('same', 'Purge again'),
       ('off', 'Pause at once')]),
+    ('heat_start', 'Faster Start',
+     'Nozzles heat during the steps before, so the print starts sooner',
+     [('off', 'Off'), ('on', 'On')]),
 ]
+STARTS_ON = {'heat_start': 'on'}
 # The parts of a print start, in order: name, text on the screen
 STEPS = [('home', 'Homing'), ('purge', 'Purging the heads'),
          ('bed', 'Heating the bed and cleaning T0'),
@@ -265,7 +279,7 @@ class PrintStart:
         self.choice_file = os.path.join(folder, 'print_start.saved')
         self.map_file = os.path.join(folder, 'print_start_map.json')
         self.standard = {o[0]: o[3][0][0] for o in OPTIONS}
-        self.choices = dict(self.standard)
+        self.choices = dict(self.standard, **STARTS_ON)
         self.is_saved = True
         # What the print under way uses. After a restart, or in a file without
         # START_PRINT, that is Sovol's way.
@@ -299,6 +313,7 @@ class PrintStart:
         self.base = {}
         self.ready = False
         self.options = []
+        self.preheat = Preheat(self)
         self._list_options()
         self.gcode = self.printer.lookup_object('gcode')
         for name in ('PRINT_START_SET', '_PRINT_START_BEGIN',
@@ -396,10 +411,11 @@ class PrintStart:
             {'id': name, 'title': title, 'help': about,
              'value': self.choices[name], 'choices': [list(c) for c in choices],
              'command': 'PRINT_START_SET %s={value}' % (name.upper(),)}
-            for name, title, about, choices in OPTIONS]
+            for name, title, about, choices in OPTIONS
+            if name != 'heat_start' or self.preheat.found()]
     cmd_PRINT_START_SET_help = ("Show or choose how prints start: BED_SCAN,"
                                 " SETTLE, PURGE_TIME, PURGE_LENGTH, T0_HEAT,"
-                                " T0_CHECK, LONG_WAIT, PURGE_AGAIN")
+                                " T0_CHECK, LONG_WAIT, PURGE_AGAIN, HEAT_START")
     def cmd_PRINT_START_SET(self, gcmd):
         if not self.ready:
             raise gcmd.error("The print start choices aren't available:"
@@ -506,6 +522,7 @@ class PrintStart:
     def _step(self, name, text=None):
         # Finishes the step before this one. An unknown name finishes the last.
         now = self.reactor.monotonic()
+        self.preheat.step(name)
         names = [st['id'] for st in self.steps]
         i = names.index(name) if name in names else len(names)
         current = [k for k, st in enumerate(self.steps)
@@ -533,6 +550,7 @@ class PrintStart:
             self.active = dict(self.choices if self.ready else self.standard)
         self.starting = True
         self.scan_next = False
+        self.preheat.homed()
         self.primed = [False] * 7
         self.failed = []
         self.t0_paused = False
@@ -547,6 +565,7 @@ class PrintStart:
             self.stage = ''
     def cmd_PRINT_START_END(self, gcmd):
         self.stage = ''
+        self.preheat.scanned()
         if self.ready and self.starting and self.planned:
             # The file heats the first head after START_PRINT
             self._step('heat')
@@ -608,6 +627,7 @@ class PrintStart:
         if self._printing():
             self._plan_steps()
             self._step('home')
+        self.preheat.homing()
         if (not self._printing() or self.active['purge_time'] != 'start'
             or self._is_copying()):
             return
@@ -667,7 +687,9 @@ class PrintStart:
         return heads
     def cmd_PRINT_START_PURGE(self, gcmd):
         # Heads that only cmd_find_heads has heated go back to off afterwards
-        warmed = [n for n in self.warmed if self._heater(n) in (WARM_TEMP, HOLD_TEMP)]
+        # What they had before preheat gave one its full heat
+        had = {n: self.preheat.raised.get(n, self._heater(n)) for n in range(1, 7)}
+        warmed = [n for n in self.warmed if had[n] in (WARM_TEMP, HOLD_TEMP)]
         self.warmed = []
         heads = []
         if self.ready and self.active['purge_time'] == 'start':
@@ -688,11 +710,12 @@ class PrintStart:
                           'is_cleaned': not i} for i in range(7)}
         self._run("SAVE_VARIABLE VARIABLE=nozzle_cleanup_status VALUE=\"%s\""
                   % (marks,))
-        before = {n: 0. if n in warmed else self._heater(n)
-                  for n, temp in heads}
+        before = {n: 0. if n in warmed else had[n] for n, temp in heads}
         place = self._optimised()
+        in_time = self.preheat.purging(heads + [(0, self._t0_temp())])
         for i, (n, temp) in enumerate(heads):
-            for m, t in heads[i:i + WARM_AHEAD]:
+            self.preheat.turn(i)
+            for m, t in heads[i:i + (1 if in_time else WARM_AHEAD)]:
                 if place and m != n:
                     t = HOLD_TEMP
                 if self._heater(m) != t:
@@ -723,6 +746,7 @@ class PrintStart:
                 self._set_primed(n)
             # Back to what it had, but never hot enough to drip for long
             self._run("M104 S%d T%d MAP=0" % (min(before[n], 140.), n))
+        self.preheat.turn(len(heads))
         self._run("_T_INNER T=0 MAP=0")
     def _wait_nearly_hot(self, head, wanted):
         # TEMPERATURE_WAIT would never end if something lowers the target meanwhile
@@ -1150,6 +1174,7 @@ class PrintStart:
     # Bed scan
     def cmd_PRINT_START_SCAN(self, gcmd):
         self.scan_next = self.ready and self._printing()
+        self.preheat.scanning()
     def _map_settings(self):
         orig = self.bed_mesh.bmc.orig_config
         return [list(orig['mesh_min']), list(orig['mesh_max']),
@@ -1165,6 +1190,7 @@ class PrintStart:
                          if all(k in m for k in MAP_KEYS)]
             self._list_maps()
             self.shape.read_times(data.get('times'))
+            self.preheat.read_times(data.get('start_times'))
         except Exception:
             logging.exception("print_start: the bed maps are damaged")
             self.maps = []
@@ -1177,7 +1203,8 @@ class PrintStart:
     def _save_maps(self):
         self._list_maps()
         return self._write(self.map_file, {'maps': self.maps,
-                                           'times': self.shape.times})
+                                           'times': self.shape.times,
+                                           'start_times': self.preheat.times})
     def _handle_bed_map(self, web_request):
         # One map with its heights, for the touchscreen
         bed = web_request.get_float('bed')
@@ -1262,6 +1289,7 @@ class PrintStart:
             reason = self._why_full(target)
             if not reason:
                 self._name_step('scan', QUICK_TITLE)
+                self.preheat.quick_scan('area' if area else 'quick')
                 try:
                     reason = self._quick_scan(gcmd, self._find_map(target),
                                               area)
@@ -1273,6 +1301,7 @@ class PrintStart:
                     reason = "the quick check didn't work (%s)" % (e,)
                 if not reason:
                     return
+            self.preheat.full_scan()
             gcmd.respond_info("Full bed scan: %s." % (reason,))
         self._name_step('scan', 'Full bed scan')
         self.last_scan = 'full'
@@ -1492,6 +1521,215 @@ class PrintStart:
                 'before_layer_1': self._is_before_layer_1(),
                 'last_scan': self.last_scan,
                 'purge': [self._purge_length(i) for i in range(7)]}
+
+# Seconds, as measured on the printer, until they are learned: what is left of the homing
+# when its last part begins (known height or not), one purge with its head change, the
+# homing before the scan, and each kind of scan
+START_TIMES = {'home_known': 15., 'home_unknown': 38., 'turn': 17., 'home_again': 9.,
+               'area': 8., 'quick': 17., 'full': 38.}
+TO_WIPER = 3.            # from the begin of a turn until the nozzle must be hot
+READY_EARLY = 2.
+
+class Preheat:
+    # Heats each nozzle so that it is ready just when the print start needs it. Without
+    # this, or if something here fails, each step still waits for its own heat.
+    def __init__(self, owner):
+        self.owner, self.printer = owner, owner.printer
+        self.reactor = owner.reactor
+        self.times = dict(START_TIMES)
+        self.timer = None
+        self.raised = {}        # head: the target that it had before
+        self.forget()
+    def forget(self):
+        self.part = None        # homing, purging, height or scanning
+        self.plan = []          # [head, temperature, seconds after the one before]
+        self.at = self.began = None
+        self.known = self.kind = self.turn_began = self.looked = None
+        self.cold = 0.          # seconds that this purge waited for its heat
+        self.took = []          # seconds for each purge without that
+    def read_times(self, saved):
+        for name in START_TIMES:
+            seconds = (saved or {}).get(name)
+            if isinstance(seconds, (int, float)) and 1. <= seconds <= 180.:
+                self.times[name] = float(seconds)
+    def learn(self, name, seconds):
+        # Half way to the new one, and never far from what was measured
+        usual = START_TIMES[name]
+        seconds = min(3. * usual, max(usual / 3., seconds))
+        self.times[name] = round((self.times[name] + seconds) / 2., 1)
+    def found(self):
+        # heat_in_time, which knows how long each toolhead takes
+        known = self.printer.lookup_object('heat_in_time', None)
+        return known if (hasattr(known, 'heads') and hasattr(sys.modules.get(
+            known.__class__.__module__), 'heat_time')) else None
+    def usable(self):
+        o = self.owner
+        return (o.ready and o.active.get('heat_start') == 'on' and o._printing()
+                and self.found() is not None and not o._is_copying())
+    def begin(self, part):
+        self.part, self.began = part, self.reactor.monotonic()
+        if self.timer is None:
+            self.timer = self.reactor.register_timer(self.check, self.reactor.NOW)
+    def check(self, eventtime):
+        try:
+            # T0 is warm during the whole start. If not, all heaters have been switched off
+            if (self.part is not None and not self.printer.is_shutdown()
+                and self.heater(0).target_temp > 0. and self.owner.planned and self.owner._printing()):
+                getattr(self, 'follow_' + self.part)(eventtime)
+                return eventtime + .5
+        except Exception:
+            # Each step still waits for its own heat
+            logging.exception("print_start: preheat")
+        self.forget()
+        timer, self.timer = self.timer, None
+        self.reactor.unregister_timer(timer)
+        return self.reactor.NEVER
+    def heater(self, head):
+        return self.printer.lookup_object('heaters').lookup_heater(
+            'extruder' if not head else 'Nozzle_%d' % (head,))
+    def heat(self, head, temp, seconds):
+        # Full heat as soon as it takes as long as the time that is left
+        heater, known = self.heater(head), self.found()
+        now, target = heater.get_temp(self.reactor.monotonic())
+        if target >= temp:
+            return
+        takes = (sys.modules[known.__class__.__module__].heat_time(head, now, temp)
+                 * known.heads[head].factor)
+        if seconds <= takes + READY_EARLY:
+            self.raised.setdefault(head, target)
+            heater.set_temp(temp)
+    def step(self, name):
+        if self.part is None and name != 'height':
+            return
+        if name == 'bed':
+            # From here on T0 gets its heat from START_PRINT
+            self.forget()
+        elif name == 'height':
+            self.forget()
+            self.raised = {}
+            if self.usable() and not self.owner._optimised():
+                self.begin('height')
+    # The homing. The heads and temperatures come from the file while it runs
+    def homing(self):
+        self.forget()
+        self.raised = {}
+        if self.usable() and not self.owner._optimised():
+            known = self.owner._status('quick_home').get('known') or ''
+            self.known = 'home_known' if 'z' in known else 'home_unknown'
+            self.begin('homing')
+    def follow_homing(self, eventtime):
+        if self.at is None:
+            if self.owner._status('quick_home').get('homing') != 'z':
+                return
+            self.at = eventtime
+        left = self.times[self.known] - (eventtime - self.at)
+        if (self.owner.active['purge_time'] != 'start'
+            or not self.owner._early_heads()):
+            self.heat(0, T0_OVER_BED, left)
+            return
+        heads = self.owner._heads_to_purge()
+        if heads and not isinstance(heads, str):
+            self.heat(heads[0][0], heads[0][1], left + TO_WIPER)
+    def homed(self):
+        if self.part == 'homing':
+            if self.at is not None:
+                self.learn(self.known, self.reactor.monotonic() - self.at)
+            self.forget()
+    # The purges one after another, and T0 at the end
+    def purging(self, plan):
+        self.forget()
+        if not self.usable() or self.owner._optimised():
+            return False
+        self.plan, self.at = plan, 0
+        self.turn_began = self.looked = self.reactor.monotonic()
+        self.begin('purging')
+        return True
+    def turn(self, number):
+        if self.part != 'purging':
+            return
+        now = self.reactor.monotonic()
+        if number:
+            self.took.append(now - self.turn_began - self.cold)
+        if number == len(self.plan) - 1:
+            # A head that purges again takes longer, so not the longest
+            self.learn('turn', min(self.took))
+        self.at, self.turn_began, self.looked, self.cold = number, now, now, 0.
+    def follow_purging(self, eventtime):
+        gone = eventtime - self.turn_began
+        now, target = self.heater(self.plan[self.at][0]).get_temp(eventtime)
+        if gone > TO_WIPER and now < target - 3.:
+            self.cold += eventtime - self.looked
+        self.looked = eventtime
+        each = min(self.took or [self.times['turn']])
+        left = max(0., each - gone + self.cold)
+        for i in range(self.at + 1, len(self.plan)):
+            head, temp = self.plan[i]
+            # T0 is at the wiper at once
+            self.heat(head, temp, left + (TO_WIPER if head else 0.)
+                      + each * (i - self.at - 1))
+    # The scan, and the short homing before it
+    def first_head(self):
+        # The head that prints first, as (head, temperature). Not for a head that has
+        # failed: the print pauses for it
+        first = self.owner._status('gcode_macro _FIRST_HEAD')
+        tool, temp = int(first.get('tool', -1)), int(first.get('temp', 0) or 0)
+        if not 0 <= tool <= 6 or not 170 <= temp <= 300:
+            return None
+        head = int(self.owner._head_order(first)[tool])
+        return None if head in self.owner.failed else (head, temp)
+    def scan_kind(self):
+        o = self.owner
+        quick = (o.active['bed_scan'] in ('quick', 'area')
+                 and not o._why_full(o._bed_target()))
+        return o.active['bed_scan'] if quick else 'full'
+    def follow_height(self, eventtime):
+        if self.at is None:
+            if not self.owner._status('quick_home').get('homing'):
+                return
+            self.at, self.kind = eventtime, self.scan_kind()
+        first = self.first_head()
+        if first is not None and first[0]:
+            self.heat(first[0], first[1], self.times[self.kind] + TO_WIPER
+                      + max(0., self.times['home_again'] - (eventtime - self.at)))
+    def scanning(self):
+        if self.part == 'height' and self.at is not None:
+            self.learn('home_again', self.reactor.monotonic() - self.at)
+        self.forget()
+        if self.usable() and not self.owner._optimised():
+            self.kind = self.scan_kind()
+            self.begin('scanning')
+    def quick_scan(self, kind):
+        # An area that can't be read from the file gets the normal quick check
+        if self.part == 'scanning':
+            self.kind = kind
+    def full_scan(self):
+        # The quick check was not enough, so there is a full scan to go
+        if self.part != 'scanning':
+            return
+        first = self.first_head()
+        for head in (0, first[0] if first else 0):
+            if head in self.raised:
+                heater = self.heater(head)
+                # Over the bed, T0 was raised to SCAN_TEMP and not more
+                if heater.target_temp == (first[1] if head else SCAN_TEMP):
+                    heater.set_temp(self.raised.pop(head))
+        self.kind = 'full'
+        self.began = self.reactor.monotonic()
+    def follow_scanning(self, eventtime):
+        first = self.first_head()
+        if first is None:
+            return
+        left = max(0., self.times[self.kind] - (eventtime - self.began))
+        if first[0]:
+            self.heat(first[0], first[1], left + TO_WIPER)
+        elif (self.kind != 'full' and self.owner.active['t0_heat'] == 'during'
+              and 0. < self.heater(0).target_temp < SCAN_TEMP):
+            # _scan_and_heat does this in a full scan, where it sees the place
+            self.heat(0, SCAN_TEMP, left)
+    def scanned(self):
+        if self.part == 'scanning':
+            self.learn(self.kind, self.reactor.monotonic() - self.began)
+        self.forget()
 
 class BedShape:
     # Levels and scans the bed at one or more temperatures. It holds the queue of

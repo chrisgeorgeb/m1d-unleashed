@@ -123,7 +123,7 @@ The first install saves a copy of your original files. Uninstalling puts everyth
 ## Before you install
 
 - **Use it at your own risk.** This is a hobby project and Sovol doesn't support it. It could affect your warranty, and I can't take responsibility for any damage.
-- **Stay with the printer for the first few prints**, and try a small one first. Do the [first tests](https://chrisgbrown.com/m1d-unleashed/install#first-tests) before you turn up the tool change speed.
+- **Stay with the printer for the first few prints**, and try a small one first. Do the [Initial Test](https://chrisgbrown.com/m1d-unleashed/install#first-tests) before you turn up the tool change speed.
 - **It works with [firmware 1.8.6](https://chrisgbrown.com/m1d-unleashed/firmware-updates).** On any other version the installer stops and changes nothing. New versions of M1D Unleashed will keep supporting every firmware that is already on the list.
 - **A firmware update from Sovol removes it.** Your settings are [backed up](https://chrisgbrown.com/m1d-unleashed/firmware-update-backup), and it [can go back on](https://chrisgbrown.com/m1d-unleashed/firmware-updates) once it supports the new firmware.
 - **Some features have only been tested in a simulation so far.** The [status list](https://chrisgbrown.com/m1d-unleashed/status-and-settings#status-of-each-upgrade) shows which, and there is a list of [known limits](https://chrisgbrown.com/m1d-unleashed/known-limits).
@@ -168,6 +168,7 @@ A few things stay as Sovol has them until you switch them on: the [tool change s
 | Feature | What it does | Why |
 |---|---|---|
 | [Print in three steps](https://chrisgbrown.com/m1d-unleashed/print-setup) | Shows the file, compares its colours with the filament you have loaded, and lets you swap toolheads | With seven toolheads it is easy to print with the wrong colour |
+| [Toolhead Standby](https://chrisgbrown.com/m1d-unleashed/toolhead-standby) | Heats each toolhead just before its turn, and keeps it cooler while it waits | A nozzle that waits hot can drip |
 | [Finish time and adjustments](https://chrisgbrown.com/m1d-unleashed/finish-time-and-print-control) | Shows when the print will finish and how much filament each spool still needs. Pause at a layer, or change nozzle height and flow | The usual estimate ignores the tool changes |
 | [Device page for the slicer](https://chrisgbrown.com/m1d-unleashed/device-page) | Shows the camera, the print and all seven toolheads in SovolSlicer. You can check the filaments and start a print from it. It fits a phone too | Mainsail is made for every printer, not for seven toolheads |
 | [Skip objects](https://chrisgbrown.com/m1d-unleashed/skip-object) | Tap a failed object on a map of the bed, and the rest carries on | One failed part doesn't waste the whole plate |
@@ -184,7 +185,7 @@ A few things stay as Sovol has them until you switch them on: the [tool change s
 | [First layer height check](https://chrisgbrown.com/m1d-unleashed/first-layer-height-check) | Spots a dirty nozzle when the printer sets its height, then cleans it and measures again | A speck of plastic on one nozzle makes every first layer too high |
 | [Flow and pressure advance](https://chrisgbrown.com/m1d-unleashed/flow-and-pressure-advance-calibration) | Prints a small test straight from the touchscreen, and gives you the number for your slicer | You don't have to slice a test for each filament |
 | [Toolhead Offsets](https://chrisgbrown.com/m1d-unleashed/toolhead-offsets) | Measures each nozzle 1, 3 or 5 times and compares the runs | One bit of plastic on a nozzle no longer shifts a colour unnoticed |
-| [Toolhead Alignment Test](https://chrisgbrown.com/m1d-unleashed/toolhead-alignment-test) | Prints scales with each toolhead, asks which lines meet, and corrects the offsets if you agree | You see in plastic if the colours line up |
+| [Toolhead Alignment Test](https://chrisgbrown.com/m1d-unleashed/toolhead-alignment-test) | Prints scales with each toolhead, reads them from one photo of your phone, and corrects the offsets if you agree | You see in plastic if the colours line up |
 | [Input shaping](https://chrisgbrown.com/m1d-unleashed/input-shaper-vibration-test) | Measures vibration from 5 to 100 Hz, and lets you compare and go back | Sovol's test only looks from 35 to 45 Hz |
 | [Self-Test](https://chrisgbrown.com/m1d-unleashed/self-test) | Checks boards, sensors, cameras, fans, axes and heaters one after another | You find the part that needs a look |
 | [Toolhead Change Test](https://chrisgbrown.com/m1d-unleashed/toolhead-change-test) | Changes tools in a mixed order, as often as you like, and shows a result for each one | Try a faster speed before you trust it with a print |

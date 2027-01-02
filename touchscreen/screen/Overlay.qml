@@ -14,18 +14,19 @@ Rectangle {
     // One step is no list: then two values show in its place
     readonly property var list: (o.list || []).length > 1 ? o.list : []
     readonly property bool short0: ui.quick && ui.full !== null && ui.countAll > 0      // a short job: no number
-    readonly property real percent: !on || o.you ? -1 : o.percent >= 0 && !(o.left <= 0 && o.percent === 0) ? o.percent : ui.countShare >= 0 ? 100 * ui.countShare : o.percent === undefined ? -1 : o.percent
+    readonly property real percent: !on || o.you || o.waits === true ? -1 : o.percent >= 0 && !(o.left <= 0 && o.percent === 0) ? o.percent : ui.countShare >= 0 ? 100 * ui.countShare : o.percent === undefined ? -1 : o.percent
     readonly property var figures: (o.figures || []).length ? o.figures : on && !guide && (o.list || []).length === 1 ? [[ui.degrees(ui.bedNow, ui.bed.target, "bed"), "Bed"], [ui.heat(ui.heads[0]), "Toolhead 0"]] : []
     // What a job made better, for each part: { name, less: percent, or null if nothing was measured }
     readonly property var parts: done && o.parts ? o.parts : []
     // A scan shows its map, a run of several bed temperatures shows a result for each
     readonly property var map: done && o.map ? o.map : []
     readonly property var temps: done && o.grid ? o.grid : []
+    readonly property bool cards4: on && o.first === true && list.length > 0         // the First Test: FirstCards.qml
     readonly property bool side: list.length > 0 || figures.length > 0
     // A result has no number and no bar below its box: the box goes down to the lower edge of OK.
     // Without anything at the right it is wide, and OK is as wide
     readonly property bool flat: done && !side && parts.length === 0 && (temps.length === 0 || !o.why)
-    readonly property int deep: done && side ? 348 : 236
+    readonly property int deep: done && side && !logs ? 348 : 236
     readonly property color tint: o.how === "good" ? T.ok : o.how === "bad" ? T.bad : o.how === "hot" ? T.hot : T.muted
     function up(x) { x = String(x || ""); return x.charAt(0).toUpperCase() + x.slice(1) }
     function ok() { var e = ui.fullEnd; ui.fullEnd = null; if (e && e.leave) e.leave(); if (e && (e.how !== "good" || e.more) && e.page) ui.open(e.page) }
@@ -36,14 +37,14 @@ Rectangle {
     Txt { x: 30; y: 62; width: 540; height: 32; size: 23; bold: 600; color: over.done ? over.tint : over.o.you ? T.push : T.hot; text: over.on && over.o.stopping ? over.o.after : over.up(T.wide(over.o.line)) }
     EStop { visible: over.on && over.o.risky === true; x: 610; y: 18 }
     Rectangle {
-        visible: over.parts.length === 0 && over.temps.length === 0; x: 30; y: 108; width: over.side ? 500 : 794; height: over.deep; radius: 14; color: T.panel
-        Art { visible: over.on && !scene.has; anchors.horizontalCenter: parent.horizontalCenter; y: over.guide ? 16 : 49; scale: over.guide ? 1.05 : 1.55; kind: over.o.art || "wait"; look: over.o.id === "job" && over.o.art !== "home" ? ui.artLook : 1; nth: over.o.nth === undefined ? -1 : over.o.nth; going: !over.o.still }
+        visible: !over.cards4 && over.parts.length === 0 && over.temps.length === 0; x: 30; y: 108; width: over.side ? 500 : 794; height: over.deep; radius: 14; color: T.panel
+        Art { visible: over.on && !scene.has; anchors.horizontalCenter: parent.horizontalCenter; y: over.tells ? 16 : 49; scale: over.tells ? 1.05 : 1.55; kind: over.o.art || "wait"; look: over.o.id === "job" && over.o.art !== "home" ? ui.artLook : 1; nth: over.o.nth === undefined ? -1 : over.o.nth; going: !over.o.still }
         Scene {
             id: scene
-            visible: over.on && has; anchors.horizontalCenter: parent.horizontalCenter; y: over.guide ? -36 : 0; scale: over.guide ? 0.66 : 1
+            visible: over.on && has; anchors.horizontalCenter: parent.horizontalCenter; y: over.tells ? -36 : 0; scale: over.tells ? 0.66 : 1
             kind: over.o.id !== "job" && over.o.art === "x0" ? "home" : over.o.art || "any"; nth: over.o.nth === undefined ? -1 : over.o.nth; going: !over.o.still
         }
-        Txt { visible: over.guide; x: 22; y: 160; width: parent.width - 44; height: 72; size: 21; fontSizeMode: Text.Fit; minimumPixelSize: 18; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; maximumLineCount: 3; text: over.guide ? T.wide(over.o.text + (over.o.heats ? " Now " + ui.heat(ui.heads[0]) : "")) : "" }
+        Txt { visible: over.tells; x: 22; y: 160; width: parent.width - 44; height: 72; size: 21; fontSizeMode: Text.Fit; minimumPixelSize: 18; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; maximumLineCount: 3; text: !over.tells ? "" : !over.guide ? T.wide(over.o.about) : T.wide(over.o.text + (over.o.heats ? " Now " + ui.heat(ui.heads[0]) : "")) }
         Heights { id: scanned; visible: over.map.length > 1; rows: over.map; anchors.fill: parent
             Mesh3D { id: hill; x: 6; y: 6; width: 488; height: over.o.why ? 270 : 336; largest: 1.05; page: scanned.known ? scanned : null; onLarger: ui.meshFull.show(scanned, hill) }
             Txt { x: 22; y: 280; width: 456; height: 60; size: 20; wrapMode: Text.WordWrap; maximumLineCount: 2; horizontalAlignment: Text.AlignHCenter; color: over.o.how === "bad" ? T.bad : T.text; text: T.wide(over.o.why || "") }
@@ -55,7 +56,7 @@ Rectangle {
         }
     }
     Rectangle {
-        visible: over.side && over.parts.length === 0; x: 542; y: 108; width: 282; height: 236; radius: 14; color: T.panel
+        visible: !over.cards4 && over.side && over.parts.length === 0; x: 542; y: 108; width: 282; height: 236; radius: 14; color: T.panel
         Steps { visible: over.list.length > 0; x: 16; y: 8; width: 252; tall: Math.min(52, 220 / Math.max(1, over.list.length)); list: over.list }
         Column {
             visible: over.list.length === 0; x: 22; y: 16; spacing: 8
@@ -69,6 +70,7 @@ Rectangle {
             }
         }
     }
+    Loader { x: 30; y: 108; width: 794; height: 230; active: over.cards4; source: active ? "FirstCards.qml" : ""; onLoaded: item.room = 794 }
     TempGrid { visible: over.temps.length > 0; x: 30; y: 108; width: 794; columns: 4; tallness: Math.min(74, (236 - 8 * (Math.ceil(over.temps.length / 4) - 1)) / Math.max(1, Math.ceil(over.temps.length / 4))); list: over.temps }
     Txt { visible: over.temps.length > 0; x: 30; y: 360; width: 490; height: 96; size: 22; wrapMode: Text.WordWrap; maximumLineCount: 3; verticalAlignment: Text.AlignTop; color: over.o.how === "bad" ? T.bad : T.text; text: T.wide(over.o.why || "") }
     // The result of the motors: how much vibration is gone, and a picture of it before and after
@@ -105,11 +107,12 @@ Rectangle {
     Txt { visible: over.parts.length > 0 && over.o.took > 0; x: 30; y: 424; width: 490; height: 30; size: 20; bold: 600; color: T.timeTint; text: "Took " + (over.o.took < 90 ? T.shortTime(over.o.took || 0) : T.time(over.o.took || 0)) }
     Times {
         visible: over.on && over.buttons.length === 0; x: 30; y: 360; width: 500; big: over.percent >= 0 && !over.short0 ? Math.floor(over.percent) + "%" : ""
-        note: / 1 of 1$/.test(over.o.step) ? "" : over.o.step || ""; rest: over.o.you ? "" : ui.countText; ends: over.o.you || over.o.stopping ? "" : ui.readyText
+        note: / 1 of 1$/.test(over.o.step) ? "" : over.o.step || ""; rest: over.o.you || over.o.waits === true || over.o.stopping ? "" : ui.countText; ends: over.o.you || over.o.waits === true || over.o.stopping ? "" : ui.readyText
     }
     Bar { visible: over.on && over.percent >= 0; x: 30; y: 434; width: 500; height: 14; share: over.percent / 100 }
     // A guide: what to do now, and the button for the next step
     readonly property bool guide: on && o.guide === true
+    readonly property bool tells: guide || (on && !!o.about)      // words under a smaller picture
     readonly property var buttons: guide ? o.buttons : []
     readonly property bool three: buttons.length > 1       // Cancel, a second choice in grey, and the main one at the right
     readonly property int wide: three ? 256 : 282
@@ -120,5 +123,8 @@ Rectangle {
         visible: over.on; x: over.three ? 30 : over.buttons.length ? 248 : 542; y: 360; width: over.wide; height: 96; size: 28; kind: over.guide ? "cancel" : "stop"; icon: "x"
         label: ui.halting ? "Stopping" : over.o.stopping ? "Stopping" : "Cancel"; enabled: !over.o.stopping && !ui.halting && !!over.o.cancel; onTapped: over.o.cancel()
     }
-    Btn { visible: over.done; x: over.flat ? 30 : 542; y: 360; width: over.flat ? 794 : 282; height: 96; size: 28; kind: "main"; label: "OK"; onTapped: over.ok() }
+    // Something failed: its logs can go to us
+    readonly property bool logs: done && ui.hasLogs && o.how === "bad" && parts.length === 0 && temps.length === 0
+    Btn { visible: over.logs; x: 30; y: 360; width: over.flat ? 392 : 500; height: 96; size: 24; icon: "arrow-up-from-line"; label: "Send Logs"; sub: "Helps to find the cause"; onTapped: { over.ok(); ui.open("sendlogs") } }
+    Btn { visible: over.done; x: !over.flat ? 542 : over.logs ? 432 : 30; y: 360; width: !over.flat ? 282 : over.logs ? 392 : 794; height: 96; size: 28; kind: "main"; label: "OK"; onTapped: over.ok() }
 }

@@ -90,6 +90,80 @@ def t_install_is_counted():
 class Ask:
     def __init__(self, on): self.on = on
     def get_boolean(self, n): assert n == 'on'; return self.on
+class Said(Exception): pass
+def ask(s, name):
+    s.error = lambda text, status: Said(status)
+    return asyncio.run(s.ways[name](None))
+def result(b, name, data):
+    with open(b.home + '/klipper/klippy/extras/' + name + '.saved', 'w') as f: json.dump(data, f)
+LIMIT = {'steps': [{'setting': 'swap_accel', 'value': 5000, 'error': 1.6, 'passed': False}], 'setting': 'swap_accel', 'value': 5000, 'from': 1, 'to': 6, 'done': 0, 'count': 0,
+         'retries': 0, 'bumps': 0, 'late_commands': 0, 'position_error': 1.6, 'state': 'failed', 'finished': 5, 'problem': 'the T1 to T6 left-right motor lost its place by 1.6 mm'}
+def t_failed_test():
+    b, s = printer(); result(b, 'head_limit_test', dict(LIMIT, finished=4)); s.look()
+    got = errors(s); assert len(got) == 1 and got[0]['cause'] == 'test' and got[0]['error'] == 'head_limit_test', got
+    words = [s.space['Messages']().words(l) for l in got[0]['log']]
+    assert words == ['Step of acceleration 5000: 1.6 mm off, passed False', 'Failed at acceleration 5000', 'Change 0 of 0, T1 to T6', 'Extra tries 0, bumps 0, late commands 0, 1.6 mm off', LIMIT['problem']], words
+    s.look(); assert len(errors(s)) == 1 and errors(s)[0]['count'] == 1
+    for state in ('passed', 'limit', 'stopped'): result(b, 'head_limit_test', dict(LIMIT, state=state, finished=6)); s.look()
+    assert len(errors(s)) == 1, 'only a failure'
+    result(b, 'self_test', {'results': {'boards': {'time': 9, 'state': 'failed', 'text': 'secret words', 'rows': [{'name': 'Toolhead 0 board', 'value': 'No answer', 'state': 'failed'}, {'name': 'secret', 'value': 'Good', 'state': 'passed'}]}}}); s.look()
+    got = errors(s)[-1]; words = [s.space['Messages']().words(l) for l in got['log']]; assert got['error'] == 'self_test_boards' and words == ['Result: Toolhead 0 board', 'Result: No answer'], (got, words); private(s)
+    b, s = printer('off'); result(b, 'head_limit_test', LIMIT); s.look(); asyncio.run(s.ways['choose'](Ask(True))); s.look(); assert not errors(s), 'from before the yes'
+LOG = """Start printer at Thu Dec 31 03:28:18 2026 (1798687698.6 346499.9)
+===== Config file =====
+[stepper_x]
+position_max: 300
+serial = /dev/secret
+[gcode_macro SECRET]
+gcode = hunter2
+[printer]
+max_accel = 10000
+=======================
+Failed to grab nozzle T3 after retries
+T3 couldn't be picked up. Look at secret
+File opened:secret-model.gcode Size:5
+print job from 10.0.0.5
+10.0.0.5
+Wi-Fi hunter2
+max_accel: 2000.000000
+mcu 'extruder_mcu': got {'oid': 3, 'next_clock': 55, 'value': 7, '#name': 'analog_in_state', '#sent_time': 3.5}
+mcu 'extruder_mcu': got {'oid': 3, '#output': 'my secret text'}
+%sStats 9.1: gcodein=0 mcu: mcu_awake=0.003 Nozzle_3: target=220 temp=219.6 secret_fan: speed=1 sysload=0.5 buffer_time=1.2
+Stats 9.1 secret
+"""
+def t_logs():
+    b, s = printer('off'); s.write(LOG % trace(b)); result(b, 'head_limit_test', dict(LIMIT, secret='secret name'))
+    got = ask(s, 'logs'); assert got == dict(sending=True, printing=False, code=None, day=None), got
+    got = ask(s, 'logs_show'); t = got['text']; assert got['tests'] == ['head_limit_test'] and 'print_guard.py:_check:12' in t and 'other:7' in t and 'KeyError: ?' in t, t
+    assert ask(s, 'logs_save') == dict(file='m1d-unleashed-logs.txt')
+    with open(os.path.dirname(s.log) + '/m1d-unleashed-logs.txt') as f: t = f.read()
+    for w in SECRETS + ('10.0.0',): assert w not in t.replace('gcodein', '') or w == 'Traceback', (w, t)
+    for w in ('Failed to grab nozzle T3', '[stepper_x]\nposition_max = 300\n[printer]\nmax_accel = 10000', 'max_accel: 2000.000000', "'analog_in_state'", 'Stats 9.1: gcodein=0 mcu: mcu_awake=0.003 Nozzle_3: target=220 temp=219.6',
+              'Start printer at Thu Dec 31', LIMIT['problem'], '"?": "?"', 'The log, cleaned. '): assert w in t, (w, t)
+    assert t.isascii() and not s.waits(), 'no report without the yes'
+    s.job = {'state': 'printing'}
+    for n in ('logs_show', 'logs_send', 'logs_save'):
+        try: ask(s, n); assert 0
+        except Said as e: assert e.args == (409,)
+    s.job = {'state': 'standby'}; assert ask(s, 'logs_send') == dict(code=None, why='no_network')
+def t_logs_sent():
+    b, s = printer('off'); s.write(LOG % ''); came, reply = [], [200, b'{"code": "K7QP-X92M"}']
+    class Receiver(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            came.append((self.path, self.headers['content-type'], self.rfile.read(int(self.headers['content-length']))))
+            self.send_response(reply[0]); self.send_header('content-length', str(len(reply[1]))); self.end_headers(); self.wfile.write(reply[1])
+        def log_message(self, *a): pass
+    r = http.server.HTTPServer(('127.0.0.1', 0), Receiver); threading.Thread(target=r.serve_forever, daemon=True).start()
+    s.space['LOGS_TO'] = 'http://127.0.0.1:%d/v1/logs' % r.server_port
+    got = ask(s, 'logs_send'); assert got['code'] == 'K7QP-X92M', got
+    import gzip
+    path, kind, body = came[0]; head, packed = body.split(b'\n', 1); head = json.loads(head); assert (path, kind) == ('/v1/logs', 'application/x-m1d-logs') and sorted(head) == ['secret', 'summary', 'version'] and re.fullmatch('[0-9a-f]{32}', head['secret'])
+    assert 'Failed to grab nozzle T3' in gzip.decompress(packed).decode() and 'Failed to grab nozzle T3' in head['summary'] and not any(w in head['summary'] for w in ('hunter2', '10.0.0', '.gcode'))
+    assert ask(s, 'logs')['code'] == 'K7QP-X92M'; s.look(); assert ask(s, 'logs')['code'] == 'K7QP-X92M', 'also without reports'
+    reply[:] = [503, b'']; assert ask(s, 'logs_send') == dict(code=None, why='full') and ask(s, 'logs')['code'] == 'K7QP-X92M'; assert ask(s, 'logs_delete') == dict(deleted=False)
+    reply[:] = [200, b'{"code": "<b>"}']; assert ask(s, 'logs_send')['why'] == 'refused'
+    reply[:] = [204, b'']; assert ask(s, 'logs_delete') == dict(deleted=True) and json.loads(came[-1][2]) == dict(code='K7QP-X92M', secret=head['secret']) and ask(s, 'logs')['code'] is None
+    r.shutdown()
 def t_first_yes():
     """A yes after the install: the install goes out soon, once, and as what it was"""
     soon = lambda s: json.load(open(s.folder + 'sent.json'))['next'] <= time.time() + 60
@@ -215,6 +289,45 @@ def t_before_ready():
     b, s = printer(); s.part.reader = None; s.state = State('startup'); s.look(); s.write(button); s.look()
     s.state = State('ready'); s.write(stats); s.look(); assert faults() == [], faults()
     s.write(button); s.look(); assert len(faults()) == 1, faults(); private(s)
+def t_full_console():
+    """Nothing reads Klipper's old console, so it gets full. That is no fault"""
+    b, s = printer(); at = b.home + '/klipper/klippy/gcode.py'
+    full = ('Traceback (most recent call last):\n  File "%s", line 473, in _respond_raw\n    os.write(self.fd, (msg+"\\n").encode())\n'
+            'BlockingIOError: [Errno 11] Resource temporarily unavailable\n' % at)
+    typed = ('Write g-code response\nTraceback (most recent call last):\n  File "%s", line 223, in _process_commands\n    handler(gcmd)\n'
+             'gcode.CommandError: Must home axis first\n\nDuring handling of the above exception, another exception occurred:\n\n' % at)
+    s.write('Write g-code response\n' + full + 'Stats 5.0: gcodein=0\n'); s.write(typed + full + 'Stats 6.0: gcodein=0\n'); s.look(); assert errors(s) == [], errors(s)
+    # What was left out just before takes no older fault with it
+    b2, s2 = printer(); s2.write(trace(b2) + (typed + full).replace(b.home, b2.home).replace('_process_commands', 'cmd_default')); s2.look(); assert [r['error'] for r in errors(s2)] == ['KeyError'], errors(s2)
+    # A real fault beside it still counts, and the same kind in another place too
+    s.write(trace(b) + full); s.write(full.replace('_respond_raw', '_other')); s.look(); assert [r['error'] for r in errors(s)] == ['KeyError', 'BlockingIOError'], errors(s)
+def t_only_one_report():
+    """A stop of the printer is one report. What Klipper writes after it, or about a board that isn't fitted, is none"""
+    b, s = printer(); k = b.home + '/klipper/klippy/'
+    def python(last, *steps): return 'Traceback (most recent call last):\n' + ''.join('  File "%s%s", line 9, in %s\n    x\n' % (k, f, n) for f, n in steps) + last + '\n'
+    board = python("serialhdl.error: mcu 'hot_mcu': Serial connection closed", ('serialhdl.py', '_get_identify_data'), ('serialhdl.py', '_error'))
+    after = (python('TypeError: initializer for ctype', ('klippy.py', 'invoke_shutdown'), ('mcu.py', '_analyze_shutdown'), ('serialhdl.py', 'dump_debug'))
+             + python("gcode.CommandError: MCU 'x' shutdown: ADC out of range", ('extras/delayed_gcode.py', '_gcode_timer_event'), ('gcode.py', '_process_commands'), ('gcode.py', 'cmd_default')) * 3)
+    s.write('Start printer at Wed (1.0 1.0)\n' + board * 2 + 'Stats 5.0: gcodein=0\n'); s.look(); s.write(after); s.stop_with("MCU 'x' shutdown: ADC out of range"); s.look()
+    assert [(r['cause'], r['count']) for r in errors(s)] == [('temperature_reading', 1)], errors(s)
+    s.state = State('ready'); s.look(); s.write('Start printer at Wed (1.0 1.0)\n' + board * 2); s.state = State('error', "mcu 'x': Unable to connect"); s.look(); s.look()
+    assert [r['cause'] for r in errors(s)] == ['temperature_reading', 'board_lost'], errors(s)
+    # The same kinds in another place still count
+    s.state = State('ready'); s.write('Stats 5.0: gcodein=0\n' + python('TypeError: x', ('mcu.py', '_analyze_shutdown')) + python('gcode.CommandError: x', ('gcode.py', 'run_script'))); s.look(); assert len(errors(s)) == 4, errors(s)
+def t_number():
+    """The random number: only after a yes to this question, the same until No Thanks, and made from nothing of the printer"""
+    at = lambda s: s.folder + 'number.json'; number = lambda s: json.load(open(at(s)))['number']; choose = lambda s, on: asyncio.run(s.ways['choose'](Ask(on)))
+    for which in ('off', None):
+        b, s = printer(which); assert not os.path.exists(at(s)), which
+    b, s = printer(); n = number(s); assert re.fullmatch('[0-9a-f]{16}', n); b2, s2 = printer(); assert number(s2) != n
+    b.ok('install'); b.ok('reports', 'on'); choose(s, True); s.part = s.space['load_component'](s); s.look(); assert number(s) == n, 'it stays'
+    b.ok('reports'); assert n in b.out, b.out; assert asyncio.run(s.ways['status'](None))['number'] == n and n not in json.dumps(s.waits())
+    choose(s, False); assert not os.path.exists(at(s)); choose(s, True); m = number(s); assert m != n
+    b.ok('reports', 'off'); assert not os.path.exists(at(s)); b.ok('reports', 'on'); s.look(); assert number(s) not in (n, m)
+    # An old yes sends nothing and has no number
+    c = json.load(open(s.folder + 'choice.json')); assert c['text'] == 3; json.dump(dict(c, text=2), open(s.folder + 'choice.json', 'w')); s.look(); assert s.waits() == [] and not os.path.exists(at(s)) and not asyncio.run(s.ways['status'](None))['asked']
+    choose(s, True); json.dump({'number': 'my name'}, open(at(s), 'w')); s.look(); assert re.fullmatch('[0-9a-f]{16}', number(s))
+    b.ok('undo'); assert not os.path.exists(s.folder)
 def t_messages():
     b, s = printer()
     for l, cause in (('!! Failed to grab nozzle T3 after retries', 'pick_up'), ("!! T5 couldn't be put back in its dock. Check", 'put_back'),
@@ -311,7 +424,7 @@ def t_sending():
     s.job = {'state': 'standby'}; Web.code = 307; s.look(); assert len(got) == 1 and s.waits(), 'followed to another place'
     n = json.load(open(p))['next']; assert now() + 86000 < n < now() + 90100, n
     Web.code = 200; s.look(); assert len(got) == 1, 'twice on one day'
-    due(); want = s.waits(); s.look(); assert len(got) == 2 and s.waits() == [] and got[-1][1] == {'reports': want}, got
+    due(); want = s.waits(); s.look(); assert len(got) == 2 and s.waits() == [] and got[-1][1] == {'number': json.load(open(s.folder + 'number.json'))['number'], 'reports': want}, got
     due(); s.look(); assert len(got) == 2, 'nothing new'
     json.dump({'next': 9e12}, open(p, 'w')); s.line('!! Failed to grab nozzle T3 after retries'); s.look(); assert json.load(open(p))['next'] < now() + 86401, 'the clock was wrong'
     due(); want = s.waits(); s.look(); assert len(got) == 3
@@ -335,6 +448,7 @@ def t_same_question():
     if not os.path.exists(page):
         return
     t = open(page).read()
+    assert 'A random number' in t
     missing = [f for fields in real['FIELDS'].values() for f in fields if '`%s`' % f not in t]; assert not missing, missing
     assert not [c for c, _ in real['CAUSES'] if c and '`%s`' % c not in t]
 

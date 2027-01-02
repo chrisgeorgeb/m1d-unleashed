@@ -11,8 +11,8 @@ const text=(q,t,c)=>{const e=$(q);if(e.textContent!==t)e.textContent=t;if(c!==un
 const SENSOR=/Sensor '([^']+)' temperature (-?[\d.]+) not in range (-?[\d.]+):(-?[\d.]+)/;
 const HEATER=n=>n?'heater_generic Nozzle_'+n:'extruder';
 const NOZFAN=n=>n?'heater_fan Nozzle_fan_'+n:'heater_fan extruder_fan';
-const WANTED=['webhooks','print_stats','display_status','virtual_sdcard','toolhead','idle_timeout','gcode_move','axis_limit','heater_bed','heater_generic chamber_temp','nozzle_changer','save_variables','print_start','print_ahead','print_adjust','quick_light','output_pin main_led','auxiliary_feed','gcode_macro _HEAD_LOADED','filament_switch_sensor nozzle_filament_0','gcode_button nozzle_pla','filament_steps','quick_home','phase_correction','test_run','head_torture_test','head_limit_test','file_heads','exclude_object','skip_object','spaghetti_watch','bed_check','head_dock_check','backup_match','maintenance','fan_generic fan0','fan_generic fan1',...[0,1,2,3,4,5,6].map(n=>NOZFAN(n)),...[0,1,2,3,4,5,6].map(HEATER)];
-const FIELDS={toolhead:['homed_axes','axis_maximum','extruder'],gcode_move:['position','gcode_position','speed_factor','homing_origin'],auxiliary_feed:['switch_states','nozzle_to_channel','prefeeding','active_prefeed_channel'],idle_timeout:['state'],print_start:['stage','steps','bed_shape','options'],quick_home:['homing'],phase_correction:['job'],test_run:['running','seconds_left','run','tests'],head_torture_test:['running','state','seconds_left','done','count','from','to'],head_limit_test:['running','seconds_left'],virtual_sdcard:['progress','file_size'],save_variables:['variables'],...Object.fromEntries([0,1,2,3,4,5,6].map(n=>[NOZFAN(n),['speed','rpm']]))};
+const WANTED=['webhooks','print_stats','display_status','virtual_sdcard','toolhead','idle_timeout','gcode_move','axis_limit','heater_bed','heater_generic chamber_temp','nozzle_changer','save_variables','print_start','print_ahead','print_adjust','quick_light','output_pin main_led','auxiliary_feed','gcode_macro _HEAD_LOADED','filament_switch_sensor nozzle_filament_0','gcode_button nozzle_pla','filament_steps','heat_in_time','quick_home','phase_correction','test_run','head_torture_test','head_limit_test','file_heads','exclude_object','skip_object','spaghetti_watch','bed_check','head_dock_check','backup_match','maintenance','fan_generic fan0','fan_generic fan1',...[0,1,2,3,4,5,6].map(n=>NOZFAN(n)),...[0,1,2,3,4,5,6].map(HEATER)];
+const FIELDS={toolhead:['homed_axes','axis_maximum','extruder'],gcode_move:['position','gcode_position','speed_factor','homing_origin'],auxiliary_feed:['switch_states','nozzle_to_channel','prefeeding','active_prefeed_channel'],idle_timeout:['state'],print_start:['stage','steps','bed_shape','options'],heat_in_time:['on','wanted'],quick_home:['homing'],phase_correction:['job'],test_run:['running','seconds_left','run','tests'],head_torture_test:['running','state','seconds_left','done','count','from','to'],head_limit_test:['running','seconds_left'],virtual_sdcard:['progress','file_size'],save_variables:['variables'],...Object.fromEntries([0,1,2,3,4,5,6].map(n=>[NOZFAN(n),['speed','rpm']]))};
 let s={}, online=false, denied=false, ws=null, seq=1, calls={}, readyAt=0, wait=1000;
 let info={file:'',data:null}, lastJob=null, jobs=[], cam=null, t0Kept=null, outs=[], emptied=[], noted=0, errors=[], seenTo=0, lastEnd=null, heardAt=0, askedAt=0;
 
@@ -254,6 +254,9 @@ function see(){
       left:!((state==0||state==3)&&!tb)&&s.print_ahead&&num((s.print_ahead.spools||[])[n])?s.print_ahead.spools[n]:null,weight:s.print_ahead&&num((s.print_ahead.spools||[])[n])?s.print_ahead.spools[n]:null,needs:ahead.needs&&num(ahead.needs[n])?ahead.needs[n]:null};
   });
   if(t0No&&known&&!settle&&!own.job&&!job&&(fs.last&&fs.last.head===0&&lastSaid()!=t0Of&&!(fs.last.kind=='load'&&(fs.last.stopped||fs.last.problem))||(s['filament_switch_sensor nozzle_filament_0']||{}).filament_detected===false)) setNo(false);
+  // Some seconds before a toolhead change, the printer turns this heater down while the toolhead still prints. Until the change, its printing temperature counts.
+  // A waiting temperature is never above 165. A higher target is the choice of a person, and shows at once
+  const ht=s.heat_in_time||{}, last1=runs&&ht.on===true&&sel>=0?o.heads[sel]:null, goal=last1?+(ht.wanted||[])[sel]:0; lastHeat=last1&&last1.to>0&&last1.to<170&&goal>last1.to?sel:-1; if(lastHeat>=0) last1.to=goal;
   const box=s['heater_generic chamber_temp']; o.box=box&&num(box.temperature)?[box.temperature,box.target||0]:null;
   o.bed=[num((s.heater_bed||{}).temperature)?s.heater_bed.temperature:null,(s.heater_bed||{}).target||0];
   if(o.p=='print'&&!n0&&o.sel===0&&o.heads[0].inside&&(o.heads[0].unsure||t0No)&&/^Printing/.test(msg)&&ps.filament_used>(t0No?500:50)&&o.heads[0].to>150){ n0=1; noted++; t0Kept=true; setNo(false); rpc('server.database.post_item',{namespace:'m1d_screen',key:'t0_loaded',value:true}).catch(()=>{}).then(()=>{n0=0;noted++;later()}) }
@@ -293,8 +296,8 @@ function tell(b){ if(tip) tip.remove(); tip=document.createElement('div'); tip.c
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[aria-disabled=true]'); if(b){ e.stopPropagation(); e.preventDefault(); tell(b) }else if(tip){ tip.remove(); tip=null } },true);
 // Green: within 1 degree of the target for the bed, and 3 for a toolhead. It leaves green a little later, so that the colour does not
 // flicker at the limit. Orange: still too cold. Light blue: too hot, it cools down. Outside green both numbers show
-const greens={};
-const warm=(now,to,id='bed')=>{ if(!to||now==null) return ''; const [a,b]=id=='bed'?[1,1.5]:[3,4], g=greens[id], ok=Math.abs(now-to)<=(g===to?b:a); greens[id]=ok?to:0; return ok?'ok':now<to?'hot':'cool' };
+const greens={}; let lastHeat=-1;      // the toolhead that prints its last seconds before a change
+const warm=(now,to,id='bed')=>{ if(!to||now==null) return ''; if(id===lastHeat) return 'ok'; const [a,b]=id=='bed'?[1,1.5]:[3,4], g=greens[id], ok=Math.abs(now-to)<=(g===to?b:a); greens[id]=ok?to:0; return ok?'ok':now<to?'hot':'cool' };
 const heat=(now,to,id)=>{ if(now==null) return '–'; const w=warm(now,to,id); now=Math.round(now); return w&&w!='ok'?`${now} / ${Math.round(to)}°`:`${now}°` };
 const mins=x=>{const m=Math.round(x/60);return x<60?'Under 1 min':m>=60?`${Math.floor(m/60)} h ${m%60} min`:`${m} min`};
 const clockOf=x=>{const d=new Date(x*1000);return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
@@ -837,9 +840,11 @@ const heaterName=n=>n=='heater_bed'?'The bed':n=='extruder'?'The T0 nozzle':/Noz
 // A temperature outside its limits: the message names the sensor, the value and the limits. The page does not say that the heaters are off, because it cannot know this
 function outOfRange(t){
   const m=SENSOR.exec(t); if(!m) return null; const k=m[1], now=+m[2], low=+m[3], high=+m[4], n=/(?:^| )extruder$/.test(k)?0:/Nozzle_(\d)/.exec(k)?.[1];
-  const one=n!=null?'Toolhead '+n:/heater_bed|^bed$/i.test(k)?'The bed':/chamber/i.test(k)?'The chamber':/mcu|board|host|_pi\b/i.test(k)?'The control board':'', deg=x=>(Math.round(now)===Math.round(now>high?high:low)&&x===now?x.toFixed(1):Math.round(x))+'°';
-  if(now>high) return {title:one?one+' was too hot':'A temperature was too high',what:`The sensor measured ${deg(now)}. The limit is ${deg(high)}. The printer stopped.`,steps:TOO_HOT,act:null,known:true,unsafe:true};
-  return {title:'Temperature sensor fault'+(one?': '+one.charAt(0).toLowerCase()+one.slice(1):''),what:`The sensor measured ${deg(now)}. The printer stopped.`,steps:["Switch the printer off.","Look for a loose plug or a broken sensor wire.","Switch the printer on. Then click Home axes under Move."],act:null,known:true,unsafe:true};
+  const one=n!=null?'Toolhead '+n:/heater_bed|^bed$/i.test(k)?'The bed':/chamber/i.test(k)?'The chamber':/mcu|board|host|_pi\b/i.test(k)?'The control board':'', limit=now>high?high:low;
+  // A value just past its limit is rounded away from it, so that the two numbers are never equal
+  let shown=Math.round(now); if(shown===Math.round(limit)) shown=now>high?Math.ceil(now*10-.001)/10:Math.floor(now*10+.001)/10;
+  if(now>high) return {title:one?one+' was too hot':'A temperature was too high',what:`The sensor measured ${shown}°. The limit is ${Math.round(high)}°. The printer stopped.`,steps:TOO_HOT,act:null,known:true,unsafe:true};
+  return {title:'Temperature sensor fault'+(one?': '+one.charAt(0).toLowerCase()+one.slice(1):''),what:`The sensor measured ${shown}°. The printer stopped.`,steps:["Switch the printer off.","Look for a loose plug or a broken sensor wire.","Switch the printer on. Then click Home axes under Move."],act:null,known:true,unsafe:true};
 }
 function explain(t,list){
   if(list===STOPS){ const e=outOfRange(String(t||'')); if(e) return e }

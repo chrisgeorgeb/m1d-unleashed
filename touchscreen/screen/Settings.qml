@@ -8,7 +8,7 @@ Item {
     readonly property var v: qmlWebSocketParseProfiles.parseSaveVariablesProfile() || {}
     readonly property var sys: qmlWebSocketParseProfiles.parseSysConfigProfile() || {}
     // What each page is for
-    readonly property var notes: ["", "Customise the pre-print startup routine", "Adjust speed, fans and problem detection", "Manage spools, loading and unloading", "Personalise the colours, light and time", "Manage the network and updates", "Adjust the toolheads, docks and cameras"]
+    readonly property var notes: ["", "Customise the pre-print startup routine", "Adjust speed, fans and problem detection", "Manage spools, loading and unloading", "Personalise the colours, light and time", "Manage the network and updates", "Adjust toolheads, docks, cameras and updates"]
     // The number of a page is its place here. 0: the tiles
     readonly property var groups: ["Settings", "Print Preparation Setup", "Printing", "Filament", "Screen", "System", "Advanced"]
     property int here: 0
@@ -95,7 +95,7 @@ Item {
         Row {
             spacing: 8
             Door { width: 365; height: 88; icon: "monitor"; title: "Screen"; why: "Colours, light and time"; onTapped: page.go(4) }
-            Door { width: 365; height: 88; icon: "cpu"; title: "System"; readonly property bool fresh: !!(qmlWebSocketParseProfiles.parseOtaInfoProfile() || {}).have_latest; why: fresh ? "New firmware version" : ui.newMod !== "" ? "Update available" : "Wi-Fi and updates"; onTapped: page.go(5) }
+            Door { width: 365; height: 88; icon: "cpu"; title: "System"; why: ui.sovolNew ? "New firmware version" : ui.newMod !== "" ? "Update available" : "Wi-Fi and updates"; onTapped: page.go(5) }
         }
     }
     Scroll {
@@ -124,7 +124,8 @@ Item {
                 Line { visible: ui.spoolsRead; title: "Quiet Hours"; full: true; help: ui.nightNow ? "Quiet now. Your normal settings come back at the end time" : "Makes less noise between two times of the day"
                     value: !ui.night.on ? "Off" : ("0" + ui.night.from).slice(-2) + ":00 to " + ("0" + ui.night.to).slice(-2) + ":00"
                     onTapped: ui.open("quiethours") }
-                Line { visible: ui.hasFastest; title: "Toolchange Swap Speed Test"; full: true; help: "Finds the fastest safe speed for toolhead changes"; value: { var l = ui.fastest.last; return !l || !l.state ? "Not done yet" : { passed: "Passed", failed: "Failed", stopped: "Stopped" }[l.state] || "" }
+                Line { visible: ui.hasStandby; title: "Toolhead Standby"; full: true; help: "Heats each toolhead just before its turn, and prevents drips"; value: ui.standby.on ? "On" : "Off"; onTapped: ui.open("standby") }
+                Line { visible: ui.hasFastest; title: "Toolchange Swap Speed Test"; full: true; help: "Finds the fastest safe speed for toolhead changes"; value: { var l = ui.fastest.last; return !l || !l.state ? "Not done yet" : { limit: "Found the limit", passed: "Passed", failed: "Failed", stopped: "Stopped" }[l.state] || "" }
                     onTapped: ui.open("fastest") }
                 Line { visible: ui.hasTest; title: "Toolhead Change Test"; full: true; help: "Checks 50 to 500 changes, or your own number, at the speed that you use"; value: { var l = ui.test.last; return !l || !l.state ? "Not done yet" : { passed: "Passed", check: "Look at this", failed: "Failed", stopped: "Stopped" }[l.state] || "" }
                     onTapped: ui.open("torture") }
@@ -199,9 +200,10 @@ Item {
             Column {        // System
                 id: g5; visible: page.here === 5; width: 726; spacing: 8
                 Line { title: "Wi-Fi"; full: true; help: "Connects the printer to your network"; value: ui.wifi ? "Connected" : "Not connected"; onTapped: ui.openWifi() }
-                Line { title: "Firmware Updates"; full: true; help: ui.modBack ? "Updates the Sovol firmware and M1D Unleashed" : "Installs new firmware. This removes M1D Unleashed"; value: (qmlWebSocketParseProfiles.parseOtaInfoProfile() || {}).have_latest || ui.newMod !== "" ? "New version" : ""; onTapped: ui.open("updates") }
+                Line { title: "Firmware Updates"; full: true; help: ui.sovolOff ? "Updates only M1D Unleashed. Sovol firmware updates are off" : ui.modBack ? "Updates the Sovol firmware and M1D Unleashed" : "Installs new firmware. This removes M1D Unleashed"; value: ui.sovolNew || ui.newMod !== "" ? "New version" : ""; onTapped: ui.open("updates") }
                 ModUpdates { }
                 ReportLine { id: reportLine; onOpened: page.opened(reportLine) }
+                Line { visible: ui.hasLogs; title: "Send Logs to M1D Unleashed"; full: true; help: "Helps us to find the cause of a fault on your printer"; onTapped: ui.open("sendlogs") }
                 Line { visible: ui.s.upgrade_backup != null; title: "Settings Backup"; full: true; help: "Keeps a copy of your settings and calibration values"; value: (ui.s.upgrade_backup || {}).time > 0 ? T.when(ui.s.upgrade_backup.time) : "None yet"; onTapped: ui.open("backup") }
                 Line { title: "Storage and Logs"; full: true; help: "Shows the free space, and removes old files"; onTapped: ui.open("storage") }
                 Choices { id: motorLine; visible: ui.hasMotors; key: "motors"; title: "Motor Timeout"; help: "The motors go off after this time without movement. A print starts sooner while they are on"
@@ -226,6 +228,8 @@ Item {
                     help: (page.sys.cam1_connected && page.sys.cam2_connected ? "Both connected" : page.sys.cam1_connected || page.sys.cam2_connected ? "One connected" : "Not connected") + ". Pair the cameras again if one does not connect"
                     onTapped: ask.show("Pair the cameras again?", "After this the printer has to be switched off and on.", "Pair again", "Cancel", function() {
                         qmlWebSocketClient.startBluetoothPairing(); ask.show("Now switch the printer off and on", "The cameras pair while it starts.", "OK") }) }
+                Line { title: "Sovol Firmware Updates"; full: true; help: "Off: this screen updates only M1D Unleashed"; toggle: true; enabled: ui.spoolsRead; value: ui.sovolOff ? "Off" : "On"
+                    onTapped: if (ui.sovolOff) ui.setSovol(true); else ui.askSovolOff() }
                 Option { id: o_safe_save; o: page.find("safe_save"); enabled: ui.ready; wait: false; onOpened: page.opened(o_safe_save) }
             }
         }

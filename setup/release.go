@@ -28,7 +28,7 @@ var releases = "https://github.com/chrisgeorgeb/m1d-unleashed/releases"
 // tests/check_package.py compares them
 const (
 	setupNumber = 1
-	reportsText = 2
+	reportsText = 3
 )
 
 type part struct {

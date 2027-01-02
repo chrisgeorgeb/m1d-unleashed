@@ -1,7 +1,7 @@
 M1D Unleashed Setup is made with the works below. These are their licences.
 
 ==============================================================================
-Go, golang.org/x/crypto and golang.org/x/sys
+Go, golang.org/x/crypto, golang.org/x/sys and golang.org/x/term
 
 Copyright 2009 The Go Authors.
 

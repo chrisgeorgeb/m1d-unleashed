@@ -8,7 +8,9 @@
 // The window shows page.html, see window.go. This program serves the page, and only to this computer.
 // The password stays in memory and is gone when the program ends.
 //
-// build.py makes the programs. test/window.mjs tests it on a pretend printer.
+// With -text it asks in the terminal instead, see text.go.
+//
+// build.py makes the programs. test/window.mjs and test/text.py test it on a pretend printer.
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 package main
@@ -181,7 +183,11 @@ func main() {
 	flag.StringVar(&releases, "from", releases, "for tests: where the releases are")
 	flag.IntVar(&refuse, "refuse", 0, "for tests: so many searches are refused, as on a Mac that waits for an answer")
 	quiet := flag.Bool("no-browser", false, "only print the address of the window")
+	text := flag.Bool("text", false, "ask in the terminal, without a window. The address of the printer can come after it")
 	flag.Parse()
+	if *text {
+		textStart(*only, flag.Arg(0))
+	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "STOPPED:", err)

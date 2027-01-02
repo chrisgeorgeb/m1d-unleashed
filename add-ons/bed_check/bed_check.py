@@ -1,12 +1,13 @@
-# Is the bed clear? Sovol M1D, version 8.
+# Is the bed clear? Sovol M1D, version 9.
 #
 # Replaces Sovol's foreign object detection. Before a print it takes one photo with the
 # printer's light on. A small network marks the plate and what lies on it. At first it
 # asks at each print start and learns from the answer. When it was right often enough,
 # it asks only if it sees something or is not sure. No build plate is ever stored.
 #
-# It never cancels a print by itself. While it waits for an answer nothing moves, the
-# bed stays warm and the heads cool to 40 C, as in a paused print.
+# It never cancels a print by itself. If nobody answers and the bed looks clear, a print
+# starts after 2 minutes. If it sees something or is not sure, it waits: nothing moves,
+# the bed stays warm and the heads cool to 40 C, as in a paused print.
 #
 # What it learns is a few hundred numbers for each answer, never a photo. Everything
 # runs on the printer. No picture is sent anywhere.
@@ -30,6 +31,9 @@ import time
 import zipfile
 
 CLEAR_HEIGHT = 60.0     # mm. The camera sees the whole bed here
+SMALL_HEIGHT = 100.0    # mm. Small things show better here, where the camera sees more
+                        # of their top. Without an object a check looks from both
+SMALL_RANGE = (80., 110.)   # a look in this range counts as one from there
 # From higher up the camera doesn't see the front of the bed. It does see the top of
 # things that reach to within about 65 mm of the nozzle, so it is safe to go down this
 # far after a look, and then to look again.
@@ -40,6 +44,7 @@ HEADS = ['extruder'] + ['Nozzle_%d' % (i,) for i in range(1, 7)]
 NO_PRINT_WAIT = 600.    # s. Outside a print the question ends after this time
 HOLD_TEMP = 40.         # what a paused print cools the heads to
 CLEAR, OBJECT = .35, .65    # below: it looks clear. above: something is there
+UNSURE = .5             # what a photo gets at least if it can't show that the bed is clear
 SURE = .9               # an answer against a guess this sure gets a second look
 QUICK = 2.              # s. It doesn't learn from an answer that came faster
 NEEDED = 30             # answers before it can stop asking
@@ -69,6 +74,7 @@ class BedCheck:
         self.light = config.get('light', 'main_led')
         self.timeout = config.getfloat('timeout', 60., above=5.)
         self.cool_after = config.getfloat('cool_after', 120., minval=0.)
+        self.start_alone = config.getfloat('start_alone', 120., minval=0.)
         self.keep_photos = config.getint('keep_photos', 0, minval=0)
         self.photo_dir = os.path.expanduser(
             config.get('photo_dir', "~/printer_data/logs/bed_check"))
@@ -90,6 +96,7 @@ class BedCheck:
         self.leave = False      # a print start waits for the end of the training
         self.number = 0         # of the last question
         self.question = None    # the open one
+        self.late = None        # takes an answer while it looks, with no question open
         self.cancelling = False # Klipper's own cancel or restart is on its way
         self.passed_at = None
         self.cooled = {}        # head: the temperature it had
@@ -128,7 +135,7 @@ class BedCheck:
 
     def _listen(self, handler, script):
         def listen(web_request):
-            if self.question is not None:
+            if (self.question or self.late) is not None:
                 text = script or web_request.get_str('script')
                 words = text.upper().split()
                 if words and words[0] == 'BED_CHECK_ANSWER':
@@ -138,8 +145,9 @@ class BedCheck:
                     return
                 if words and words[0] in ('CANCEL_PRINT', 'RESTART',
                                           'FIRMWARE_RESTART'):
+                    question = self.question or self.late
                     if self._answer('stop', force=True):
-                        self.question['cancelling'] = True
+                        question['cancelling'] = True
             handler(web_request)
         return listen
 
@@ -242,7 +250,10 @@ class BedCheck:
                     return res
                 if self._light_now() >= .5:     # nobody used the light meanwhile
                     break
-            return self._program('look', path, height)
+            res = self._program('look', path, height)
+            if changed and self._light_now() < .5 and res.get('plate'):
+                res.update(p=max(res['p'], UNSURE), doubt="the light is off")
+            return res
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
@@ -305,19 +316,56 @@ class BedCheck:
             return res
         # If Z isn't homed, the plate in the first photo shows the height
         height = toolhead.get_position()[2] if homed else res['height']
-        while (height >= 0. and res['plate'] and (clear or res['p'] <= OBJECT
-                                                  or height < CLEAR_HEIGHT)
-                and abs(height - CLEAR_HEIGHT) > (2. if homed else 12.)
-               and len(self.trail) < LOOKS):
+        near, seen = (2. if homed else 12.), set()
+        best = res
+        while height >= 0. and res['plate']:
+            if height >= CLEAR_HEIGHT - near:
+                if SMALL_RANGE[0] <= height <= SMALL_RANGE[1]:
+                    seen.add(SMALL_HEIGHT)
+                elif height <= CLEAR_HEIGHT + near:
+                    seen.add(CLEAR_HEIGHT)
+                if height > SMALL_RANGE[1] or best['height'] > SMALL_RANGE[1] \
+                        or best['height'] < CLEAR_HEIGHT - near or res['p'] >= best['p']:
+                    best = res
+                if res['p'] > OBJECT and not clear:
+                    break
+            if (len(self.trail) >= LOOKS or self.late is not None
+                    and self.late['answer'] in ('object', 'stop')):
+                break
             # Down to 60 mm is always free, and from closer the camera sees the plate too
             # flat to be sure. Up only as far as the photo shows
-            now, height = height, max(CLEAR_HEIGHT, height - STEP_DOWN)
-            self._move(now, height, homed)
+            if height > SMALL_RANGE[1]:
+                target = max(SMALL_HEIGHT, height - STEP_DOWN)
+            elif SMALL_HEIGHT not in seen:
+                target = SMALL_HEIGHT
+            elif CLEAR_HEIGHT not in seen:
+                target = max(CLEAR_HEIGHT, height - STEP_DOWN)
+            else:
+                break
+            self._move(height, target, homed)
+            height = target
             res = self._look(height if homed else -1.)
             self.trail.append(res)
-            if res.get('error'):
+            if res.get('error') or not res.get('plate'):
+                return res
+            if not homed and res['height'] < 0.:
                 break
-        return res
+        # The look with the most doubt decides
+        return best
+
+    def _check_open(self, answers=()):
+        # A cancel counts at once, also while it looks. After a question that nobody
+        # answered in time its answers count too
+        self.late = late = {'number': self.number, 'answers': list(answers),
+                            'answer': None, 'cancelling': False}
+        try:
+            res = self._with_light(self._check)
+        finally:
+            self.late = None
+            if answers:
+                self._close()
+        self.cancelling = late['cancelling']
+        return res, late['answer']
 
     def _guess(self, res):
         if res.get('error') or not res.get('plate'):
@@ -331,9 +379,11 @@ class BedCheck:
         return sd is not None and bool(sd.is_cmd_from_sd())
 
     def _answer(self, answer, number=None, force=False):
-        question = self.question
+        question = self.question or self.late
         if (question is None or question['answer'] is not None
-                or (answer not in question['answers'] + ['stop'])
+                or (answer not in question['answers'] + ['stop']
+                    # a touch on this button can come a moment too late
+                    and not (answer == 'clear' and self.late and self.late['answers']))
                 or (not force and str(number) != str(question['number']))):
             return False
         question['answer'] = answer
@@ -362,7 +412,12 @@ class BedCheck:
         except self.printer.command_error:
             pass
 
-    def _ask(self, kind, res, title=None, text=None):
+    def _close(self):
+        self.gcode.respond_raw("// action:prompt_end")
+        self._tell("")
+
+    def _ask(self, kind, res, title=None, text=None, limit=None):
+        # LIMIT: after so many seconds the answer is 'nobody'
         self.number += 1
         words = KINDS[kind]
         title, text = title or words[0], text or words[1]
@@ -372,7 +427,7 @@ class BedCheck:
             'photo': res.get('photo') or "", 'size': res.get('size') or [0, 0],
             'spots': res.get('spots') or [], 'error': res.get('error') or "",
             'asked_at': time.time(), 'since': self.reactor.monotonic(),
-            'cancelling': False}
+            'limit': limit, 'cancelling': False}
         respond = self.gcode.respond_raw
         respond("// action:prompt_begin " + title)
         respond("// action:prompt_text " + text)
@@ -394,14 +449,17 @@ class BedCheck:
                         and not self._in_print()):
                     question['answer'] = 'late'
                     break
+                if limit is not None and now > question['since'] + limit:
+                    question['answer'] = 'nobody'
+                    break
                 if (kind != 'step'      # other pages may heat a head meanwhile
                         and now > question['since'] + self.cool_after):
                     self._cool_heads(now)
                 self.reactor.pause(now + .1)
         finally:
             self.question = None
-            respond("// action:prompt_end")
-            self._tell("")
+            if question['answer'] != 'nobody':  # else it still takes an answer
+                self._close()
         seconds = self.reactor.monotonic() - question['since']
         logging.info("bed_check: question %d %s, guess %s %.2f: %s after %.1f s",
                      self.number, kind, question['guess'], res.get('p', -1.),
@@ -448,6 +506,10 @@ class BedCheck:
 
     def get_status(self, eventtime):
         question = self.question or {}
+        starts_in = None
+        if question.get('limit') is not None:
+            starts_in = max(0, int(question['since'] + question['limit'] - eventtime
+                                   + .999))
         status = {
             'version': 2,
             'state': ("asking" if question and self.training is None
@@ -461,7 +523,8 @@ class BedCheck:
             'spots': question.get('spots', []),
             'error': question.get('error', "") or self.error,
             'asked_at': question.get('asked_at', 0),
-            'answers': question.get('answers', []),
+            'answers': (question or self.late or {}).get('answers', []),
+            'starts_in': starts_in,     # s. None: it waits with no time limit
             'in_print': self._in_print(), 'heads_cooled': bool(self.cooled),
             'learning': {'mode': self._mode(),
                          'answers': len(self.saved['answers']), 'needed': NEEDED,
@@ -509,21 +572,36 @@ class BedCheck:
 
     def _one_check(self, gcmd, before):
         gcmd.respond_info("Bed check: looking at the bed")
-        res = self._with_light(self._check)
+        res, answer = self._check_open()
+        if answer == 'stop':
+            self._stop(gcmd)
         guess, self.error = self._guess(res), res.get('error') or ""
         if self.error:
             gcmd.respond_info("Bed check: no photo, because %s" % (self.error,))
+        if res.get('doubt'):
+            gcmd.respond_info("Bed check: not sure, because %s" % (res['doubt'],))
         always = self.saved['always_ask'] or self._mode() != 'ready'
         if guess == 'clear' and not always and before is None:
             gcmd.respond_info("Bed check: clear")
         else:
-            answer, seconds = self._ask('clear', res)
+            alone = (self.start_alone > 0. and before is None and guess == 'clear'
+                     and self._in_print())
+            answer, seconds = self._ask('clear', res,
+                                        limit=self.start_alone if alone else None)
+            if answer == 'nobody':
+                # Nobody is there. Look once more, because the bed was alone meanwhile
+                res, late = self._check_open(('object', 'stop'))
+                guess, self.error = self._guess(res), res.get('error') or ""
+                if late is not None:
+                    answer = late
+                elif guess != 'clear':
+                    answer, seconds = self._ask('clear', res)
             if (answer == 'clear' and guess == 'object' and res['p'] >= SURE):
                 near = self._program('zoom', res['id'], (res['spots'] or [None])[0])
                 answer, more = self._ask('again', dict(res, **near)
                                          if not near.get('error') else res)
                 seconds = max(seconds, more)
-            learns = (not res.get('error') and res['plate']
+            learns = (not res.get('error') and res['plate'] and not res.get('doubt')
                       and seconds >= QUICK)
             if answer in ('clear', 'object') and learns:
                 if before is None:      # the second look at the same print start is no
@@ -539,7 +617,11 @@ class BedCheck:
             if answer == 'late':
                 raise gcmd.error("Bed check: nobody answered, so nothing was "
                                  "homed. Look at the bed and try again.")
-            gcmd.respond_info("Bed check: you said that the bed is clear")
+            if answer == 'nobody':      # no person looked: nothing to count or to learn
+                gcmd.respond_info("Bed check: nobody answered for %.0f s, and the bed "
+                                  "looks clear. The print starts" % (self.start_alone,))
+            else:
+                gcmd.respond_info("Bed check: you said that the bed is clear")
         self.passed_at = self.reactor.monotonic()
         self._warm_heads()
 
@@ -737,6 +819,8 @@ PULL = .1               # holds the 33 numbers near the ones that came with the 
 FIRST = 10              # clear answers before it learns from things too
 THING = .1              # their weight. One wrong thing must not spoil the model
 MISSED = .5             # the weight of a thing that a person put there for a test
+DARK, BRIGHT = 40, .15  # of the plate: middle brightness, and part that is pure white
+WHOLE = .85             # so much of the plate must be seen
 SOME = 3                # clear answers before it learns from such a thing
 # Where the plate is in the photo at some heights, in pixels of 960x540. Only used to
 # find the height if Z isn't homed. The camera sits in the same place in every M1D.
@@ -846,6 +930,9 @@ class Bed:
         score = np.tensordot(self.last[:-1], cells.astype(np.float64), 1) + self.last[-1]
         score = np.where(inner, 1. / (1. + np.exp(-np.clip(score, -30, 30))), 0.)
         res['p'] = round(float(score.max()), 3)
+        res['doubt'] = self._doubt(small, plate, inner, res['height'])
+        if res['doubt']:        # this photo can show a thing, but never a clear bed
+            res['p'] = max(res['p'], UNSURE)
         os.makedirs(os.path.join(self.data, "looks"), exist_ok=True)
         tiny = np.log2(cv2.resize(small, CELLS, interpolation=cv2.INTER_AREA)
                        .astype(np.float32) + 6.)
@@ -878,17 +965,39 @@ class Bed:
         cv2.fillPoly(area, [cv2.convexHull(big)], 1)
         return area if area.sum() >= 250 else None
 
+    def _doubt(self, small, plate, inner, height):
+        # Why this photo can't show that the bed is clear. Light that is far from all
+        # light that it was tested in counts as unknown
+        light = cv2.resize(inner.astype(np.uint8), INPUT,
+                           interpolation=cv2.INTER_NEAREST) > 0
+        if not light.any() or height < 0.:
+            return "the bed is not fully in view"
+        light = small.max(2)[light]
+        if np.median(light) < DARK:
+            return "the photo is too dark"
+        if (light > 250).mean() > BRIGHT:
+            return "the photo is too bright"
+        want = self._area(height)
+        if (want * plate).sum() < WHOLE * want.sum():
+            return "the bed is not fully in view"
+        return ""
+
+    def _area(self, z):
+        # How much of each cell the plate fills at this height
+        known = sorted(PLATE)
+        corners = [[np.interp(z, known, [PLATE[k][i][axis] for k in known])
+                    for axis in (0, 1)] for i in range(len(PLATE[known[0]]))]
+        area = np.zeros((CELLS[1] * 4, CELLS[0] * 4), np.uint8)
+        cv2.fillPoly(area, [np.round(np.array(corners) * (
+            CELLS[0] * 4 / 960., CELLS[1] * 4 / 540.)).astype(np.int32)], 1)
+        return cv2.resize(area.astype(np.float32), CELLS,
+                          interpolation=cv2.INTER_AREA)
+
     def _height(self, plate):
         # The height at which the plate would look like this, within a few mm
-        known, best = sorted(PLATE), (-1., -1.)
+        best = (-1., -1.)
         for z in range(5, 351, 5):
-            corners = [[np.interp(z, known, [PLATE[k][i][axis] for k in known])
-                        for axis in (0, 1)] for i in range(len(PLATE[known[0]]))]
-            area = np.zeros((CELLS[1] * 4, CELLS[0] * 4), np.uint8)
-            cv2.fillPoly(area, [np.round(np.array(corners) * (
-                CELLS[0] * 4 / 960., CELLS[1] * 4 / 540.)).astype(np.int32)], 1)
-            part = cv2.resize(area.astype(np.float32), CELLS,
-                              interpolation=cv2.INTER_AREA)
+            part = self._area(z)
             same = np.minimum(part, plate).sum() / np.maximum(part, plate).sum()
             best = max(best, (float(same), float(z)))
         return best[1] if best[0] > .8 else -1.

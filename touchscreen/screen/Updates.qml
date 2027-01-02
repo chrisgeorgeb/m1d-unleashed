@@ -6,7 +6,7 @@ Item {
     id: page
     readonly property var o: qmlWebSocketParseProfiles.parseOtaInfoProfile() || {}
     readonly property var m: ui.mod || ({})
-    readonly property bool fresh: !!o.have_latest
+    readonly property bool fresh: ui.sovolNew
     readonly property var kept: ui.s.upgrade_backup || ({})
     readonly property bool canKeep: ui.s.upgrade_backup != null
     readonly property bool free: why === "" && !waits && !sent
@@ -23,7 +23,7 @@ Item {
     readonly property string sovolWords: String(o.description_1 || o.description_0 || "").replace(/<\s*li[^>]*>/gi, "\n- ").replace(/<\s*(br|\/p|\/li|\/h\d)[^>]*>/gi, "\n").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
         .split(/\r?\n/).map(function(x) { return x.trim() }).filter(function(x) { return x !== "" }).join("\n")
     readonly property var sovolNotes: sovolWords === "" ? [] : sovolWords.split("\n")
-    readonly property bool sovolTells: !!o.latest_version && (sovolNotes.length > 0 || !ui.printing)
+    readonly property bool sovolTells: !ui.sovolOff && !!o.latest_version && (sovolNotes.length > 0 || !ui.printing)
     readonly property bool modTells: !byHand && !!m.newest
     onSovolTellsChanged: if (!sovolTells && reading === "sovol") reading = ""
     onModTellsChanged: if (!modTells && reading === "mod") reading = ""
@@ -31,6 +31,8 @@ Item {
     readonly property bool brief: !fresh || ui.firmCode(o.latest_version) !== ui.firmCode(o.current_version)
     function number(v) { return page.brief && ui.firmCode(v) !== "" ? ui.firmCode(v) : String(v || "") }
     readonly property string next: number(o.latest_version)
+    // A new version that waits because the owner switched these updates off
+    readonly property string held: !ui.sovolOff || !o.have_latest ? "" : ui.firmCode(o.latest_version) !== ui.firmCode(o.current_version) && ui.firmCode(o.latest_version) !== "" ? ui.firmCode(o.latest_version) : String(o.latest_version || "")
     readonly property string here: number(o.current_version)
     // With M1D Unleashed from its own installer it comes back by itself after Sovol's update. Put on by hand, it cannot
     readonly property bool ours: ui.modBack && (!fresh || ui.modFirm !== "")
@@ -57,7 +59,7 @@ Item {
     function beta(v) { return String(v || "").indexOf("0.") === 0 }
     function named(v) { return String(v || "") + (beta(v) ? " Beta" : "") }
     // Nobody can say that there is no update when GitHub did not answer, or when nobody asked
-    readonly property bool sure: !ui.printing && (byHand || !m.problem && (!!m.newest || m.none === true))
+    readonly property bool sure: !ui.printing && ui.spoolsRead && (byHand || !m.problem && (!!m.newest || m.none === true))
     readonly property bool asks: looking || m.checking === true
     // A new version of M1D Unleashed that needs other firmware than the printer has or Sovol offers
     readonly property bool other: !modFresh && !byHand && !!m.newest && ui.newer(m.newest, m.installed) && !m.run && state !== "both"
@@ -103,7 +105,7 @@ Item {
     onOfferedChanged: ui.seeMod(offered)
     Timer { id: limit; interval: 20000; onTriggered: page.looking = false }
     Connections { target: qmlWebSocketClient; ignoreUnknownSignals: true; onOtaNewVersionCheckResult: page.looking = false }
-    Head { title: "Firmware Updates"; back: function() { ui.back() }; noteColor: page.why !== "" ? T.hot : T.muted; note: page.why || (page.asks && page.count === 0 ? "Looking for updates" : page.count === 2 ? "2 updates are available" : page.count === 1 && page.again ? "Install this version again" : page.count === 1 ? "1 update is available" : page.sure ? "No updates are available" : ui.printing ? "The printer looks for updates after the print" : "") }
+    Head { title: "Firmware Updates"; back: function() { ui.back() }; noteColor: page.why !== "" ? T.hot : T.muted; note: page.why || (page.asks && page.count === 0 ? "Looking for updates" : page.count === 2 ? "2 updates are available" : page.count === 1 && page.again ? "Install this version again" : page.count === 1 ? "1 update is available" : page.sure ? (page.held !== "" || ui.sovolOff && page.other ? "No updates to install" : "No updates are available") : ui.printing ? "The printer looks for updates after the print" : "") }
     Btn { anchors.right: parent.right; icon: "refresh-cw"; label: page.asks ? "Checking" : "Check again"; enabled: !page.asks; onTapped: page.look() }
     // The two rows scroll if the notes are open. The card at the bottom stays where it is
     Scroll {
@@ -119,7 +121,7 @@ Item {
                     readonly property bool fresh: sovol ? page.fresh : page.modNew
                     readonly property bool bad: !sovol && (page.state === "wait")
                     readonly property string installed: sovol ? page.here : String(page.m.installed || "")
-                    readonly property bool known: sovol ? !ui.printing : !page.byHand && page.m.none !== true && !page.m.problem && !!page.m.newest && !page.other       // the newest version is known, and it is on the printer
+                    readonly property bool known: sovol ? !ui.printing && !ui.sovolOff && ui.spoolsRead : !page.byHand && page.m.none !== true && !page.m.problem && !!page.m.newest && !page.other       // the newest version is known, and it is on the printer
                     readonly property bool good: !fresh && !bad && known
                     readonly property string name: sovol ? "sovol" : "mod"
                     readonly property bool tells: sovol ? page.sovolTells : page.modTells
@@ -136,7 +138,7 @@ Item {
                     Txt { x: 82; y: 10; width: 590; height: 34; size: 24; bold: 600; text: (row.sovol ? "Sovol Firmware" : "M1D Unleashed") + (row.title !== "" ? " Version " + row.title : "") }
                     Txt {
                         x: 82; y: 44; width: row.tells ? 590 : 636; height: 26; size: 19; color: row.bad ? T.hot : row.good ? T.ok : row.fresh ? T.updateTintText : T.muted
-                        text: row.bad ? "Does not support Sovol firmware " + page.next + " yet" : row.fresh && !row.sovol && page.again ? "The last update is not complete" : row.fresh ? "Update available. On the printer: " + (row.installed || "not known") : row.sovol ? (ui.printing ? "Not checked during a print" : "Up to date") : page.byHand ? "Installed by hand. Install it one time from a computer to update it here" : page.state === "both" ? "Up to date. Supports Sovol firmware " + page.next : row.known ? "Up to date" : page.m.checking === true ? "Looking for a new version" : page.m.problem ? String(page.m.problem) : page.m.none === true ? "No new version is published yet" : page.other ? "Version " + page.m.newest + " needs other Sovol firmware" : "Touch Check again to look for a new version"
+                        text: row.bad ? "Does not support Sovol firmware " + page.next + " yet" : row.fresh && !row.sovol && page.again ? "The last update is not complete" : row.fresh ? "Update available. On the printer: " + (row.installed || "not known") : row.sovol ? (ui.sovolOff ? (page.held !== "" ? "Version " + page.held + " is available. " : "") + "Updates are off in Settings, System, Advanced" : ui.printing ? "Not checked during a print" : ui.spoolsRead ? "Up to date" : "Looking for a new version") : page.byHand ? "Installed by hand. Install it one time from a computer to update it here" : page.state === "both" ? "Up to date. Supports Sovol firmware " + page.next : row.known ? "Up to date" : page.m.checking === true ? "Looking for a new version" : page.m.problem ? String(page.m.problem) : page.m.none === true ? "No new version is published yet" : page.other ? "Version " + page.m.newest + " needs other Sovol firmware" + (ui.sovolOff ? ". Its updates are off" : "") : "Touch Check again to look for a new version"
                     }
                     Image { visible: row.tells; x: 698; y: 28; width: 26; height: 26; rotation: row.open ? 180 : 0; source: T.icon("chevron-down-m"); smooth: true; mipmap: true }
                     MouseArea { width: 738; height: 82; enabled: row.tells; onClicked: { page.reading = row.open ? "" : row.name; if (page.reading !== "") { page.goes = index * 92; follow.restart() } } }

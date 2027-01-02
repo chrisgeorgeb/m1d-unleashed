@@ -1,4 +1,5 @@
-# Reads ahead in the print file, for the Sovol M1D. Version 5
+# Reads ahead in the print file, for the Sovol M1D. Version 6
+# Version 6: tells heat_in_time when each head is needed next (next_uses)
 # Version 5: looking at the reader's output can't disturb the reader any more
 #
 #  * the time the print ends, from the moves in the file with this printer's own
@@ -35,6 +36,7 @@ SPEEDS = (.25, .5, .75, 1., 1.5, 2.)     # print speeds that the reader calculat
 # velocity and acceleration of Z and of the extruder alone
 LIMITS = (600., 10000., 6.5, .25, 10., 450., 160., 2900.)
 LOW_MARGIN = 3.           # grams
+BEFORE_SIZE = 12000       # bytes before a change in which the slicer ends the line
 LAYER_LINE = rb'^;(?:LAYER_CHANGE|LAYER:-?\d+)\b'
 
 ######################################################################
@@ -46,6 +48,32 @@ def numbers(text):
         return [float(v) for v in re.split(rb'[,;]', text) if v.strip()]
     except ValueError:
         return []
+
+WORD = re.compile(rb'([XYZEFIJ])(-?\d*\.?\d+)')
+
+def before_changes(data, changes):
+    # What the slicer does with the filament just before each change: how many mm it
+    # pulls back after the last line, and if it rams (extrudes on the tower for the
+    # change). None: the file counts its filament in another way, so it isn't known
+    if re.search(rb'^M82\b', data, re.M):
+        return None
+    found = []
+    for place, _, _ in changes:
+        pulled, rammed, printed = 0., False, False
+        for line in reversed(data[max(0, place - BEFORE_SIZE):place].split(b'\n')):
+            if line.startswith((b'; CP TOOLCHANGE UNLOAD', b'; CP TOOLCHANGE START')):
+                rammed = printed
+                break
+            if line[:3] not in (b'G1 ', b'G0 ', b'G2 ', b'G3 ') or b'E' not in line:
+                continue
+            words = dict(WORD.findall(line.split(b';', 1)[0]))
+            length = float(words.get(b'E', 0.))
+            if length > 0. and (b'X' in words or b'Y' in words):
+                printed = True
+            elif not printed:
+                pulled -= length
+        found.append([round(max(0., pulled), 2), int(rammed)])
+    return found
 
 def read_file(name):
     import mmap
@@ -92,16 +120,30 @@ def read_file(name):
         if (set(total) == tools or (not tools and len(total) == 1)):
             grams = total
             break
+    # The material of each tool. If all are the same, the order doesn't matter
+    kinds, m = {}, None
+    for m in re.finditer(rb'^; filament_type = ([^\r\n]*)',
+                         data[max(0, len(data) - 262144):], re.M):
+        pass
+    if m is not None:
+        named = [v.strip(b' "').decode('ascii', 'replace').upper()
+                 for v in m.group(1).split(b';')]
+        if len(set(named)) == 1:
+            kinds = {t: named[0] for t in range(HEADS)}
+        else:
+            for table in (slot, list(range(len(named)))):
+                if len(table) == len(named) and tools <= set(table):
+                    kinds = dict(zip(table, named))
+                    break
     density = setting(b'filament_density') or [1.25]
     diameter = setting(b'filament_diameter') or [1.75]
     return {'size': len(data), 'last_line': last,
             'end': end if end > 0 else len(data),
             'layers': layers, 'changes': changes, 'times': times,
-            'frames': frames, 'grams': grams,
+            'frames': frames, 'grams': grams, 'kinds': kinds,
+            'before': before_changes(data, changes),
             'change_time': (setting(b'machine_tool_change_time') or [0.])[0],
             'g_per_mm': density[0] * 3.14159265 * diameter[0]**2 / 4000.}
-
-WORD = re.compile(rb'([XYZEFIJ])(-?\d*\.?\d+)')
 
 class Moves:
     # The seconds of movement in each part of the file, at each of SPEEDS. Klipper's
@@ -371,6 +413,7 @@ class PrintAhead:
         self.file = None          # what the reader found
         self.name = None
         self.moves = None         # the times of the moves, from the reader
+        self.left_at = None       # gives the seconds from a place to the end
         self.blocks, self.table = [], None
         self.reading = False
         self.speed_now = 1.       # the print speed (M220), 1 = 100%
@@ -852,6 +895,7 @@ class PrintAhead:
                               * (len(f['changes'])
                                  - bisect.bisect_left(f['change_pos'], p))
                               + first_use * self._first_uses(p))
+            self.left_at = left
             start = self._start_left(eventtime) if not layer else 0.
             gone = (0. if self.change_began is None else
                     min(change + (first_use if self.is_first_use else 0.),
@@ -864,6 +908,50 @@ class PrintAhead:
                 shown['next_in'] = max(0., wait)
         if ahead is not None:
             shown['next'] = self._physical(*f['changes'][ahead][1:])
+    def next_uses(self, pos):
+        # Seconds until each head is needed next, None for a head that isn't needed
+        # again. Last: seconds until the next change that hasn't begun. Nothing at all
+        # while the times are not known, or before layer 1
+        f = self.file
+        if (f is None or self.left_at is None or self.moves is None
+            or not self.shown.get('layer')):
+            return None
+        uses, now, change = [None] * HEADS, self.left_at(pos), None
+        gone = 0. if self.change_began is None else min(
+            self.shown.get('change_seconds') or 0.,
+            self.print_stats.get_status(self.reactor.monotonic())['print_duration']
+            - self.change_began)
+        for i in range(bisect.bisect_left(f['change_pos'], pos), len(f['changes'])):
+            place, tool, direct = f['changes'][i]
+            head = self._physical(tool, direct)
+            new = 0 <= head < HEADS and uses[head] is None
+            if new or change is None:
+                wait = max(0., now - self.left_at(place) - gone)
+                if place > pos and change is None:
+                    change = wait
+                if new:
+                    uses[head] = 0. if place <= pos else wait
+                if None not in uses and change is not None:
+                    break
+        return uses + [change]
+    def kinds(self):
+        # The material on each head, as far as the file says it
+        f, kinds = self.file, [None] * HEADS
+        if f is not None and f['changes']:
+            direct = f['changes'][0][2]
+            for tool, kind in f['kinds'].items():
+                head = self._physical(int(tool), direct)
+                if 0 <= head < HEADS:
+                    kinds[head] = kind
+        return kinds
+    def file_pulls(self, pos):
+        # (mm that the file itself pulls back before the change that comes, if it rams),
+        # or None if that isn't known
+        f = self.file
+        i = bisect.bisect_left(f['change_pos'], pos) if f is not None else 0
+        if f is None or f['before'] is None or i >= len(f['before']):
+            return None
+        return f['before'][i]
     # The pause
     def _pause_missed(self, pos):
         # Files with a TIMELAPSE_TAKE_FRAME line at each layer pause exactly there

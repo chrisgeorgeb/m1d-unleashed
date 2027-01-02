@@ -1,5 +1,5 @@
 {
- "version": "0.1.12",
+ "version": "0.1.13",
  "order": [
   "bed_power",
   "optional_fans",
@@ -41,6 +41,7 @@
   "filament_steps",
   "cold_pull",
   "offset_runs",
+  "offset_guard",
   "align_print",
   "print_adjust",
   "purge_place",
@@ -55,7 +56,9 @@
   "vibration_test",
   "spaghetti_watch",
   "print_ahead",
+  "heat_in_time",
   "chamber_heat",
+  "timelapse_park",
   "everyday_options",
   "speed_limit_test",
   "maintenance",
@@ -72,7 +75,7 @@
     "bed_power.cfg"
    ],
    "sha256": {
-    "bed_power.cfg": "f067b76c2554307de1918af252ec80d6306087a1bd986e450f2a5cc2959646be"
+    "bed_power.cfg": "efbf47de61ee018114cbf03deaef18140b18128e33adbc9055b726503f5d3b30"
    }
   },
   "optional_fans": {
@@ -82,7 +85,7 @@
     "optional_fans.cfg"
    ],
    "sha256": {
-    "optional_fans.cfg": "33c60bd7b4085a3f951184fddc34aa08be8d1e5dd619efdaf1440dd206135b40"
+    "optional_fans.cfg": "d1d669ca4b662c837ca3ce5fe1964a248697977789a4590e38d537cb078ed32e"
    }
   },
   "filament_check": {
@@ -92,7 +95,7 @@
     "filament_check.cfg"
    ],
    "sha256": {
-    "filament_check.cfg": "8492055e5fe97f7e9a3305fff079bd857cc453c0df5fdab475172127fc575c07"
+    "filament_check.cfg": "7fb9b2d6642211115c3692b4fb7a776fdd737ccebe7ed104135b56739837c098"
    }
   },
   "flow_check": {
@@ -102,7 +105,7 @@
     "flow_check.cfg"
    ],
    "sha256": {
-    "flow_check.cfg": "0de6591497eef649ed289138ed5ea9efd46f1d81b5f89a6adbecedba77349b16"
+    "flow_check.cfg": "40d53b133c095546d47afc48637fb6b78dbae82dc95f4d548263d9f483a2eb33"
    }
   },
   "faster_swap": {
@@ -112,7 +115,7 @@
     "faster_swap.cfg"
    ],
    "sha256": {
-    "faster_swap.cfg": "75fc4fb6abdedd164cef49b3a164923fb15106d5383fbc317d056625aa3f852a"
+    "faster_swap.cfg": "5cca15cf30b3d4b6022193eb1d5a57ccd038b219c8074adb3659a0837d7f4606"
    }
   },
   "quick_change": {
@@ -123,7 +126,7 @@
     "quick_change.py"
    ],
    "sha256": {
-    "quick_change.cfg": "4f54f65d8243dfa6750d422361e88d0728277130d2e2badeb7abf32519011f30",
+    "quick_change.cfg": "f0d625827116fafcc2155d62247a5e683121a1ea61a23a78bd36e4e5416f4109",
     "quick_change.py": "0f392dacea84de690796899d5d12bf530c690bed7f09f8ac8b5d1849a96ed22a"
    }
   },
@@ -137,7 +140,7 @@
     "heads_loaded"
    ],
    "sha256": {
-    "load_preheat.cfg": "62e2105e16ffe8de1b6fe77323a9600b1c25af3279a39f2d2e5004585d524b20"
+    "load_preheat.cfg": "8fc177dc87dfc27ec8e0244c199ce4bfb7f95297796be2851a583e0f18148341"
    }
   },
   "warm_first_head": {
@@ -147,7 +150,7 @@
     "warm_first_head.cfg"
    ],
    "sha256": {
-    "warm_first_head.cfg": "703ad7090090f49679b2c650c67b51cab76977f6593eae086eeaa5dc330c9963"
+    "warm_first_head.cfg": "9efcee907da23e196ba760d87c5eba3f001cc8569ba8e508fbc2280c834bf56e"
    }
   },
   "heater_limits": {
@@ -158,7 +161,7 @@
     "heater_limits.py"
    ],
    "sha256": {
-    "heater_limits.cfg": "31e7c7ed7211d4f5f986876b2b3cdb6c0a3142ddc04dab6c440e91e5ea9c2fff",
+    "heater_limits.cfg": "49c1659f8b134afb75fa979992a40d2ad880ae4e3ff1591393da6876f2a04bd6",
     "heater_limits.py": "ca198aee65d509cf5860231fd7820b94664c15a68b9a70e913a16b5635b509cf"
    }
   },
@@ -170,7 +173,7 @@
     "steady_zero.py"
    ],
    "sha256": {
-    "steady_zero.cfg": "0cee2eb889cb9840f22bc33938bf0e2e11aaa18592cf9818973684b7437e6e99",
+    "steady_zero.cfg": "40704912a86487e7514eda8a7bb92524a3013b542fe334fe59d1f97afa81179e",
     "steady_zero.py": "acc25ebf4093dff5aaf8d5283b8891f448c1b735fd463ea16cd58a06434c6621"
    }
   },
@@ -182,7 +185,7 @@
     "head_care.py"
    ],
    "sha256": {
-    "head_care.cfg": "60959010d5aa3faab7a287f6efbf9df70dd8d7f06c7c9a92d5a1cb39dd44cac3",
+    "head_care.cfg": "77c88e2406935beccce79cbb6e8a3ab49670887b2222421a8f8a73a2387a39e3",
     "head_care.py": "319d07081b9af9c4c57efdbf09c776daf082a2334f0eed15291f676bc2ae7a5e"
    }
   },
@@ -194,7 +197,7 @@
     "cold_check.py"
    ],
    "sha256": {
-    "cold_check.cfg": "f06c3236f268e8f109dc09f4dd7bb5c6a6bfce9032db872aee193b0f4f06943b",
+    "cold_check.cfg": "d953796e11888a6c31cc2b700fa33e090d8e92b0dd4a9ab87aedfa99fd0e51c4",
     "cold_check.py": "e0f1cc649ec9c3d180b97a920ca4bf3a1b7a35498bf2152b2bd45d862b162632"
    }
   },
@@ -205,7 +208,7 @@
     "head_height_check.cfg"
    ],
    "sha256": {
-    "head_height_check.cfg": "e5ff91fc19c107de2e95bf23d4cf12255651a6b6c159367eebb03e33b1adbda7"
+    "head_height_check.cfg": "12c6db3c34f129988791fc812a172f090acb7421606d52ff1eee5cefb58334a2"
    }
   },
   "t0_feed_watch": {
@@ -216,7 +219,7 @@
     "t0_feed_watch.py"
    ],
    "sha256": {
-    "t0_feed_watch.cfg": "9d8212d5b03547503d96edb5079da734ca06cdc160b168d335c4484466bedbe2",
+    "t0_feed_watch.cfg": "0d7715474e6703e449ce1f360d47d25e83ceb160abb1dc9e803e75eb4bb7ede5",
     "t0_feed_watch.py": "ad69e1ce80348d4b850038cd0c55ae94930ef3cd9dc09da86d06473c0888dd89"
    }
   },
@@ -228,7 +231,7 @@
     "plain_messages.py"
    ],
    "sha256": {
-    "plain_messages.cfg": "b71a87d2ad6a90315495dc6cdd8a8ee89499157f2fe65f08f8339ff1cfab66d0",
+    "plain_messages.cfg": "8396e0431ac2efa563f7946762ef2136400f22f0854a68a8ab9054bd60bf1fdb",
     "plain_messages.py": "141dfb1b6ad593734fab5a40b6112dcf53f365f0cda267e81a4f91eb0a139c16"
    }
   },
@@ -243,7 +246,7 @@
     "motor_time.saved"
    ],
    "sha256": {
-    "quick_home.cfg": "e3c2f858ee14fa8ace2325ff7c4bdf174b1ef9a6ff20a36d029dd148015bdeac",
+    "quick_home.cfg": "559115ada910aaa3f8f54bc2dcaf87d0e9a168d6399f9843e4a76146b49224aa",
     "quick_home.py": "c1e004378daebd9fc1951db68fd2b086abadddf7b2e1c7282948f9af118d0d6b"
    }
   },
@@ -254,7 +257,7 @@
     "stay_cold.cfg"
    ],
    "sha256": {
-    "stay_cold.cfg": "07f230385af04066a53198ae822585c4211c4a5d0963daecf25756a5b68d5a6c"
+    "stay_cold.cfg": "b617f74d47c7f64147d021d86c98d7989fcbcc585f7f711f62d236ff96a3ea98"
    }
   },
   "quiet_filament_check": {
@@ -264,7 +267,7 @@
     "quiet_filament_check.cfg"
    ],
    "sha256": {
-    "quiet_filament_check.cfg": "ca467922c8f922ff12c2f821a3ec1adb948e375c2aaa1af09095d6c4b5de06b0"
+    "quiet_filament_check.cfg": "b86229a9ff9dd716cb9e26070ab90dd8f4a6b25dea47fd8b87ce7eb7a3563d7f"
    }
   },
   "print_guard": {
@@ -275,7 +278,7 @@
     "print_guard.py"
    ],
    "sha256": {
-    "print_guard.cfg": "964bbe1a0326702ae8f8c47f3c1c4dad5a0a073c6e73d781018efc5bc4ac79e8",
+    "print_guard.cfg": "ef04651337ba09371d25f279b63f415eeb54e5ffc1c32bc43016db18c258f40d",
     "print_guard.py": "36583b1be3b34c0be6797897d1233414d8fd3100f76e69f5aac8dca1407cedce"
    }
   },
@@ -287,7 +290,7 @@
     "skip_object.py"
    ],
    "sha256": {
-    "skip_object.cfg": "3f30f85cd57255ed996ee5b0588ffbaed0fa6ed06b737089e6292fa64593356f",
+    "skip_object.cfg": "5b180a544455dbb5fc43e0203991b72020213a8eecf99bbb30e252ef058dec8d",
     "skip_object.py": "3b280d765e8a41fd9416e835773f7c08818c54b3d6dfb1b3c3ddfc217b05228f"
    }
   },
@@ -299,7 +302,7 @@
     "home_again.py"
    ],
    "sha256": {
-    "home_again.cfg": "e8b73a1aca388b1dab3cba76406eecf1bea19ae49c559b0263a57b2b559a1eb3",
+    "home_again.cfg": "7cd7dcbc0dd4de1c3299862dae38582fd209e4a319d8423cb243760e38919264",
     "home_again.py": "0f3c58825efedd04728f5f27e56b019137b9ad850d1159179dddb7d057aaf41c"
    }
   },
@@ -311,7 +314,7 @@
     "save_wait.py"
    ],
    "sha256": {
-    "save_wait.cfg": "54b0444b3c3bf9691a5b1d871084d02c38f12f5b36fa53f9d11b6a682cce41fc",
+    "save_wait.cfg": "42491ce39e12a994cf15fbf031b075f43df726c0b7315c339a183aac6d9212f2",
     "save_wait.py": "b6c34b2a942e674087e267139d4cec4486abaaf8b9c246546d5b2d8dfbe8227f"
    }
   },
@@ -323,7 +326,7 @@
     "normal_priority.py"
    ],
    "sha256": {
-    "normal_priority.cfg": "4ad36f0fc4dccd53310ccc1f9b858c19e1a8f0b2394a78ae817c31968f00a934",
+    "normal_priority.cfg": "fec6e52bf4882b997a0760dc1c0447f81b5ef53add91e00145c9aa757f791e8f",
     "normal_priority.py": "40722f53024b6d74f511cc03216aad3348ab6ac09fce0145dc6a24a1115d275f"
    }
   },
@@ -335,7 +338,7 @@
     "ready_pause.py"
    ],
    "sha256": {
-    "ready_pause.cfg": "b4401af1556bae90aa338aba4e189c7471f5b6f62e5d9ae9ef1b45046c31c250",
+    "ready_pause.cfg": "161626e418acc1b10ec6ca83954da3e41daa4ef7ddabd6002652e4b8dffb47a8",
     "ready_pause.py": "45fd2f7218235d6cdecc51b956aca67cc4815ecd2fb0c8b09e03d31580a6b953"
    }
   },
@@ -347,7 +350,7 @@
     "links_first.py"
    ],
    "sha256": {
-    "links_first.cfg": "5827169e69cf3468c653f5df882668b037247f6e53b728446f86acac51158082",
+    "links_first.cfg": "e8788854e3f192085ec4f0e7fb9c68a42071439667a34e14f9e3d32e18a892bd",
     "links_first.py": "a02dc5f85fa6401e348adadeea47a69b2e707796ff61ac03bf4d6f4a1776eda4"
    }
   },
@@ -365,8 +368,8 @@
     "../bed_check/answers.npz"
    ],
    "sha256": {
-    "bed_check.cfg": "3456878d0d01288f1d206ac8562c2aa82aca20774180b8c4e3aa8678711d7828",
-    "bed_check.py": "873609bb2e9185e74060ee69a7de9705a879302baca7731eb2a4e0c41b4e3f23",
+    "bed_check.cfg": "912603c31e4cdddac4d26aa3941acf80a5a05f4d33a96634292d49f9ca235cd5",
+    "bed_check.py": "045ae3ff21317858e0a60e5624ac6f80e2102a6403e63536f047524ffbd41f13",
     "bed_check_model.onnx": "b46941d40ef2254313be2966ed42b2af880c116abd0ceab9a0aa2f4aa276d8ed",
     "bed_check_start.npz": "f0a01025f8bbdec43619ee9967ae59ab4bdc09fc1058ae514d3fc9fea287a1d9"
    },
@@ -382,7 +385,7 @@
     "one_job.py"
    ],
    "sha256": {
-    "one_job.cfg": "a3407bd65375c88f5b95e0e67997e7f4df056f6472d5d3e13679f4e551fb7001",
+    "one_job.cfg": "730f5e319739a27d9a07936a75457b75a30ad3d18ab32e079858a4a6f3b2fe88",
     "one_job.py": "12b8e050454f2dfff322210d94cb831091417230b8baf57591f8476003b01914"
    }
   },
@@ -397,7 +400,7 @@
     "m1d-settings-backup.tar.gz"
    ],
    "sha256": {
-    "upgrade_backup.cfg": "f1bcdc45483345ff297675be1a8df5cf92be92f939b067f42a1e9ff4c226c4c4",
+    "upgrade_backup.cfg": "79103d6e8ec4bea8fbadd90d4ad11f1f1b5d466aa2adf63eff629134b4d61801",
     "upgrade_backup.py": "497d47a02fb8208e50b92301c8edadb2235dc60955bcb619d9ec23ca5c3fdca9"
    }
   },
@@ -462,8 +465,8 @@
     "head_change_tuned.saved"
    ],
    "sha256": {
-    "head_change_speed.cfg": "a77550fc188cdb3aef47476a320e9fcc96685639362038f55be2df981c864439",
-    "head_change_speed.py": "1eea31d6b802e1a68977fdb39709e680dba16ed93473ce6cf0d00edd56c9bf82"
+    "head_change_speed.cfg": "f1489513a5d4c3d273f64878dafd36749afbb6ffa6b213408ca57fb0ce147af8",
+    "head_change_speed.py": "2803fcb3f3e91084eb5af261b38d5c3a3f3333077a23413c1ef935eb6f4723d3"
    }
   },
   "noise_cancelling": {
@@ -612,7 +615,7 @@
    },
    "old_name": "phase_correction",
    "sha256": {
-    "noise_cancelling.cfg": "7cb2b7a0aad9357ddf35648322e95cbcb752791763187b1b11211a9de638143f"
+    "noise_cancelling.cfg": "cfb5ef8246ab9488cbea7004ff3c8bf4d938862d98e0adeee6cb0bf492b8124c"
    }
   },
   "head_torture_test": {
@@ -626,8 +629,8 @@
     "head_torture_test.saved"
    ],
    "sha256": {
-    "head_torture_test.cfg": "25df99f68439ceeb69f2aad8df75415c55e410caff7b1e9044e4a849d96d09fc",
-    "head_torture_test.py": "85aadb11008bfb368d5627c909f72c8ce8992a469b10346a647b2aa9ed341bb8"
+    "head_torture_test.cfg": "9b134cfe81baa6a1b727ff84744b602d2914bebbf079112469ea89c60c0bc596",
+    "head_torture_test.py": "f992837934b0e68bd0634c27ed19852016a9bd9927abf4bfded56cc34417dd75"
    },
    "uses": []
   },
@@ -642,7 +645,7 @@
     "head_change_stats.saved"
    ],
    "sha256": {
-    "head_change_stats.cfg": "15caca1aa62744268c7c7067326837f5fc1cbc7d5bea44855e50271952461f6d",
+    "head_change_stats.cfg": "905ed25201dfd412370e223640c0dafcee5c943c06b4679bcec947dc317cb279",
     "head_change_stats.py": "b90de35e2dc06399ff768b9c463b3c46a8cc9585daa24313d16536dd7726f3e6"
    },
    "uses": []
@@ -655,7 +658,7 @@
     "file_heads.py"
    ],
    "sha256": {
-    "file_heads.cfg": "f8aec0b553ef7f4000f80b99641189c02e9d394176c144950006d03aab5f959a",
+    "file_heads.cfg": "5b8fa8ccc65e04b1d50d0f820f74872bf2868b1646ce50e44bbd19530a20b452",
     "file_heads.py": "06ba7416012ff387568feb785c2c28fc8ddce5b674871adc2cddedc3e1a1e242"
    },
    "uses": []
@@ -674,8 +677,8 @@
     "head_limit_test.saved"
    ],
    "sha256": {
-    "head_limit_test.cfg": "f2a126bf19bcdde7e950ad640ddb81b878472f6afc203747d4725125873dd01b",
-    "head_limit_test.py": "a9dff2b2f3e5ad6c27c768deb5f1f9d1ad3c29d6d40f61fdf1f1ddfa74f95301"
+    "head_limit_test.cfg": "9e7fee27b6825742127599bfd01e23e9df5a4260c7385a164349fb3c1a58ec6a",
+    "head_limit_test.py": "5aaffc1ba9ede350de88b4a5519ab9fef0bd715edb959a40dd75f24ed543d1c2"
    },
    "uses": []
   },
@@ -690,7 +693,7 @@
     "head_dock_check.saved"
    ],
    "sha256": {
-    "head_dock_check.cfg": "63b7e1950bf6289e946a24e6b55c31cd54ca5f5fd42b79274ce217bd2b77aecf",
+    "head_dock_check.cfg": "b4d303722eb92fcff8e342bca20d78b053cd425b22e798a1b26379f731beb6e0",
     "head_dock_check.py": "ba936ca982556718e161491b7bcba7e0650b530fbea3da7fbdf9c045aae25592"
    },
    "uses": [
@@ -709,7 +712,7 @@
     "filament_steps.saved"
    ],
    "sha256": {
-    "filament_steps.cfg": "7aa9b5f6d199a79e2c5b95d21fbe5b931a4bebef60b770b1f00b41ebb98e48a7",
+    "filament_steps.cfg": "25890c4be10cf2541e3a98441a8640abf17c7ae82fea4c5af7422ccaa9853bf5",
     "filament_steps.py": "d1b55783e6fa9d1cddf164d1d784a07f1210118a2a06786e16839900b2b3edaa"
    },
    "uses": [
@@ -729,7 +732,7 @@
     "filament_steps"
    ],
    "sha256": {
-    "cold_pull.cfg": "7757774e6ea195ae95bcc20a6e82e69b86762025e354e3cab7ff272ebac61fee",
+    "cold_pull.cfg": "a9e76176a2cee42cd9f3d87bb246b138c8dae66214b80cc2b5e254984a027501",
     "cold_pull.py": "d20288ec3d13ef4b52af112628cc8b633208185968e6db4c9c1419e5281b776b"
    },
    "uses": []
@@ -746,7 +749,7 @@
     "offset_runs.saved"
    ],
    "sha256": {
-    "offset_runs.cfg": "d7a321f45da14c77dac73bc1dd41d158e3b00b0b1ea776853e974bc75a156179",
+    "offset_runs.cfg": "1bb9c0a5e2e2a8118fa45f45e5f290f08c97f4d6633cf0370f1a1df5e1a389c7",
     "offset_runs.py": "12f03383ee2354b1e543cb93786c8ae8c2e85f84d8bd85d53f3fe0f2155ccdaf",
     "offset_runs_fit.py": "a28d9ce71a522565e7ce01e9020c4cec195b94ebd707e73078c1fb1388850eb2"
    },
@@ -754,20 +757,38 @@
     "gcode_macro x_y_move_captrue"
    ]
   },
+  "offset_guard": {
+   "title": "Tells you if the toolhead offsets changed without a calibration",
+   "kind": "option",
+   "files": [
+    "offset_guard.cfg",
+    "offset_guard.py"
+   ],
+   "forget": [
+    "offset_guard.saved"
+   ],
+   "sha256": {
+    "offset_guard.cfg": "7ec26c71abe506673e316efd426fb640092c8f3c83ff380b1785c9f36c9ce8bc",
+    "offset_guard.py": "7cf863a20525dbf23e05556a32caf425c885a3226db4661aaaff5e415577f76b"
+   },
+   "uses": []
+  },
   "align_print": {
    "title": "Test print that shows if the toolheads line up",
    "kind": "option",
    "files": [
     "align_print.cfg",
-    "align_print.py"
+    "align_print.py",
+    "align_read.py"
    ],
    "forget": [
     "align_print.saved",
     "../gcodes/m1d-alignment-test.gcode"
    ],
    "sha256": {
-    "align_print.cfg": "4049f8a7c11cdf4ae069a05aebd30458236a6e4f46598e1791e3940017b31ca9",
-    "align_print.py": "a5c081aaf1774bb27d74ad2730180441d753c1efabf649b58c51384a0ad0be3a"
+    "align_print.cfg": "de7cc022e40762678d2a7d9635479c2251526fad4bcd59d47385a1730aa085c4",
+    "align_print.py": "b2169f6d7fa833654a952ec878831adb39c4d88b2d5fccd5ddef3147b6fa32ca",
+    "align_read.py": "445f60e32c716736dc87867be81fd1b0b65234e47ce87d3a74ec9cdd196cf325"
    },
    "uses": []
   },
@@ -779,7 +800,7 @@
     "print_adjust.py"
    ],
    "sha256": {
-    "print_adjust.cfg": "728cf3da43bea5fac680c5694c84cc432cb1e9c8809043edce6e6c5fbeef09bd",
+    "print_adjust.cfg": "d620e8428185edec4737ed3d5dba28aaf9a55c73356d6d4ca9c6f6324e2b4841",
     "print_adjust.py": "f874963dd4ed9c4969f190a2082723e82577d51b194e47336f93d44cdf59de76"
    },
    "uses": [
@@ -797,7 +818,7 @@
     "purge_place.saved"
    ],
    "sha256": {
-    "purge_place.cfg": "fbe3c06507e757974a7b128fb2becfef9dcc82079c8b6ccf28f8b1d8f3ddc92a",
+    "purge_place.cfg": "f3217cb8a1a7a6d19868e63c411daf7d7dae4133ae0967cb3dea2f457e284f22",
     "purge_place.py": "c28e421009b0c8175177eeff2504786ee9759240287ec389d457a9b7ca13d65c"
    },
    "uses": [
@@ -816,7 +837,7 @@
     "nozzle_fans.saved"
    ],
    "sha256": {
-    "nozzle_fans.cfg": "917870577f848f8b3f115826f442b78b21e9e22f44545b7dd9fda4a33b909653",
+    "nozzle_fans.cfg": "9977f100ccebb111bf13f7cd376c17c85cf5e8a2709df1b4d6f20904ec0e2ddd",
     "nozzle_fans.py": "0dc2a614050a6e7cf0e6dc704798a95e7abe64f6085733d89dd9b3f854ff48fb"
    },
    "uses": []
@@ -829,7 +850,7 @@
     "quick_light.py"
    ],
    "sha256": {
-    "quick_light.cfg": "036e6e7980ae434cc4c6e6ecbdfec17397a9a9c9ea49a6a30cae776186723e02",
+    "quick_light.cfg": "0ea14117bec06fb170912b86c48f9b0114a32333802fc77eee4e3c000ef916cd",
     "quick_light.py": "1265c0154dab9a6aba53ba97e13685fa752d355a75dce41458d8c880d90d4e04"
    },
    "uses": [
@@ -849,7 +870,7 @@
     "../gcodes/m1d-k-test.gcode"
    ],
    "sha256": {
-    "flow_test.cfg": "4b208a56d19a0ddd667fc11ac02fc384678c4aef78297bbf44fe82e3ee54b46a",
+    "flow_test.cfg": "37abe7c4b37a70b73d738961efa7c113ae5e3b8435304ae7f94a1b7ca5d0c2e2",
     "flow_test.py": "5a7845cb9dedb3ffbfd9db4dd6e80a660fa2454ac45d9db696ab4d1a1436090d"
    },
    "uses": []
@@ -865,8 +886,8 @@
     "self_test.saved"
    ],
    "sha256": {
-    "self_test.cfg": "81226954747bbc23b98c985d8a291b9b62d78a78ced978668af334a24e4720f4",
-    "self_test.py": "7cb4f422b8f4c5f307a75768e9a5c989d654dbe3447372bd5386d07ad41672e0"
+    "self_test.cfg": "29fb389a78138e50665e5dfa3d4be5cfab893d9a15ac25af57575ad1aa646aa4",
+    "self_test.py": "0b68ade826e2daa7b45b1f1cebd53980c21c074ee0e63cf332206130cac58fdb"
    },
    "uses": []
   },
@@ -878,11 +899,12 @@
     "test_run.py"
    ],
    "forget": [
-    "test_run.saved"
+    "test_run.saved",
+    "first_test.saved"
    ],
    "sha256": {
-    "test_run.cfg": "dfec85f1f918150f10012f95ed0780cae2549951e1e37a0c18ffa531af36465c",
-    "test_run.py": "337d937bc2f5d0170428cee416bc7fde3027502e4b3f4c75865ce2c86263d277"
+    "test_run.cfg": "4956868a032d83608448cbda7abb7bcb23c0e0478444816903f2ebb7d91c88be",
+    "test_run.py": "fdda305ada4d95c551548ca6548ad568391c1cd2abb3ab56977cbbd5a9843612"
    },
    "uses": []
   },
@@ -914,7 +936,7 @@
     "light_config.py"
    ],
    "sha256": {
-    "light_config.cfg": "94e7fe753af729497450c5ac06ed60437f06c5dd1d926c3462c79c5a37295234",
+    "light_config.cfg": "34ce84644f41a4c35cced4fedf7ec4f7d73e48316727c40551bf131f919e5fd2",
     "light_config.py": "daadd668419523f66e9110d8c25af439f4e30675615bd0f327d334a90f9e29fb"
    },
    "uses": []
@@ -927,7 +949,7 @@
     "blend_lift.py"
    ],
    "sha256": {
-    "blend_lift.cfg": "75ffe99800c52be3250bc1d9de104cad61d919b3e3e76cd579bae5be40fe741a",
+    "blend_lift.cfg": "10bcf6a42a050a4e8073c09d87efb3cc6c807a0b02a7e939fe4fdf4f932c90d6",
     "blend_lift.py": "4c18cdb8d81c5e42b746886d190e08834cf849d6cac6026a4babdac6c9ac9b93"
    },
    "uses": []
@@ -951,8 +973,8 @@
     "vibration_test.saved"
    ],
    "sha256": {
-    "vibration_test.cfg": "ed99140ef7038ba3dd92abc774b5c99fc5a5d9b56f3600855b9a1e660422a8a2",
-    "vibration_test.py": "c63b2385fe772af5021739b03419c0d674049901dd08f574544c464c93f28016"
+    "vibration_test.cfg": "8e88fd2e4f078538f8d739025cf9b5e6dbb941a6be063da627b025aa25566291",
+    "vibration_test.py": "79b610c7866336f9977a7e89d17a824e420910d4afbeeffca3a68c4320fcaf87"
    },
    "uses": [
     "extras/input_shaper.py",
@@ -972,7 +994,7 @@
     "spaghetti_watch.saved"
    ],
    "sha256": {
-    "spaghetti_watch.cfg": "9a1afa17346126857cc9daa02f240bef414a6f255ea4d521811dafca7020cef9",
+    "spaghetti_watch.cfg": "40190fe0633957920c86cdc06ab465bc2110e7b6b88e896b71a38c7717916585",
     "spaghetti_watch.py": "f736aab3fa35ac9984397ba7a8f6edc53bbc88b3070d8d380431c135e3227d8c"
    },
    "uses": [
@@ -991,8 +1013,27 @@
     "print_ahead.saved"
    ],
    "sha256": {
-    "print_ahead.cfg": "5d90aed5e5bfd983f97c83db83909ae0203df152e57cf81dc200e3387612aeb4",
-    "print_ahead.py": "a0a06dad072c8cc44a347d184662889838627254c80d927d4f7d0cec94d9d735"
+    "print_ahead.cfg": "8b7c6d748858b862118ba3d459871f5a1a76be222945888eb1e40dab7b56d86d",
+    "print_ahead.py": "00aff96cffdf2923cf094a84dcc9664865da20cbe95f9d86f1b2a85bfa4a351d"
+   },
+   "uses": []
+  },
+  "heat_in_time": {
+   "title": "Heats each toolhead just before its turn",
+   "kind": "option",
+   "files": [
+    "heat_in_time.cfg",
+    "heat_in_time.py"
+   ],
+   "requires": [
+    "print_ahead"
+   ],
+   "saved": [
+    "heat_in_time.saved"
+   ],
+   "sha256": {
+    "heat_in_time.cfg": "cd922f1346864e80d4e50b0e128358bbff2aef184f6f84949e9635637ab58042",
+    "heat_in_time.py": "c38379fb8de5889aa6af8692c9fa57d13ee025d1079e0f1798c9294fe791ec92"
    },
    "uses": []
   },
@@ -1005,8 +1046,21 @@
    ],
    "shown_if": "chamber_hot_online",
    "sha256": {
-    "chamber_heat.cfg": "904604cd496a8ffcaa282b801073a2e9218e5441149553699c16ac23d2d90058",
+    "chamber_heat.cfg": "f045905337054952ec10a5b27f768257b2a3b079b364e99d5aa07aa3ef322845",
     "chamber_heat.py": "281cd120dc8592ecc82bcee9f8a608cdba05ea940e38b28ff245078e7cec1758"
+   },
+   "uses": []
+  },
+  "timelapse_park": {
+   "title": "Parks each toolhead where it can go for a timelapse",
+   "kind": "option",
+   "files": [
+    "timelapse_park.cfg",
+    "timelapse_park.py"
+   ],
+   "sha256": {
+    "timelapse_park.cfg": "213428b3964d6289ea7b1da407271909f783f582cab6519c0beedf4b89a4d516",
+    "timelapse_park.py": "f5f4311d6ed5cf5a29dbfa2c6c961daf7dfe288c8ab23cef512caf1a02a5fcba"
    },
    "uses": []
   },
@@ -1021,7 +1075,7 @@
     "everyday_options.saved"
    ],
    "sha256": {
-    "everyday_options.cfg": "62fe5749760cf887b14ea067e68038068a6968a888427f8dc90d8bfbedf23933",
+    "everyday_options.cfg": "339fca3f93d4eed2d62c1d7406d1f548a4d9db6cbdc7ccb41e6cf6c669e19071",
     "everyday_options.py": "aee7dcbef67ff66d5f74f9647c389555284b1d2d1bd88499f01f9eaa197874a5"
    },
    "uses": [
@@ -1039,8 +1093,8 @@
     "speed_limit_test.saved"
    ],
    "sha256": {
-    "speed_limit_test.cfg": "4ecefe227cc6d217bf8b25dd4a214db48e53b9dd68900a6124a044908a9d478d",
-    "speed_limit_test.py": "c951d4c998d7d4138092f1f6c88b708b9f43c41314f078808ea5d2ae8cd38c7b"
+    "speed_limit_test.cfg": "84f86be3bc2fbec7351042e12ae279f0b54bc4627ccc9ccd500097de3b9a3cd5",
+    "speed_limit_test.py": "50d77fddfe370dc6c8b14ee72c1a97d2007da27d16d678eb5c6b9c54b135df1a"
    },
    "uses": []
   },
@@ -1055,7 +1109,7 @@
     "maintenance.saved"
    ],
    "sha256": {
-    "maintenance.cfg": "ce727e0866bcc295dc31a5fa5cb16b5245e22157d6befc27f0a30929db5d982b",
+    "maintenance.cfg": "906044bd5c95b756976b220e4d80c7c108bbf2b7b4d39f8af0e5e8dc3a1b4e15",
     "maintenance.py": "37ef7826aebf16be616fda91695b66ade4c6febe279d9c5ae78c232cbbdb022e"
    },
    "uses": []
@@ -1074,8 +1128,8 @@
     "print_start.saved"
    ],
    "sha256": {
-    "print_start.cfg": "64d70089f7c073bac9eb36bd2a82a1289f4ff1bdeb8ea6897b4edae63bbd5703",
-    "print_start.py": "46078c307b799cb32306aa53c6ef9ae6580e839a1c9c9f5f05e7fc6c529a0b82"
+    "print_start.cfg": "04c0764e9526f50b8e373fdbabcecc2aa9d82f1d1cc111f183c631ed8686d975",
+    "print_start.py": "856815d6bb9ee8b78b15028d242e4641ce67ab26800f38102b5e60a69499ba6f"
    },
    "uses": [
     "extras/bed_mesh.py",
@@ -1099,7 +1153,7 @@
     "backup_spool_route"
    ],
    "sha256": {
-    "backup_match.cfg": "f4bff6862cba07240fee0983cb07efff5fb3137cc6753b8259554a6dfd143e7d",
+    "backup_match.cfg": "be794061d9448b8920af714e7fd58515f639047c8a92dd2196b2706970fb249a",
     "backup_match.py": "13ccf40816696023662112d6516566e049bb336eae4818a1c988e39956e2eaca"
    }
   },
@@ -1110,7 +1164,7 @@
    "sha256": {}
   },
   "m1d_report": {
-   "title": "Error and install reports, if you choose to send them",
+   "title": "Error and install reports, if you choose to send them, and Send Logs",
    "kind": "option",
    "files": [
     "m1d_report.py"
@@ -1127,7 +1181,7 @@
     ]
    },
    "sha256": {
-    "m1d_report.py": "904466df412f5e875653e2a66322c8ed3c8978381a57f046d57bf2ec94d2e269"
+    "m1d_report.py": "8489abc908e204c7d827fe479ea87cbca86f3872af1f59902634facc02607289"
    }
   }
  },
@@ -1140,7 +1194,7 @@
  "setup": 1,
  "reports": {
   "address": "https://reports.chrisgbrown.com/v1",
-  "text": 2
+  "text": 3
  },
  "patch_sha256": "1998bbf71c6a2ebc8f485dbcbf9e56c57e54e159c7256200cf6444e3ecf497a3"
 }

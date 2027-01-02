@@ -17,6 +17,7 @@ Rectangle {
     onNumberChanged: follow(true)
     onWarmNowChanged: follow(false)
     property int most: 0
+    property int least: 0           // the lowest number that can be saved
     property string text: ""
     property var action: null
     property var presets: []
@@ -30,7 +31,9 @@ Rectangle {
     readonly property bool warm: unit === "\u00b0"
     readonly property int number: Number(text) || 0
     readonly property bool high: most > 0 && number > most
-    function show(t, reading, limit, quick, f, o, h) { heater = h || ""; unit = o ? o.unit : "\u00b0"; clears = o ? o.clears : false; note = o ? o.note : ""; tells = o && o.tells || null; only = !!(o && o.only); verb = o && o.verb ? o.verb : "Save"; title = t; most = limit || 0; presets = (quick || []).filter(function(v) { return !pad.most || v <= pad.most }); first = o ? String(parseInt(o.first, 10) || "") : heater !== "" ? String(ui.goalOf(heater) || "") : ""; text = first; picked = true; action = f; follow(true); visible = true }
+    readonly property bool low: text !== "" && number < least        // not red yet if one more digit can make it right
+    readonly property bool wrong: high || (low && number * 10 > most)
+    function show(t, reading, limit, quick, f, o, h) { heater = h || ""; unit = o ? o.unit : "\u00b0"; clears = o ? o.clears : false; note = o ? o.note : ""; tells = o && o.tells || null; only = !!(o && o.only); verb = o && o.verb ? o.verb : "Save"; title = t; most = limit || 0; least = o && o.least || 0; presets = (quick || []).filter(function(v) { return !pad.most || v <= pad.most }); first = o ? String(parseInt(o.first, 10) || "") : heater !== "" ? String(ui.goalOf(heater) || "") : ""; text = first; picked = true; action = f; follow(true); visible = true }
     property string first: ""       // what is set now: it shows large, and the first digit replaces it
     readonly property bool same: text === first
     property bool picked: false     // the number was not typed: the next digit starts a new one
@@ -42,8 +45,8 @@ Rectangle {
         anchors.centerIn: parent; width: 700; height: 440; radius: 18; color: T.panel; border.width: 2; border.color: T.line
         Txt { x: 20; y: 16; width: 320; size: 26; bold: 600; text: pad.title }
         Txt { x: 20; y: 52; width: 320; color: T.muted; text: pad.now }
-        Txt { x: 20; y: 100; width: 320; height: 80; size: 64; bold: 600; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 30; color: pad.high ? T.bad : pad.text === "" ? T.muted : T.text; text: pad.text === "" ? (pad.warm && !pad.only ? "Off" : "Not set") : pad.text + pad.tail }
-        Txt { x: 20; y: 184; width: 320; size: 19; color: pad.high ? T.bad : T.muted; wrapMode: Text.WordWrap; text: pad.tells && pad.number > 0 && !pad.high ? pad.tells(pad.number) : pad.note !== "" && !pad.high ? pad.note : pad.most > 0 ? "Highest " + pad.most + pad.tail : "" }
+        Txt { x: 20; y: 100; width: 320; height: 80; size: 64; bold: 600; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 30; color: pad.wrong ? T.bad : pad.text === "" ? T.muted : T.text; text: pad.text === "" ? (pad.warm && !pad.only ? "Off" : "Not set") : pad.text + pad.tail }
+        Txt { x: 20; y: 184; width: 320; size: 19; color: pad.wrong ? T.bad : T.muted; wrapMode: Text.WordWrap; text: pad.tells && pad.number > 0 && !pad.high ? pad.tells(pad.number) : pad.note !== "" && !pad.high ? pad.note : pad.most > 0 ? "Highest " + pad.most + pad.tail : "" }
         Row {
             x: 20; y: 224; spacing: 8
             Repeater { model: pad.presets; Btn { width: (320 - (pad.presets.length - 1) * 8) / pad.presets.length; size: pad.warm ? 21 : 19; label: modelData + (pad.unit === "g" ? "" : pad.tail); onTapped: { pad.text = String(modelData); pad.picked = true } } }
@@ -60,6 +63,6 @@ Rectangle {
                 Btn { typed: true; width: 101; height: 72; size: 26; opacity: modelData === "" ? 0 : 1; enabled: modelData !== ""; label: modelData === "del" ? "" : modelData; icon: modelData === "del" ? "delete" : ""; onTapped: if (modelData === "del") { pad.text = pad.text.slice(0, -1); pad.picked = false } else pad.key(modelData) }
             }
         }
-        Btn { x: 360; y: 340; width: 320; height: 80; kind: clearing ? "plain" : "main"; readonly property bool clearing: pad.clears && pad.text === ""; idle: pad.same; icon: pad.warm && !pad.only && enabled ? (pad.way < 0 ? "snowflake" : "thermometer") : ""; label: pad.same ? "No change" : !pad.warm || pad.only ? (clearing ? "Clear the amount" : pad.text === "" ? pad.verb : pad.verb + " " + pad.number + pad.tail) : pad.number > 0 ? (pad.warmNow === null ? "Set to " : ["Cool to ", "Keep at ", "Heat to "][pad.way + 1]) + pad.number + "\u00b0" : "Type a number"; enabled: (pad.warm ? pad.number > 0 : pad.text !== "" || clearing) && !pad.high; onTapped: pad.set(clearing ? -1 : pad.number) }
+        Btn { x: 360; y: 340; width: 320; height: 80; kind: clearing ? "plain" : "main"; readonly property bool clearing: pad.clears && pad.text === ""; idle: pad.same; icon: pad.warm && !pad.only && enabled ? (pad.way < 0 ? "snowflake" : "thermometer") : ""; label: pad.same ? "No change" : !pad.warm || pad.only ? (clearing ? "Clear the amount" : pad.text === "" ? pad.verb : pad.verb + " " + pad.number + pad.tail) : pad.number > 0 ? (pad.warmNow === null ? "Set to " : ["Cool to ", "Keep at ", "Heat to "][pad.way + 1]) + pad.number + "\u00b0" : "Type a number"; enabled: (pad.warm ? pad.number > 0 : pad.text !== "" || clearing) && !pad.high && !pad.low; onTapped: pad.set(clearing ? -1 : pad.number) }
     }
 }

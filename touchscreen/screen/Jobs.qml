@@ -46,7 +46,8 @@ Item {
     }
     readonly property var checks: {
         var h = ui.test.last || {}, sel = result("selector"), heads = result("heads")
-        if (h.finished > 0 && !(heads.time > h.finished + 5)) heads = { time: h.finished, state: h.state, text: "" }
+        // The few changes of the First Test are no Toolhead Change Test
+        if (h.finished > 0 && !(heads.time > h.finished + 5) && Math.abs(result("each").time - h.finished) > 20) heads = { time: h.finished, state: h.state, text: "" }
         var sensors = [
             { id: "object", name: "Object Detection Test", help: "You put an object on the bed. The camera must see it", icon: "scan-search", why: "Tests if the printer sees an object on the bed. If it misses the object, the object goes in its model.", again: "After you move the camera or change the bed.", facts: [["eye", "You put an object on the bed"], ["info", "It can learn from a miss"]] },
             { id: "system", name: "System Test", help: "Boards, sensors, storage, network and camera", icon: "cpu", why: "Checks all parts that need no movement. A loose cable or a wrong sensor shows here first.", again: "After a stop in a print, or after work on the printer.", still: true, facts: [["move", "Nothing moves"]] },
@@ -57,6 +58,7 @@ Item {
         // The order of the add-on: a person is needed at the start, and the nozzles are hot at the end
         return sensors.concat([
             !suited("selector") ? null : { id: "selector", name: "Filament Selector Test", help: "Moves the selector to each AFS inlet and checks its position", icon: "disc-3", seconds: 120, r: sel, why: "Moves to each AFS inlet and back. An error here can load the wrong filament.", again: "After a problem with a load." },
+            !ui.hasFirst ? null : { id: "first", name: "M1D Unleashed Initial Test", help: "A short check of the heater limits, homing, the filament selector and each toolhead", icon: "play", seconds: ui.first.seconds, alone: true, r: firstResult() },
             !ui.hasTest ? null : { id: "heads", name: "Toolhead Change Test", help: "Fetches and docks each toolhead", icon: "arrow-down-up", seconds: (suited("heads") || {}).seconds || 300, page: "torture", r: heads }, heat
         ]).filter(function(x) { return x !== null && (x.r !== undefined || suited(x.id) !== null) }).map(function(x) {
             if (x.r === undefined) { x.r = result(x.id); x.seconds = suited(x.id).seconds }
@@ -65,6 +67,21 @@ Item {
             x.good = r.state === "passed"; x.bad = r.state === "failed" ? x.last : ""
             return full1(x)
         })
+    }
+    // The First Test after an install: ui.first.tests says which of these the printer has, in its order
+    readonly property var firsts: !ui.hasFirst ? [] : [{ id: "limits", name: "Heater limits", need: "The printer must stop a heater that gets too hot" }, { id: "home", name: "Homing", need: "It must know where the toolhead and the bed are" }, { id: "selector", name: "Filament selector", need: "It must reach the filament of each toolhead" }, { id: "each", name: "Each toolhead", page: "torture", need: "Each one must lock on, and go back to its dock" }]
+        .filter(function(x) { return ui.first.tests.indexOf(x.id) >= 0 }).map(function(x) { return full1(Object.assign({ seconds: (suited(x.id) || {}).seconds || 60, last: "" }, x)) })
+    function firstResult() {
+        var l = firsts.map(function(x) { return result(x.id) }).filter(function(r) { return r.time > 0 }), t = Math.max.apply(null, [0].concat(l.map(function(r) { return r.time })))
+        if (!(result("each").time > 0) && !l.some(function(r) { return r.state === "failed" })) return { time: 0, state: "", text: "" }        // the selector test alone is no First Test
+        return { time: t, state: ["failed", "check", "stopped"].filter(function(s) { return l.some(function(r) { return r.state === s }) })[0] || "passed", text: "" }
+    }
+    function runFirst() {
+        if (ui.whyNot !== "" || plan || !firsts.length) return
+        var keep = {}
+        firsts.forEach(function(o) { keep[o.id] = { name: o.name, seconds: o.seconds } })
+        put({ ids: firsts.map(function(o) { return o.id }), jobs: keep, many: false, cal: false, first: true, done: {}, stop: false })
+        stageTo("tests")
     }
     function full1(x) { if (x.when === undefined) x.when = x.last && !x.busy && !x.bad ? "Done " + low(x.last) : ""; x.due = x.due || ""; x.bad = x.bad || ""; x.off = x.off || ""; x.page = x.page || ""; x.join = !x.alone && !x.slicer && !(x.off) && (x.sovol !== undefined || suited(x.id) !== null); return x }
     // The last result of a test of test_run. Version 2 of the add-on keeps one for each test, version 1 only the last run
@@ -83,7 +100,7 @@ Item {
         if (r.rows) o.rows = r.rows.filter(function(x) { return ui.hasChamber || x.value !== "Not fitted" }).map(function(x) { return Object.assign({}, x, { name: say(x.name) }) })
         return o
     }
-    function alignLast() { return ui.alignTest === "read" ? "Touch the lines that meet" : ui.alignTest === "making" || ui.alignTest === "printing" ? "The test prints now" : ((ui.s.align_print || {}).last || {}).time > 0 ? T.when(ui.s.align_print.last.time) : "" }
+    function alignLast() { return ui.alignTest === "read" ? ((ui.s.align_print.rows || []).length > 0 && ui.s.align_print.rows.every(function(r) { return r.read }) ? "Your result is ready" : "Take a photo of the print") : ui.alignTest === "making" || ui.alignTest === "printing" ? "The test prints now" : ((ui.s.align_print || {}).last || {}).time > 0 ? T.when(ui.s.align_print.last.time) : "" }
     function flowLast() {
         if (ui.flowTest === "pick") return "Touch the best " + (ui.flowNow.kind === "flow" ? "disc" : ui.flowNow.shape === "lines" ? "line" : "corner") + " of T" + ui.flowNow.head
         if (ui.flowTest === "making" || ui.flowTest === "printing") return "The pattern prints now"
@@ -186,8 +203,8 @@ Item {
     }
     readonly property var pictures: ({ sensor: "sensor", axes: "home", motors: "ruler", tips: "tips", shake: "shake", noise: "x1", selector: "selector", object: "camera", system: "system", spin: "fan", travel: "home", height: "sensor", heaters: "warm" })
     readonly property var dues: calibrations.filter(function(x) { return x.due !== "" })
-    function of(id) { return calibrations.concat(checks).filter(function(x) { return x.id === id })[0] || null }
-    function show(x) { ui.detail = true; if (x.page) ui.open(x.page); else { open1 = x.id; ui.open("jobinfo") } }
+    function of(id) { return firsts.filter(function(x) { return plan && plan.first && x.id === id })[0] || calibrations.concat(checks).filter(function(x) { return x.id === id })[0] || null }
+    function show(x) { if (x.id === "first") { ui.firstPage = "open"; return } ui.detail = true; if (x.page) ui.open(x.page); else { open1 = x.id; ui.open("jobinfo") } }
     // Toolhead Offsets after another calibration: the axes are homed and the bed is level already
     // Several runs come after a restart of the printer software: then it homes again
     function soon(ids) { return ui.runsWanted < 2 && ids.indexOf("tips") >= 0 && (ids.indexOf("axes") >= 0 || ids.indexOf("motors") >= 0) ? ui.tipHomes : 0 }
@@ -284,20 +301,26 @@ Item {
     function leave() { if (ui.page === 42) ui.toTools("calibrate"); else if (ui.sub === "") ui.open("tools") }
     function end(why, bad) {
         if (!plan) return
-        var p = plan, d = Object.assign({}, p.done), page = "", names = [], look = []
+        var p = plan, d = Object.assign({}, p.done), page = "", names = [], look = [], go = function() { if (!p.first) jobs.leave() }        // the First Test started on the page that is still there
         // Cancel on the page of a test itself, for example "Put An Object On The Bed", is a Cancel too
         if (p.stage === "tests" && !p.stop && suite.finished > p.sent && suite.why === "you stopped it") p = Object.assign({}, p, { stop: true })
         p.ids.forEach(function(i) { if (!d[i]) { d[i] = { state: bad && bad !== true ? (i === bad ? "failed" : "left") : "left", text: "" } } })
-        p.ids.forEach(function(i) { var o = of(i); if (!o) return; if (d[i].state === "failed") names.push(o.name); if (d[i].state === "check") look.push(o.name); if ((d[i].state === "failed" || d[i].state === "check") && page === "") page = o.page })
+        p.ids.forEach(function(i) { var o = of(i); if (!o) return; if (d[i].state === "failed") names.push(o.name); if (d[i].state === "check") look.push(o.name) })
+        // The text and the page are of the same test: of the first one that failed, else of the first one to look at
+        var worst = ["failed", "check"].map(function(w) { return p.ids.filter(function(i) { return d[i].state === w && of(i) })[0] }).filter(function(i) { return i })[0] || ""
+        if (worst) page = of(worst).page || ""
         var failed = names.length > 0 || !!bad, cal = p.cal, one = p.ids.length === 1 ? of(p.ids[0]) : null
-        var text = names.length || look.length ? p.ids.map(function(i) { return d[i].text }).filter(function(t, n) { return t && d[p.ids[n]].state !== "passed" })[0] || "" : ""
+        var text = worst ? d[worst].text || "" : ""
+        var lines = p.ids.map(function(i) { return line(i, d[i], cal) })
         put(null)
         // Nobody cancelled it here, but not all of it was done
         var short1 = !failed && !p.stop && p.ids.some(function(i) { return d[i].state === "left" || d[i].state === "stopped" })
-        if (p.stop && !failed && !look.length && !p.ids.some(function(i) { return d[i].state === "passed" })) { leave(); return }
-        ui.fullEnd = { title: one ? one.name : cal ? "Calibrate" : "Self-Test", line: failed ? "Failed" : look.length ? "Look at " + look.join(", ") : p.stop ? "Cancelled" : short1 ? "Not finished" : cal ? "Finished" : "Passed", how: failed ? "bad" : look.length || short1 ? "hot" : p.stop ? "" : "good",
-            why: text || (failed && names.length && !why ? names.join(", ") + " failed" : "") || why || (p.stop && !failed ? "The rest was not done" : short1 ? "Not all of it was done. You can start it again." : "") || (cal ? "The printer uses the new values" : one && d[p.ids[0]].text || "No problem found"),
-            list: one && one.id === "system" && d.system.state !== "stopped" && d.system.state !== "left" ? groupsOf(result("system").rows || []).map(function(g) { return ui.partLine(g) }) : p.ids.map(function(i) { return line(i, d[i], cal) }), figures: [], page: page, leave: function() { jobs.leave() } }
+        // What ended it, when nobody touched Cancel: for example a question without an answer
+        var ender = short1 ? p.ids.map(function(i) { return d[i] }).filter(function(x) { return x.state === "stopped" && x.text && !/^you stopped/i.test(x.text) })[0] : null
+        if (p.stop && !failed && !look.length && !p.ids.some(function(i) { return d[i].state === "passed" })) { go(); return }
+        ui.fullEnd = { title: p.first ? "M1D Unleashed Initial Test" : one ? one.name : cal ? "Calibrate" : "Self-Test", line: failed ? "Failed" : look.length ? "Look at " + look.join(", ") : p.stop ? "Cancelled" : short1 ? "Not finished" : cal ? "Finished" : "Passed", how: failed ? "bad" : look.length || short1 ? "hot" : p.stop ? "" : "good",
+            why: text && p.first && page ? text + ". Touch OK to see what to do." : text || (failed && names.length && !why ? names.join(", ") + " failed" : "") || why || (p.stop && !failed ? "The rest was not done" : short1 ? (ender ? ender.text : "Not all of it was done") + ". You can start it again." : "") || (p.first ? "Your printer is ready. Print something small first, and stay beside it." : cal ? "The printer uses the new values" : one && d[p.ids[0]].text || "No problem found"),
+            list: one && one.id === "system" && d.system.state !== "stopped" && d.system.state !== "left" ? groupsOf(result("system").rows || []).map(function(g) { return ui.partLine(g) }) : lines, figures: [], page: page, leave: go }
     }
     function line(i, r, cal) { return { name: (of(i) || { name: i }).name, state: r.state === "passed" ? "done" : "", side: { passed: cal === false ? "Passed" : "", check: "Look", failed: "Failed", stopped: "Stopped", left: "Not done" }[r.state] || "", tint: r.state === "failed" ? T.bad : r.state === "check" ? T.hot : "" } }
     Timer { interval: 1000; repeat: true; running: jobs.plan !== null; onTriggered: jobs.tick() }
@@ -380,13 +403,16 @@ Item {
         var sovol = plan.stage === "sovol" || plan.stage === "runs"
         ask.sure("Cancel?", sovol ? "A step cannot be stopped half way, because a toolhead may be in the gripper. This one finishes, the rest is left out, and what is done is saved."
                                   : "The present job ends as soon as it can. The rest is left out.", sovol ? "Cancel the rest" : "Cancel it", "Continue", function() {
-            if (!jobs.plan) return
-            if (jobs.plan.stage === "sovol") runner.skip()
-            if (jobs.plan.stage === "tests" && jobs.sent) { ui.post("/printer/test_run/stop", {}); if ((ui.job || {}).stop) ui.post("/printer/" + String(ui.job.stop).replace(/^\/?(printer\/)?/, ""), {}) }
-            jobs.put({ stop: true })
+            jobs.halt()
         }, function() { return !!jobs.plan && !jobs.plan.stop })
     }
-    readonly property var arts: ({ fans: "fan", noise: "x1", shake: "shake", camera: "camera", selector: "selector", heads: "heads", object: "camera", system: "system", spin: "fan", travel: "home", height: "sensor", heaters: "warm" })
+    function halt() {
+        if (!jobs.plan) return
+        if (jobs.plan.stage === "sovol") runner.skip()
+        if (jobs.plan.stage === "tests" && jobs.sent) { ui.post("/printer/test_run/stop", {}); if ((ui.job || {}).stop) ui.post("/printer/" + String(ui.job.stop).replace(/^\/?(printer\/)?/, ""), {}) }
+        jobs.put({ stop: true })
+    }
+    readonly property var arts: ({ fans: "fan", noise: "x1", shake: "shake", camera: "camera", selector: "selector", heads: "heads", object: "camera", system: "system", spin: "fan", travel: "home", height: "sensor", heaters: "warm", limits: "warm", home: "home", each: "heads" })
     // For the full screen page
     readonly property var full: {
         var p = plan, c = ui.calNow, t = ui.trialOne, j = ui.job
@@ -435,7 +461,7 @@ Item {
             if (!p.done.fans && !p.many) left += cools(others)
             if (p.stage === "restart") left += Math.max(5, restartTime - Math.max(0, ui.clockNow - p.time))
         }
-        return { id: "plan", again: steps && c.again === true, title: p.ids.length === 1 ? list[0].name : p.cal ? "Calibrate" : "Self-Test", line: at !== "" && p.ids.length > 1 && said !== at ? at + ": " + said.replace(/^[A-Z](?=[a-z])/, function(x) { return x.toLowerCase() }) : said, step: steps && c.runs > 1 && p.ids.length === 1 ? "Run " + c.run + " of " + c.runs : inner ? "Step " + inner + " of " + ui.testParts.length : n ? (p.cal ? "Step " : "Test ") + n + " of " + p.ids.length : "",
+        return { id: "plan", first: p.first === true, again: steps && c.again === true, title: p.first ? "M1D Unleashed Initial Test" : p.ids.length === 1 ? list[0].name : p.cal ? "Calibrate" : "Self-Test", line: at !== "" && p.ids.length > 1 && said !== at ? at + ": " + said.replace(/^[A-Z](?=[a-z])/, function(x) { return x.toLowerCase() }) : said, step: steps && c.runs > 1 && p.ids.length === 1 ? "Run " + c.run + " of " + c.runs : inner ? "Step " + inner + " of " + ui.testParts.length : n ? (p.cal ? "Step " : "Test ") + n + " of " + p.ids.length : "",
             percent: all ? Math.min(99, 100 * past / all) : 0, left: left, art: ui.homingOn ? "home" : steps ? c.art : p.stage === "restart" ? "home" : cooling ? "cool" : j && !t ? j.picture || "x1" : ui.trialArt || arts[next || p.ids[p.ids.length - 1]] || "any", nth: steps ? c.nth : -1, still: p.stage === "restart",
             list: p.ids.length > 1 ? list : ui.testParts.length ? ui.testParts : steps ? c.parts || [] : t && t.id === "shake" ? ui.shakeSteps : j && !t ? ui.jobList(j) : [], figures: t && p.ids.length === 1 ? t.figures : [],
             risky: p.stage === "tests" && ui.suiteMoves, stopping: p.stop, after: steps ? "Stops after this step" : "Stopping", cancel: p.stop || (steps && runner.at < 0) ? null : steps && p.ids.length === 1 ? ui.askHalt : askStop }

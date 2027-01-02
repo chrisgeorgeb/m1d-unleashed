@@ -509,6 +509,21 @@ def t_newer_package():
     b.ok('check')
     b.ok('install'); assert 'restart Moonraker' in b.out, b.out
     assert not os.path.exists(b.k + 'extras/home_again.py')
+def t_first_test():
+    """Offered once: after the first install, never after an update"""
+    b = Box(); clean = b.all(); f = b.c + 'first_test.saved'
+    b.ok('install'); assert json.load(open(f)) == {'state': 'waiting'}
+    open(f, 'w').write('{"state": "skipped"}')
+    b.ok('install'); assert 'skipped' in open(f).read(), 'offered again'
+    state = b.home + STATE + 'state.json'; s = json.load(open(state)); s['version'] = '0.0.1'
+    json.dump(s, open(state, 'w')); os.remove(f)
+    b.ok('install'); assert not os.path.exists(f), 'offered after an update'
+    open(f, 'w').write('{"state": "skipped"}')
+    b.ok('undo'); assert b.all() == clean, 'undo left something'
+    open(f, 'w').write('{"state": "skipped"}')
+    b.ok('install'); assert 'waiting' in open(f).read(), 'an old answer was used'
+    b = Box(); b.ok('install', '--without', 'test_run')
+    assert not os.path.exists(b.c + 'first_test.saved')
 def t_forgets():
     b = Box(); left = b.c + 'backup_match.json'
     open(left, 'w').write('{}'); b.ok('install', '--with', 'backup_match')

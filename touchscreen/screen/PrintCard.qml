@@ -62,7 +62,7 @@ Rectangle {
         Column {
             x: card.t.percent >= 99.5 ? 160 : card.t.percent >= 0 ? 130 : 0; y: 2; width: card.inner - x
             Txt { width: parent.width; height: 26; horizontalAlignment: card.t.percent >= 0 ? Text.AlignRight : Text.AlignLeft; size: card.t.percent >= 0 ? 19 : 26; bold: 600; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15; text: card.t.count }
-            Txt { width: parent.width; height: 26; horizontalAlignment: card.t.percent >= 0 ? Text.AlignRight : Text.AlignLeft; size: 19; bold: 600; color: T.timeTint; text: card.mode === "test" ? ui.about(card.t.left) : "" }
+            Txt { width: parent.width; height: 26; horizontalAlignment: card.t.percent >= 0 ? Text.AlignRight : Text.AlignLeft; size: 19; bold: 600; color: T.timeTint; text: card.mode === "test" ? ui.about(card.t.stopping ? 0 : card.t.left) : "" }
         }
         Rectangle {
             visible: card.t.percent >= 0; y: 62; width: card.inner; height: 8; radius: 4; color: T.line
@@ -119,7 +119,7 @@ Rectangle {
         Rectangle { width: card.inner; height: 8; radius: 4; color: T.line
             Rectangle { visible: card.jobShare > 0; width: Math.max(8, card.inner * Math.min(1, card.jobShare)); height: 8; radius: 4; color: T.hot } }
         Txt { width: 160; visible: text !== ""; bold: 600; text: card.stepNow >= 0 ? "Step " + (card.stepNow + 1) + " of " + card.steps.length : "" }
-        Txt { width: 160; visible: text !== ""; color: T.timeTint; text: ui.countText }
+        Txt { width: 160; visible: text !== ""; color: T.timeTint; text: card.t.stopping ? "" : ui.countText }
     }
     readonly property bool warms: mode === "job" && (ui.jobArt === "heat" || ui.jobArt === "cool")
     Art { visible: card.mode === "job" && !card.warms; x: 120; y: 66; scale: 0.5; kind: ui.jobArt }

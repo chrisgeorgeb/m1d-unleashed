@@ -27,7 +27,9 @@ Item {
                 if (heat) asked = false
                 if (command) asked = /^\s*M105\b/i.test(raw)
                 var text = T.note(raw) || (command ? raw : T.tools(raw)).replace(/^(\/\/|!!|##|echo:)\s?/gm, "").trim(), end = out[out.length - 1]
+                if (bad && /webhooks request/i.test(text)) text = "The emergency stop was used"
                 if (text === "" || /^action:/.test(text)) continue
+                if (bad) end = same(out, text, l[i].time) || end
                 if (end && end.text === text && end.sent === command) { end.times++; end.time = l[i].time }
                 else out.push({ time: l[i].time, text: text, bad: bad, sent: command, times: 1 })
             }
@@ -36,6 +38,14 @@ Item {
             var mark = JSON.stringify(out)
             if (mark !== page.seen) { page.seen = mark; page.lines = out }
         })
+    }
+    // The same error some lines before, in the same minute and without a restart between them
+    function same(out, text, time) {
+        for (var i = out.length - 1; i >= 0 && time - out[i].time < 60; i--) {
+            if (/^Klipper state: (Disconnect|Ready)$/i.test(out[i].text)) return null
+            if (out[i].bad && out[i].text === text) return out[i]
+        }
+        return null
     }
     // One line for each restart of the printer. What is older than the last one is over
     property real since: 0
@@ -130,11 +140,11 @@ Item {
                 Rectangle { visible: modelData.restart === true; x: 12; y: parent.height / 2 - 1; width: 190; height: 2; color: T.frame }
                 Rectangle { visible: modelData.restart === true; x: 512; y: parent.height / 2 - 1; width: 190; height: 2; color: T.frame }
                 Txt { visible: modelData.restart === true; width: parent.width; height: parent.height; horizontalAlignment: Text.AlignHCenter; size: 19; bold: 600; text: modelData.restart ? modelData.text : "" }
-                Rectangle { visible: modelData.bad && !parent.past; width: 4; height: parent.height - 8; y: 4; radius: 2; color: T.stop }
+                Rectangle { visible: modelData.bad; opacity: parent.past ? 0.87 : 1; width: 4; height: parent.height - 8; y: 4; radius: 2; color: T.stop }
                 Txt { visible: !modelData.restart; x: 12; y: 5; size: 18; color: T.muted; text: T.clock(new Date(modelData.time * 1000)) }
                 Rectangle { visible: modelData.sent; x: 68; y: 2; width: Math.min(words.contentWidth + 20, 560); height: words.implicitHeight + 6; radius: 8; color: T.button }
                 Txt { id: words; x: modelData.sent ? 78 : 74; y: 5; width: modelData.times > 1 ? 570 : modelData.sent ? 540 : 632; size: 19; bold: modelData.sent ? 600 : 400; wrapMode: Text.WrapAtWordBoundaryOrAnywhere; elide: Text.ElideNone
-                      visible: !modelData.restart; color: modelData.good ? T.ok : parent.past ? T.frame : modelData.bad ? T.bad : /\bpassed\b|\bcomplete[d]?\b/i.test(modelData.text) && !modelData.sent ? T.ok : T.text; text: modelData.text }
+                      visible: !modelData.restart; opacity: parent.past ? 0.87 : 1; color: modelData.good ? T.ok : modelData.bad ? T.bad : /\bpassed\b|\bcomplete[d]?\b/i.test(modelData.text) && !modelData.sent ? T.ok : T.text; text: modelData.text }
                 Turn { visible: modelData.waits === true; anchors.right: parent.right; anchors.rightMargin: 8; y: 4; width: 26; height: 26 }
                 Rectangle { visible: modelData.times > 1; anchors.right: parent.right; anchors.rightMargin: 4; y: 4; width: 48; height: 26; radius: 13; color: T.button
                     Txt { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; size: 18; bold: 600; text: "x" + modelData.times } }

@@ -64,7 +64,7 @@ SECONDS = {'fast': 4.2, 'middle': 5.6, 'steady': 10., 'stock': 14.3}
 # The same, only for the changes that put one of T1 to T6 back and fetch another one. T0
 # is fixed: a change to T0 takes about 1 s. "fast" and "stock" are measured, "middle" is
 # calculated from its measured average with T0, "steady" is simulated.
-SECONDS_REAL = {'fast': 4.6, 'middle': 6.3, 'steady': 10.5, 'stock': 14.}
+SECONDS_REAL = {'fast': 4.6, 'middle': 6.2, 'steady': 11.6, 'stock': 14.}
 # Seconds times the unit of the setting, so that a change at other speeds takes
 #   base + travel / travel_speed + accel / swap_accel + dock / dock_speed
 # From 72 simulated combinations, scaled to the two measured levels

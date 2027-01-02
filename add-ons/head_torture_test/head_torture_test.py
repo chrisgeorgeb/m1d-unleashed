@@ -1,4 +1,7 @@
 # Head change torture test for the Sovol M1D.
+# Version 6. The drives between two changes use 10,000 mm/s2 at most, and
+# an unanswered question about the bed stops the test, it doesn't fail it.
+# Version 5. ORDER=PLAIN for the short first test.
 # Version 4. Average, fastest and slowest are without T0, which is fixed.
 # Version 3. The time left knows all speed levels.
 #
@@ -8,6 +11,8 @@
 #
 # The order goes through every "from and to" pair of the fitted heads once before any
 # pair comes back: 42 changes with seven heads. Each round is shuffled again.
+# ORDER=PLAIN goes T1, T2 and so on to T6 and T0 instead, so a few changes already use
+# each head equally often: 7 changes for each round.
 #
 # This file is an addition. It changes none of Sovol's files. It is only loaded if
 # the configuration has a [head_torture_test] section (see head_torture_test.cfg).
@@ -17,6 +22,7 @@ import json, logging, os, random, time
 
 T0_EXTRUDER, SHARED_EXTRUDER = 'extruder', 'flexible_extruder'
 MAX_COUNT = 1000
+MAX_ACCEL = 10000.       # mm/s2 for the drives between two changes
 # Seconds for one change before any has been timed
 GUESS = {'fast': 4.2, 'middle': 5.6, 'steady': 10., 'stock': 14.3}
 MOTORS = {'stepper_x': "T0's left-right motor",
@@ -43,6 +49,11 @@ def one_round(heads, start, rng):
             chain.append(stack.pop())
     chain.reverse()
     return chain[1:]
+
+def plain_round(heads, start):
+    # Each head once, from the one after "start"
+    at = heads.index(start) + 1
+    return list(heads[at:]) + list(heads[:at])
 
 def head_list(heads):
     names = ["T%d" % h for h in heads]
@@ -78,6 +89,7 @@ class HeadTortureTest:
         self.save_file = os.path.join(folder, 'head_torture_test.saved')
         self.last = self._read_saved()
         self.stop_reason = None
+        self.plain = False
         self.retry_marks = set()
         self.late = LateCommands()
         self._reset('idle')
@@ -158,18 +170,23 @@ class HeadTortureTest:
                                  " fitted" % (missing[0],))
         count = gcmd.get_int('COUNT', max(1, len(heads) * (len(heads) - 1)),
                              minval=1, maxval=MAX_COUNT)
+        order = gcmd.get('ORDER', 'MIXED').strip().upper()
+        if order not in ('MIXED', 'PLAIN'):
+            raise gcmd.error("ORDER needs MIXED or PLAIN")
         seed = gcmd.get_int('SEED', random.randint(1, 9999), minval=0)
         reason = self._why_not(heads)
         if reason is not None:
             raise gcmd.error("The head change test can't start: %s" % (reason,))
         self.stop_reason = None
         self._reset('homing', count, heads, seed)
+        self.plain = order == 'PLAIN'
         self.level = self._speed_level()
         gcmd.respond_info(
-            "Head change test: %d changes between %s%s, order %d. Homing first."
+            "Head change test: %d changes between %s%s, order %s. Homing first."
             " HEAD_TORTURE_STOP ends it after the current change"
             % (count, head_list(heads),
-               ", speed " + self.level if self.level else "", seed))
+               ", speed " + self.level if self.level else "",
+               "plain" if self.plain else seed))
         self.reactor.register_callback(self._run)
     cmd_HEAD_TORTURE_STOP_help = "End the head change test after this change"
     def cmd_HEAD_TORTURE_STOP(self, gcmd):
@@ -212,7 +229,17 @@ class HeadTortureTest:
             if check:
                 # Here nothing else can come in between the check and the script
                 self._check_free()
-            self.gcode.run_script_from_command(script)
+            try:
+                self.gcode.run_script_from_command(script)
+            except self.printer.command_error as e:
+                # The question about the bed comes before a homing. Nothing has moved
+                # when it ends with "stop" or without an answer, so it is no fault
+                if str(e).startswith("Bed check: stopped"):
+                    raise Stop(self.stop_reason or "the bed isn't clear")
+                if str(e).startswith("Bed check: nobody answered"):
+                    raise Stop(self.stop_reason
+                               or "nobody answered the question about the bed")
+                raise
     def _check_free(self):
         if self.printer.is_shutdown():
             raise Problem("the printer has shut down")
@@ -235,9 +262,18 @@ class HeadTortureTest:
         return ("SET_GCODE_VARIABLE MACRO=_QUICK_CHANGE VARIABLE=testing"
                 " VALUE=%d" % (value,))
     def _drive(self, rng):
-        return "G90\nG1 X%.1f Y%.1f F%d\nM400" % (
-            rng.uniform(*self.x_range), rng.uniform(*self.y_range),
-            self.travel_speed * 60.)
+        # The caller holds the mutex. The limit that was set before comes back
+        run = self.gcode.run_script_from_command
+        accel = self._status('toolhead').get('max_accel') or 0.
+        if accel > MAX_ACCEL:
+            run("SET_VELOCITY_LIMIT ACCEL=%d" % (MAX_ACCEL,))
+        try:
+            run("G90\nG1 X%.1f Y%.1f F%d\nM400" % (
+                rng.uniform(*self.x_range), rng.uniform(*self.y_range),
+                self.travel_speed * 60.))
+        finally:
+            if accel > MAX_ACCEL and not self.printer.is_shutdown():
+                run("SET_VELOCITY_LIMIT ACCEL=%.3f" % (accel,))
     def _home(self):
         self._script("G28\nTURN_OFF_HEATERS\nM400")
         homed = self._status('toolhead').get('homed_axes', '').lower()
@@ -248,15 +284,18 @@ class HeadTortureTest:
         first = 0 if 0 in self.heads else self.heads[0]
         self.to_head = self._head_in_use()
         self.state = 'running'
-        self._script("%s\nG90\nG1 Z%.1f F600\n%s" % (
-            self._testing(1), self.height, self._drive(rng)))
+        self._script("%s\nG90\nG1 Z%.1f F600" % (self._testing(1), self.height))
+        with self.gcode.get_mutex():
+            self._check_free()
+            self._drive(rng)
         if self.to_head != first:
             # Pick up a head of the test first. Not counted
             self._change(first, rng)
         chain = []
         while self.done < self.count:
             if not chain:
-                chain = one_round(self.heads, self.to_head, rng)
+                chain = (plain_round(self.heads, self.to_head) if self.plain
+                         else one_round(self.heads, self.to_head, rng))
             taken = self._change(chain.pop(0), rng)
             self.done += 1
             self.per_head[self.to_head] += 1
@@ -271,14 +310,14 @@ class HeadTortureTest:
         self.put_back = (changer.get('current_nozzle_id')
                          if changer.get('has_nozzle_attached') else None)
         self.retry_marks.clear()
-        script = "_T_INNER T=%d MAP=0\n%s" % (head, self._drive(rng))
         with self.gcode.get_mutex():
             self._check_free()
             self.from_head, self.to_head = before, head
             self.level = self._speed_level()
             begun = self.reactor.monotonic()
             try:
-                self.gcode.run_script_from_command(script)
+                self.gcode.run_script_from_command("_T_INNER T=%d MAP=0" % (head,))
+                self._drive(rng)
             finally:
                 self.retries += len(self.retry_marks)
                 for mark in self.retry_marks:

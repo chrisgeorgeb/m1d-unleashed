@@ -31,7 +31,7 @@ Item {
     readonly property string speed: { var l = ({ fast: "Fast", middle: "Gentle", steady: "Extra Gentle", stock: "Standard", tuned: "Custom" })[String(r.level || "").toLowerCase()]; return l ? "the " + l + " speed" : "the tested speed" }
     readonly property string found: r.state === "passed" ? "The toolheads change correctly at " + speed + "."
         : r.problem ? sentence(T.tools(r.problem)) + (/[.!]$/.test(r.problem) ? "" : ".") : r.state === "stopped" ? "The test did not finish." : weak.length ? "Some changes needed an extra try." : r.late_commands > 0 ? "A board got a command too late." : "The test found a weak point."
-    readonly property bool more: r.state === "passed" && r.count < 500 && !(t.max_count < 500)     // the short test passed: now the long one
+    readonly property bool more: r.state === "passed" && r.count >= 50 && r.count < 500 && !(t.max_count < 500)     // the short test passed: now the long one
     readonly property string advice: r.state === "passed" ? ""
         : r.state === "check" ? (weak.length ? "Clean the dock of " + T.names(weak.map(function(n) { return "T" + n })) + " and remove filament from it. Then do the test again. If it needs extra tries again, select Gentle."
             : "Do the test again. If the result is the same, select Gentle.")

@@ -5,16 +5,20 @@
 # bed scan and the checks work as usual. Toolhead 0 prints one half of each scale, the other
 # toolhead the other half. The lines of toolhead 0 are 0.05 mm further apart, so only one
 # pair of lines meets exactly, and its place shows the difference between the toolheads.
-# After the print, ALIGN_PICK takes the line that matches. ALIGN_APPLY corrects the
-# offsets: only this command changes something. ALIGN_UNDO puts the old offsets back.
+# After the print, ALIGN_PHOTO reads the lines from a photo that a phone sent to this
+# printer (align_read.py does it, in a program of its own). Without a phone, ALIGN_LINES
+# takes the lines that match. ALIGN_APPLY corrects the offsets: only this command changes
+# something. ALIGN_UNDO puts the old offsets back.
 #
 # This file is an addition. It changes none of Sovol's files. It is only loaded if the
 # configuration has an [align_print] section (see align_print.cfg).
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import json, logging, math, os, time
+import json, logging, math, os, subprocess, sys, time
 
 FILE = 'm1d-alignment-test.gcode'
+PHOTO = 'm1d-alignment-photo.jpg'       # in the folder of the print files
+READ_TIME = 120.                        # seconds for one photo, at most
 HEIGHT_1, HEIGHT, LAYERS = .24, .2, 3
 FILAMENT = math.pi * 1.75**2 / 4.
 RETRACT = 1.
@@ -55,6 +59,7 @@ class Writer:
         self.accel = 6000.
         self.seconds = self.used = 0.
         self.part = 0           # which toolhead of the list prints
+        self.later = None       # (seconds, line): a line that waits for its time
     def add(self, *lines):
         self.out.extend(lines)
     def take(self):
@@ -65,6 +70,9 @@ class Writer:
         self.accel = accel
         self.add("SET_VELOCITY_LIMIT ACCEL=%d" % accel)
     def go(self, x, y, z):
+        if self.later is not None and self.seconds >= self.later[0]:
+            self.add(self.later[1])
+            self.later = None
         far = math.hypot(x - self.x, y - self.y)
         if self.z is not None:
             self.add("G1 E-%.1f F1800" % RETRACT, "G1 Z%.2f F1200" % TRAVEL_Z)
@@ -172,7 +180,7 @@ def scales(w, corner, mine):
                       for i in range(0, len(stroke), 2)]
             w.path(points, HEIGHT_1, WIDTH, HEIGHT_1, 20.)
 
-def build(heads, temps, flows, ks, bed, total=None):
+def build(heads, temps, flows, ks, bed, total=None, ends=None):
     # The print file, in pieces, so that the printer never waits long for one. One toolhead
     # after the other does all of its work: as few changes as possible
     patches, cells = layout(heads)
@@ -206,7 +214,9 @@ def build(heads, temps, flows, ks, bed, total=None):
                   "SET_PRINT_STATS_INFO CURRENT_LAYER=1")
         w.add("G92 E0")
         if i + 1 < len(heads):
-            w.add("M104 S%d T%d MAP=0" % (hot[heads[i + 1]], heads[i + 1]))
+            # The next toolhead heats just before its turn. It doesn't wait hot
+            heat = "M104 S%d T%d MAP=0" % (hot[heads[i + 1]], heads[i + 1])
+            w.later = (ends[i + 1] - HEAT_TIME if ends else 0., heat)
         patch(w, patches[h])
         w.add("M106 S0")
         w.limit(2000)
@@ -218,6 +228,9 @@ def build(heads, temps, flows, ks, bed, total=None):
             if n:
                 scales(w, cells[n], h)
                 yield w.take(), w
+        if w.later is not None:
+            w.add(w.later[1])
+            w.later = None
         w.seconds += CHANGE if i + 1 < len(heads) else 0.
     w.add("G1 E-1 F1800", "G1 Z10 F1200", "M106 S0", "END_PRINT",
           "; filament used [mm] = %.1f" % w.used,
@@ -225,6 +238,7 @@ def build(heads, temps, flows, ks, bed, total=None):
           % divmod(int(w.seconds), 60))
     yield w.take(), w
 
+HEAT_TIME = 55.                 # a cold toolhead takes up to 50 s to 220 C
 CHANGE = 32.                    # seconds for a toolhead change with its purge
 AXES = ('x', 'y')
 
@@ -248,9 +262,13 @@ class AlignPrint:
         self.seen = False
         self.before = None      # what the print changes, as it was before
         self.marks = []         # bytes of the file, seconds of the print, part
+        self.photo = {}         # the last photo: state, why
+        self.reader = None      # the program that reads it
+        self.script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                   'align_read.py')
         self.printer.register_event_handler('klippy:ready', self._ready)
-        for name in ('ALIGN_PRINT', 'ALIGN_PICK', 'ALIGN_APPLY', 'ALIGN_UNDO',
-                     'ALIGN_CLEAR'):
+        for name in ('ALIGN_PRINT', 'ALIGN_PHOTO', 'ALIGN_LINES', 'ALIGN_PICK',
+                     'ALIGN_APPLY', 'ALIGN_UNDO', 'ALIGN_CLEAR'):
             self.gcode.register_command(name, getattr(self, 'cmd_' + name),
                                         desc=getattr(self, 'cmd_%s_help' % name))
     def _ready(self):
@@ -328,6 +346,8 @@ class AlignPrint:
         flows = self._list(gcmd, 'FLOWS', heads, self.default_flow, .5, 1.5)
         ks = self._list(gcmd, 'KS', heads, self.default_k, 0., .2)
         bed = gcmd.get_int('BED', self.default_bed, minval=0, maxval=120)
+        self._stop_reader()
+        self.photo = {}
         self.now = {'state': 'making', 'heads': heads, 'bed': bed,
                     'temps': {str(h): int(temps[h]) for h in heads},
                     'offsets': {str(h): self._offsets(h) for h in heads if h},
@@ -354,11 +374,13 @@ class AlignPrint:
     def _write(self, path, *what):
         # Everything in Klipper waits while Python works, so take short pieces.
         # The first time only finds how long the print takes
+        ends = {}
         for text, w in build(*what):
+            ends[w.part] = w.seconds
             self.reactor.pause(self.reactor.monotonic() + .003)
         marks, size = [], 0
         with open(path + '.new', 'w') as f:
-            for text, w in build(*what, total=w.seconds):
+            for text, w in build(*what, total=w.seconds, ends=ends):
                 f.write(text)
                 size += len(text)
                 marks.append((size, w.seconds, w.part))
@@ -407,6 +429,8 @@ class AlignPrint:
         if self.now['state'] != 'printing':
             # Another print starts: this one is gone from the bed
             if state == 'printing':
+                self._stop_reader()
+                self.photo = {}
                 self.now = {}
                 self._save()
                 return self.reactor.NEVER
@@ -447,7 +471,140 @@ class AlignPrint:
                 raise gcmd.error("%s must be from -%d to %d, in halves, or NONE"
                                  % (axis.upper(), LINES, LINES))
             mine[axis] = value
-        self.now = dict(self.now, picks=picks)
+        self._stop_reader()
+        self.now = dict(self.now, picks=picks, sure={}, how='lines')
+        self.photo = {}
+        self._save()
+    # --- a photo ----------------------------------------------------------------
+    cmd_ALIGN_PHOTO_help = "Read the lines from the photo %s" % (PHOTO,)
+    def cmd_ALIGN_PHOTO(self, gcmd):
+        # Returns at once. What comes out is in the status: photo and rows
+        path = os.path.join(self.folder, PHOTO)
+        if self.now.get('state') != 'read':
+            self._forget(path)
+            raise gcmd.error("There is no finished print to read")
+        if self._status('print_stats').get('state') in ('printing', 'paused'):
+            self._forget(path)
+            raise gcmd.error("The photo can't be read: a print is running")
+        if self.reader is not None:
+            raise gcmd.error("The printer reads a photo now")
+        if not os.path.exists(path):
+            raise gcmd.error("There is no photo")
+        # Out of the way, so that the next photo can't change this one
+        mine = path + '.reading'
+        os.rename(path, mine)
+        cmd = [sys.executable, self.script, mine,
+               ",".join("%d" % h for h in self.now['heads'])]
+        if os.path.exists("/usr/bin/taskset"):
+            cmd = ["/usr/bin/taskset", "-c", "3"] + cmd
+        if os.path.exists("/usr/bin/nice"):
+            cmd = ["/usr/bin/nice", "-n", "10"] + cmd
+        try:
+            self.reader = subprocess.Popen(
+                cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL, bufsize=0)
+        except OSError:
+            logging.exception("align_print: align_read.py did not start")
+            self._forget(mine)
+            self.photo = {'state': 'problem', 'why': 'fault'}
+            return
+        os.set_blocking(self.reader.stdout.fileno(), False)
+        self.photo = {'state': 'reading', 'why': ''}
+        text, end = [b""], self.reactor.monotonic() + READ_TIME
+        reader = self.reader
+        def look(eventtime):
+            if self.reader is not reader:       # stopped: another print, or the end
+                self._forget(mine)
+                return self.reactor.NEVER
+            try:
+                text[0] += os.read(reader.stdout.fileno(), 65536)
+            except BlockingIOError:
+                pass
+            if reader.poll() is None and eventtime < end:
+                return eventtime + .2
+            try:
+                text[0] += os.read(reader.stdout.fileno(), 65536)
+            except BlockingIOError:
+                pass
+            self._stop_reader()
+            self._forget(mine)
+            try:
+                answer = json.loads(text[0].decode().strip().split("\n")[-1])
+            except ValueError:
+                answer = {'ok': False, 'why': 'fault' if eventtime < end else 'slow'}
+            self._take_photo(answer)
+            return self.reactor.NEVER
+        self.reactor.register_timer(look, self.reactor.monotonic() + .2)
+    def _forget(self, path):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    def _stop_reader(self):
+        reader, self.reader = self.reader, None
+        if reader is not None:
+            if reader.poll() is None:
+                reader.kill()
+            reader.wait()
+            reader.stdout.close()
+    def _take_photo(self, answer):
+        if self.now.get('state') != 'read':
+            self.photo = {}
+            return
+        if not answer.get('ok'):
+            logging.info("align_print: photo not read: %s", answer)
+            self.photo = {'state': 'problem', 'why': str(answer.get('why'))}
+            return
+        found = answer.get('heads') or {}
+        if not any(v for h in found.values() for v in h.values()):
+            self.photo = {'state': 'problem', 'why': 'lines'}
+            return
+        # A second photo of the same print makes the first one better. What neither of
+        # them shows stays "not read"
+        old = self.now if self.now.get('how') == 'photo' else {}
+        picks, sure = {}, {}
+        for h in self.now['heads']:
+            if not h:
+                continue
+            h = str(h)
+            picks[h], sure[h] = {}, {}
+            for a in AXES:
+                seen = [v for v in (
+                    ((old.get('picks') or {}).get(h, {}).get(a),
+                     (old.get('sure') or {}).get(h, {}).get(a)),) if None not in v]
+                new = (found.get(h) or {}).get(a)
+                if new:
+                    seen.append((float(new[0]) / STEP, float(new[1])))
+                if not seen:
+                    picks[h][a] = sure[h][a] = None
+                    continue
+                weight = [1. / e**2 for _, e in seen]
+                line = sum(v * w for (v, _), w in zip(seen, weight)) / sum(weight)
+                picks[h][a] = round(line * STEP, 2) / STEP
+                sure[h][a] = round(max(.015, sum(weight)**-.5), 3)
+        self.now = dict(self.now, picks=picks, sure=sure, how='photo')
+        self.photo = {'state': 'done', 'why': ''}
+        self._save()
+    cmd_ALIGN_LINES_help = ("The lines that match, all toolheads at once: T1=X,Y T2=X,Y,"
+                            " from -%d to %d. Not given: no difference" % (LINES, LINES))
+    def cmd_ALIGN_LINES(self, gcmd):
+        if self.now.get('state') != 'read':
+            raise gcmd.error("There is no finished print to read")
+        picks = {}
+        for h in self.now['heads']:
+            if not h:
+                continue
+            try:
+                x, y = [float(v) for v in gcmd.get('T%d' % h, '0,0').split(',')]
+            except ValueError:
+                raise gcmd.error("T%d must be two numbers: X,Y" % (h,))
+            if any(not abs(v) <= LINES or v * 2 != round(v * 2) for v in (x, y)):
+                raise gcmd.error("T%d must be from -%d to %d, in halves"
+                                 % (h, LINES, LINES))
+            picks[str(h)] = {'x': x, 'y': y}
+        self._stop_reader()
+        self.now = dict(self.now, picks=picks, sure={}, how='lines')
+        self.photo = {}
         self._save()
     def _results(self):
         # What the picks mean. moved: how far the toolhead prints beside T0
@@ -461,10 +618,13 @@ class AlignPrint:
             for i, a in enumerate(AXES):
                 line = pick.get(a)
                 moved = None if line is None else round(line * STEP, 3)
-                change = moved is not None and abs(moved) > FINE
+                # A photo says how sure it is: what can be zero is no difference
+                sure = ((self.now.get('sure') or {}).get(str(h)) or {}).get(a)
+                change = moved is not None and abs(moved) > max(FINE, sure or 0.)
                 row[a] = {'line': line, 'moved': moved, 'old': round(old[i], 3),
                           'new': round(old[i] - (moved if change else 0.), 3),
-                          'end': line is not None and abs(line) >= LINES}
+                          'end': line is not None and abs(line) >= LINES - .3,
+                          'change': change}
                 row['change'] = row['change'] or change
             out.append(row)
         return out
@@ -501,9 +661,9 @@ class AlignPrint:
                 raise gcmd.error("The offsets of T%d changed after this print. Print"
                                  " it again" % (h,))
             old[str(h)] = list(now)
-            wanted[h] = [v - (r[a]['moved'] if r[a]['moved'] is not None
-                              and abs(r[a]['moved']) > FINE else 0.)
+            wanted[h] = [v - (r[a]['moved'] if r[a]['change'] else 0.)
                          for a, v in zip(AXES, now)]
+        self._stop_reader()
         self._set(gcmd, wanted)
         self.last = {'time': int(time.time()), 'rows': self._results(), 'old': old,
                      'new': {str(h): v for h, v in wanted.items()}, 'undone': False}
@@ -525,6 +685,8 @@ class AlignPrint:
             raise gcmd.error("There is no correction to undo")
         self._set(gcmd, {int(h): v for h, v in self.last['old'].items()})
         self.last = dict(self.last, undone=True)
+        self._stop_reader()
+        self.photo = {}
         self.now = {}
         self._save()
         gcmd.respond_info("The offsets from before the correction are back")
@@ -532,6 +694,8 @@ class AlignPrint:
     def cmd_ALIGN_CLEAR(self, gcmd):
         if self.now.get('state') in ('making', 'printing'):
             raise gcmd.error("The print is running")
+        self._stop_reader()
+        self.photo = {}
         rows = self._results() if self.now.get('state') == 'read' else []
         if rows and all(r['read'] for r in rows):
             # Read, but not corrected: a result too
@@ -557,7 +721,8 @@ class AlignPrint:
                 'left': int(self.marks[-1][1] - done)}
     def get_status(self, eventtime):
         ready = self.now.get('state') in ('read', 'corrected')
-        return {'now': dict(self.now), 'progress': self._progress(),
+        return {'now': dict(self.now), 'photo': dict(self.photo),
+                'photo_file': PHOTO, 'progress': self._progress(),
                 'rows': self._results() if ready else [],
                 'last': dict(self.last), 'can_undo': self._can_undo(),
                 'step': STEP, 'lines': LINES,

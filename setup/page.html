@@ -172,7 +172,7 @@ function reports(s) {
     el("details", {}, el("summary", {}, "Read the details"), el("div", { style: "margin-top:14px" },
       p(el("b", {}, "Why: "), "Reports show which faults happen on other printers, so that they can be corrected."),
       p(el("b", {}, "What: "), "Errors, with the place in the software and the last messages of the log before it, as numbers from a public list. Each install or update, and if it worked. Once a week, that it is in use. Always with our version and Sovol's firmware version."),
-      p(el("b", {}, "Never: "), "File names, pictures, names, passwords, the text of messages and logs, or a number that identifies your printer."),
+      p(el("b", {}, "Never: "), "File names, pictures, names, passwords, or the text of messages and logs."),
       p(el("b", {}, "When: "), "At most once a day, in one message to " + new URL(s.address).hostname + ". The first one goes out soon after the installation, and one after each update. Never during a print. The receiver sees your network address when a message arrives, like every website. The reports are stored without it."),
       p(el("b", {}, "Example: "), "A toolhead could not be picked up."), el("pre", {}, example), el("p", { className: "muted", style: "margin:10px 0 0" }, "The last line is a message of the log: Heater Nozzle_3 set to 220, measured 219.6"),
       p(link("Every field that can be sent", site + "error-and-usage-reports"), ", the source code ", link("on the printer", repo + "add-ons/m1d_report/m1d_report.py"), " and ", link("of the receiver", repo + "receiver/worker.js"), ", and ", link("privacy", site + "privacy"), ".")))],
@@ -217,7 +217,7 @@ function leaving() {
 }
 const failed = { install: "The installation stopped", remove: "The uninstall stopped", backup: "The backup stopped" }
 const worked = { install: "Your M1D is unleashed", remove: "M1D Unleashed is uninstalled", backup: "Your settings are backed up" }
-const next = { install: () => ["Now do the ", link("first tests", site + "install#first-tests"), " with an empty bed. Stay beside the printer for the first print."], remove: () => ["The printer has Sovol's own software and screen again."], backup: () => ["The backup is on the printer. To keep a copy, open the printer's web page, go to Machine, and download m1d-settings-backup.tar.gz."] }
+const next = { install: () => ["The touchscreen now offers a ", link("short test", site + "install#first-tests"), ". Do it with an empty bed. Stay beside the printer for the first print."], remove: () => ["The printer has Sovol's own software and screen again."], backup: () => ["The backup is on the printer. To keep a copy, open the printer's web page, go to Machine, and download m1d-settings-backup.tar.gz."] }
 function done(job, r) {
   document.querySelector("dialog")?.remove()
   const text = r.lines.join("\n"), notes = r.lines.filter(x => x.startsWith("NOTE: "))

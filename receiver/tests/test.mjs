@@ -31,8 +31,8 @@ const mf = new Miniflare({ modules: true, script: readFileSync(here + 'worker.js
 const DB = await mf.getD1Database('DB'), worker = await mf.getWorker()
 for (const s of readFileSync(here + 'schema.sql', 'utf8').replace(/--.*/g, '').split(';')) if (s.trim()) await DB.prepare(s).run()
 let who = 0
-const post = (reports, more = {}, from = '10.0.0.' + (++who % 250) + '.' + who) => mf.dispatchFetch('http://x/v1', { method: 'POST',
-  body: typeof reports === 'string' ? reports : JSON.stringify({ reports }), headers: { 'content-type': 'application/json', 'cf-connecting-ip': from, ...more } }).then(r => r.status)
+const post = (reports, more = {}, from = '10.0.0.' + (++who % 250) + '.' + who, number) => mf.dispatchFetch('http://x/v1', { method: 'POST',
+  body: typeof reports === 'string' ? reports : JSON.stringify({ number, reports }), headers: { 'content-type': 'application/json', 'cf-connecting-ip': from, ...more } }).then(r => r.status)
 const all = async (q, ...b) => (await DB.prepare(q).bind(...b).all()).results
 const day = (back = 0) => new Date(Date.now() - back * 864e5).toISOString().slice(0, 10)
 const daily = () => worker.scheduled({ scheduledTime: new Date() })
@@ -64,12 +64,29 @@ const py = JSON.parse(execFileSync('python3', ['-c', 'import json,sys\nn={"__nam
 const js = await import('data:text/javascript;base64,' + readFileSync(here + 'worker.js').toString('base64'))
 const dated = r => r.day !== day(40) && r.day !== day(-5)
 ok('the same answers as the printer', samples.every((r, i) => js.fits(r) === py[0][i]), samples.filter((r, i) => js.fits(r) !== py[0][i]))
-ok('the same causes and steps', JSON.stringify([...js.CAUSES].filter(c => !['fault', 'update', 'unknown'].includes(c)).sort()) === JSON.stringify(py[1]) && JSON.stringify(js.STEPS) === JSON.stringify(py[2]), py)
+ok('the same causes and steps', JSON.stringify([...js.CAUSES].filter(c => !['fault', 'update', 'test', 'unknown'].includes(c)).sort()) === JSON.stringify(py[1]) && JSON.stringify(js.STEPS) === JSON.stringify(py[2]), py)
 ok('the same fields', Object.entries(py[3]).every(([k, v]) => JSON.stringify(Object.keys(js.FIELDS[k]).filter(n => n !== 'type').sort()) === JSON.stringify(v)))
+
+// The random number
+const numbers = () => all('SELECT * FROM printers ORDER BY number, fault'), N1 = '0123456789abcdef', N2 = 'fedcba9876543210', F = { ...E, error: 'NumberError' }, G = { ...F, where: ['z.py:y:1'] }
+ok('without a number nothing is kept of a printer', !(await numbers()).length)
+await post([F, G, U], {}, undefined, N1); await post([F], {}, undefined, N1); await post([F], {}, undefined, N2)
+ok('the faults of each printer', (await numbers()).map(x => x.number[0] + !!x.fault).join() === '0false,0true,0true,ffalse,ftrue', await numbers())
+for (const n of ['x', 'my secret name!!', 5, N1 + '0', N1.toUpperCase(), { a: 1 }, null]) await post([F], {}, undefined, n)
+ok('a wrong number is left out, its reports count', (await numbers()).length === 5 && (await all("SELECT reports FROM faults WHERE error = 'NumberError' ORDER BY reports DESC"))[0].reports === 10)
+await post([{ ...E, note: 'x' }], {}, undefined, 'aaaaaaaaaaaaaaaa'); ok('no number without a good report', (await numbers()).length === 5)
+await DB.prepare("INSERT INTO printers VALUES ('1111111111111111', '', ?), ('2222222222222222', '', ?)").bind(day(91), day(89)).run()
 
 // GitHub
 await post([{ ...E, cause: 'clog', error: null, where: [] }, { ...I, what: 'failed' }])
 await daily()
+ok('a number goes after 90 days', (await numbers()).filter(x => /^[12]{16}$/.test(x.number)).map(x => x.number[0]).join() === '2')
+await post([F], {}, undefined, N1); await daily()
+const of = made.filter(i => /NumberError/.test(i.title)).sort((a, b) => a.body.includes('on 2 printers') ? -1 : 1)
+ok('an issue tells on how many printers, and what else they have', of.length === 2 && /Seen on 2 printers in the last 90 days\. Also on the same printers: #\d+ \(1\)/.test(of[0].body) && /Seen on 1 printer in/.test(of[1].body), of.map(i => i.body))
+ok('no number goes to GitHub', ![N1, N2, '2222222222222222'].some(n => JSON.stringify(made).includes(n)))
+await DB.batch([DB.prepare("DELETE FROM faults WHERE error = 'NumberError'"), DB.prepare('DELETE FROM seen WHERE id NOT IN (SELECT id FROM faults)'), DB.prepare('DELETE FROM printers')])
+made = made.filter(i => !/NumberError/.test(i.title))
 const issue = made.find(i => /TypeError/.test(i.title))
 ok('one issue for one fault', made.length === 2 && issue.title === 'TypeError in quick_change.py:grab', made.map(i => i.title))
 ok('no issue for a clog, but it is in the overview', /`clog`/.test(made.find(i => /Overview/.test(i.title)).body))
@@ -101,4 +118,30 @@ await DB.prepare("UPDATE notes SET value = ? WHERE name = 'writes'").bind(day(1)
 ok('the next day it goes on', await post([I]) === 204 && (await all("SELECT value FROM notes WHERE name = 'writes'"))[0].value === day() + ' 1', await all("SELECT value FROM notes WHERE name = 'writes'"))
 await DB.prepare("INSERT INTO counts VALUES ('2025-01-01', '0.0.1', 'x', 1)").run(); await DB.prepare("INSERT INTO seen VALUES ('q', '2025-01-01', '0.0.1', '1', '[]', 1, 1)").run()
 await daily(); ok('old totals are deleted', (await all("SELECT * FROM counts WHERE day < '2025-02-01'")).length + (await all("SELECT * FROM seen WHERE day < '2025-02-01'")).length === 0)
+// Logs that an owner sends
+const { gzipSync, gunzipSync } = await import('node:zlib'), { createHash } = await import('node:crypto')
+const S1 = 'a'.repeat(31) + '1', P = gzipSync('M1D Unleashed logs\nall of it\n')
+const sendLogs = (head, packed = P, more = {}, path = '/v1/logs') => mf.dispatchFetch('http://x' + path, { method: 'POST', body: Buffer.concat([Buffer.from((typeof head === 'string' ? head : JSON.stringify(head)) + '\n'), packed]),
+  headers: { 'content-type': 'application/x-m1d-logs', 'cf-connecting-ip': '10.1.0.' + (++who), ...more } })
+const H = { version: '0.1.13', secret: S1, summary: 'M1D Unleashed logs\nstate: failed' }
+const r1 = await sendLogs(H), c1 = (await r1.json()).code, kept = await all('SELECT * FROM logs')
+ok('logs come in and get a code', r1.status === 200 && /^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/.test(c1) && kept.length === 1 && kept[0].code === c1, [c1, kept])
+ok('all of it is kept, and no address', gunzipSync(Buffer.from(kept[0].body)).toString() === 'M1D Unleashed logs\nall of it\n' && !/10\.1\.0/.test(JSON.stringify(kept)) && Object.keys(kept[0]).join() === 'code,day,version,secret,summary,body')
+const poor = []; for (const [h, p] of [['x'], ['null'], [{ ...H, version: 'a' }], [{ ...H, secret: 'x' }], [{ ...H, summary: '' }], [{ ...H, summary: 'é' }], [{ ...H, summary: 'x'.repeat(30001) }], [{ ...H, summary: 3 }], [H, Buffer.from('hello')], [H, Buffer.alloc(0)]]) poor.push((await sendLogs(h, p)).status)
+ok('anything else is refused', poor.every(x => x === 400), poor)
+ok('too long logs', (await sendLogs(H, Buffer.concat([P, Buffer.alloc(340000)]))).status === 413)
+ok('a web page cannot send logs', (await sendLogs(H, P, { 'content-type': 'text/plain' })).status === 415)
+ok('nobody can read logs with the code', (await mf.dispatchFetch('http://x/v1/logs')).status === 405 && (await mf.dispatchFetch('http://x/v1/logs/' + c1)).status === 404)
+const del = (code, secret) => sendLogs({ code, secret }, Buffer.alloc(0), { 'content-type': 'application/json' }, '/v1/logs/delete').then(r => r.status)
+ok('only that printer can delete them', await del(c1, 'b'.repeat(32)) === 204 && (await all('SELECT code FROM logs')).length === 1 && await del(c1, 'x') === 400 && await del(c1, S1) === 204 && !(await all('SELECT code FROM logs')).length)
+await DB.batch(Array.from({ length: 40 }, (_, i) => DB.prepare("INSERT INTO logs VALUES (?, ?, '0.1.13', 'x', 'x', x'00')").bind('F' + i, day())))
+ok('at most 40 in a day', (await sendLogs(H)).status === 503)
+await DB.batch([DB.prepare("UPDATE logs SET day = ? WHERE code = 'F1'").bind(day(31)), DB.prepare("UPDATE logs SET day = ? WHERE code = 'F2'").bind(day(30))]); await daily()
+ok('logs go after 30 days', (await all("SELECT code FROM logs WHERE code IN ('F1', 'F2')")).map(x => x.code).join() === 'F2'); await DB.exec('DELETE FROM logs')
+
+// A test that failed
+await DB.exec('DELETE FROM faults')
+const T = { ...E, cause: 'test', error: 'head_limit_test', where: [], log: ['aaaaaaaa 1', 'bbbbbbbb 2'] }, tests = () => all("SELECT * FROM faults WHERE cause = 'test'")
+await post([T, { ...T, log: ['aaaaaaaa 5', 'bbbbbbbb 6'] }, { ...T, log: ['cccccccc 1'] }])
+ok('each different result of a test is kept once', (await tests()).map(x => x.reports).sort().join() === '1,2', await tests())
 await mf.dispose(); gh.close(); console.log(bad ? bad + ' FAILED' : 'ALL OK'); process.exit(bad ? 1 : 0)
