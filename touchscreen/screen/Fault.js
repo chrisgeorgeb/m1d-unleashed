@@ -83,6 +83,7 @@ var stops = [
     [/Move out of range/, "A move was out of range", "The file moves a toolhead outside the area that the printer can use.", ["Make sure that the slicer uses the M1D printer profile.", "Slice the model again."]],
     [/Extrude below minimum temp/, "The nozzle was too cold", "The printer does not push filament through a cold nozzle.", ["Make sure that the file sets a nozzle temperature.", "Slice the model again."]],
     [/M112|emergency stop|webhooks request/i, "The emergency stop was used", "", ["Make sure that the toolheads can move freely.", "Touch Restart. Then open Control and touch Home axes."]],
+    [/Heater \S*chamber\S* not heating at expected rate/i, "The chamber did not heat correctly", "", ["Let the printer become cool.", "Close the door and the lid.", "Look at the heater and sensor wires.", "Touch Restart. Then open Control and touch Home axes."]],
     [/Heater (\S+) not heating at expected rate/, "$1 did not heat correctly", "", ["Let the printer become cool.", "Look at the heater and sensor wires.", "Touch Restart. Then open Control and touch Home axes."]],
     [/ADC out of range/i, "A temperature was out of range", "The printer stopped. The cause could be a heater, a sensor or a wire.", tooHot, null, true],        // without the name of the sensor
     [/(?:MCU|Heater) .*(?:sensor|thermistor)/i, "A temperature sensor does not work correctly", "", ["Look for a loose plug or a broken sensor wire.", "Touch Restart. Then open Control and touch Home axes."]],
@@ -92,7 +93,7 @@ var stops = [
     [/^The printer restarted$/, "The printer restarted", "This print cannot continue.", ["Remove the print from the bed.", "Start the print again from Files."]],
     [/not connected|startup/i, "The printer software does not run", "", ["Wait one minute.", "If this page stays, touch Restart."]]
 ]
-function heater(name) { return name === "heater_bed" ? "The bed" : name === "extruder" ? "The T0 nozzle" : /Nozzle_(\d)/.test(name) ? "The T" + /Nozzle_(\d)/.exec(name)[1] + " nozzle" : name }
+function heater(name) { return name === "heater_bed" ? "The bed" : name === "extruder" ? "The T0 nozzle" : /Nozzle_(\d)/.test(name) ? "The T" + /Nozzle_(\d)/.exec(name)[1] + " nozzle" : /chamber/i.test(name) ? "The chamber" : name }
 // "Sensor 'heater_generic Nozzle_3' temperature 330.2 not in range -273.150:325.000"
 function part(name) {
     var n = /Nozzle_(\d)/.exec(name)

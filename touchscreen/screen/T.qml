@@ -3,10 +3,11 @@ import QtQuick 2.12
 
 // Every colour, and small helpers shared by every page
 QtObject {
-    readonly property string version: "65"
+    readonly property string version: "65.1"
 
     // Light mode, or one of the dark sets. Another one shows at once.
     property string set: "black"
+    property bool box: false        // the printer has a chamber heater. Without one no text names the chamber or its fans
     readonly property var sets: [["black", "Black"], ["blue", "Blue"], ["grey", "Grey"]]
     readonly property var common: ({ ok: "#5bd898", hot: "#ffbd73", bad: "#ff7a70", stop: "#d12f2f", stopDown: "#a02424", okBack: "#0f5a37", okText: "#c4ffe0",
                                      shade: "#d8000000", shadeMore: "#ec000000", hollow: "#121518", frame: "#8b949d", faded: "#66727f", timeTint: "#a5dbff" })
@@ -189,7 +190,7 @@ QtObject {
         [/^Checking the head heights/, "Checking the toolhead heights", "bed"], [/^Measuring where the heads sit/, "Measuring where the toolheads sit", "tips"],
         [/^Tuning a heater/, "Tuning a heater", "heat"], [/^Clearing T(\d) after a clog/, "Clearing the blocked nozzle of T$1", "out"],
         [/^Cleaning T(\d)/, "Cleaning T$1", "clean"], [/^Cleaning/, "Cleaning the nozzle", "clean"],
-        [/^Heating T(\d)/, "Heating T$1", "heat"], [/^Heating the bed/, "Heating the bed", "warm"], [/^Heating the (nozzle|head)/, "Heating the toolhead", "heat"],
+        [/^Heating T(\d)/, "Heating T$1", "heat"], [/^Heating the bed/, "Heating the bed", "warm"], [/^Heating the chamber/, "Heating the chamber", "warm"], [/^Heating the (nozzle|head)/, "Heating the toolhead", "heat"],
         [/^Cooling T(\d)/, "Cooling T$1", "cool"], [/^Cooling/, "Cooling", "cool"],
         [/^Loading T(\d)/, "Loading T$1", "in"], [/^Unloading T(\d)/, "Unloading T$1", "out"],
         [/^(?:Pushing (?:out|more|old)|Extruding).*T(\d)/, "Extruding from T$1", "in"], [/^(?:Pushing|Extruding|Feeding)/, "Extruding filament", "in"], [/^(?:Pulling|Retracting|Winding)/, "Retracting filament", "out"],
@@ -262,7 +263,7 @@ QtObject {
         [/^please wait, home all/i, "Homing"],
         [/^(Pause or exit|Exit) printing first/i, "Not during a print."],
         [/^OTA upgrade unavailable while printing/i, "No update during a print."],
-        [/^Chamber heating module not installed/i, "This printer has no chamber heater."],
+        [/^Chamber heating module not installed/i, "This part is not installed."],
         [/^(Cannot enter in current state|The current status does not allow)/i, "This is not possible now."],
         [/^(Save|Setup) failed/i, "The change was not saved. Try again."]
     ]
@@ -289,7 +290,7 @@ QtObject {
     // The printer's own names of the fans
     function fanName(n) {
         var m = /^Nozzle_fan_([1-6])$/i.exec(n)
-        return m ? "The nozzle fan of toolhead " + m[1] : ({ extruder_fan: "The nozzle fan of toolhead 0", fan0: "The part fan of toolhead 0", fan1: "The part fan of toolheads 1 to 6", fan2: "The auxiliary fan", fan3: "The exhaust fan" })[n.toLowerCase()] || ""
+        return m ? "The nozzle fan of toolhead " + m[1] : ({ extruder_fan: "The nozzle fan of toolhead 0", fan0: "The part fan of toolhead 0", fan1: "The part fan of toolheads 1 to 6", fan2: box ? "The chamber fan" : "An optional fan", fan3: box ? "The exhaust fan" : "An optional fan" })[n.toLowerCase()] || ""
     }
     function plain(text) {
         var t = String(text || "").replace(/^\s*(!+|##)\s*/, "").trim()

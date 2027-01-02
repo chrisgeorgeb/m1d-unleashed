@@ -72,6 +72,7 @@ class NozzleFans:
         self.mode, self.is_saved, self.problem = 'sovol', True, None
         self.heads, self.care, self.care_fans = [], None, None
         self.head_time = None
+        self.chamber = None         # the heater of the M1D Advanced
         self.test, self.test_text, self.test_part = None, "", 0.
         self.result = {'ok': None, 'text': ""}
         self.gcode.register_command('NOZZLE_FANS', self.cmd_NOZZLE_FANS,
@@ -86,6 +87,7 @@ class NozzleFans:
             fan, heater = lookup(fan_name, None), heaters.get(heater_name)
             if heater is not None and hasattr(fan, 'fan_speed') and fan.fan_speed:
                 self.heads.append(Head(i, heater, fan))
+        self.chamber = heaters.get('chamber_temp')
         self.care = lookup('head_care', None)
         self.changer = lookup('nozzle_changer', None)
         self.toolhead = lookup('toolhead')
@@ -120,12 +122,17 @@ class NozzleFans:
         return used
     def _lowest(self, h):
         return min(h.normal, self.min_speed if h.floor is None else h.floor)
-    def _need(self, h, temp, target, in_use):
+    def _air(self, eventtime):
+        # A heated chamber makes the air around the heads warmer than usual
+        if self.chamber is None:
+            return AIR
+        return max(AIR, *self.chamber.get_temp(eventtime))
+    def _need(self, h, temp, target, in_use, air=AIR):
         # Air flow in proportion to the heat is more than the heat break needs: the
         # cooling falls slower than the fan speed
         hot = max(temp, target)
-        need = h.normal * ((hot - AIR) / (REF_TEMP - AIR)
-                           * (REF_SOFT - AIR) / (soft_point(h.filament) - AIR))
+        need = h.normal * ((hot - air) / (REF_TEMP - AIR)
+                           * (REF_SOFT - AIR) / max(1., soft_point(h.filament) - air))
         low = self._lowest(h)
         if in_use and hot > HOT:
             low = max(low, h.normal * self.printing)
@@ -174,7 +181,8 @@ class NozzleFans:
             if h.running_since is None:
                 h.running_since = eventtime
             temp, target = h.heater.get_temp(eventtime)
-            need = self._need(h, temp, target, h.number in used)
+            need = self._need(h, temp, target, h.number in used,
+                              self._air(eventtime))
             if (h.blocked or h.unsure
                 or eventtime < h.running_since + FULL_SPEED_TIME):
                 need = max(need, h.normal)

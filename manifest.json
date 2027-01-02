@@ -1,5 +1,5 @@
 {
- "version": "0.1.11",
+ "version": "0.1.12",
  "order": [
   "bed_power",
   "optional_fans",
@@ -55,6 +55,7 @@
   "vibration_test",
   "spaghetti_watch",
   "print_ahead",
+  "chamber_heat",
   "everyday_options",
   "speed_limit_test",
   "maintenance",
@@ -71,7 +72,7 @@
     "bed_power.cfg"
    ],
    "sha256": {
-    "bed_power.cfg": "2231ad453966e822bcd497e05d89b8da3961178265dace5bb61395cda00b4d91"
+    "bed_power.cfg": "f067b76c2554307de1918af252ec80d6306087a1bd986e450f2a5cc2959646be"
    }
   },
   "optional_fans": {
@@ -81,7 +82,7 @@
     "optional_fans.cfg"
    ],
    "sha256": {
-    "optional_fans.cfg": "ed98d5f3b80f95f652cadee8c9b944e7a26e69539176a2023778f2d0cf0f6fd8"
+    "optional_fans.cfg": "33c60bd7b4085a3f951184fddc34aa08be8d1e5dd619efdaf1440dd206135b40"
    }
   },
   "filament_check": {
@@ -91,7 +92,7 @@
     "filament_check.cfg"
    ],
    "sha256": {
-    "filament_check.cfg": "6888c12b1ef52ee47055671627e40a99eb324e100cc7cfa4531a2a1c31405984"
+    "filament_check.cfg": "8492055e5fe97f7e9a3305fff079bd857cc453c0df5fdab475172127fc575c07"
    }
   },
   "flow_check": {
@@ -101,7 +102,7 @@
     "flow_check.cfg"
    ],
    "sha256": {
-    "flow_check.cfg": "eb6af1030b670d75e67127cde9d8dc041c38ca75aeebcc45aa27783f6c5705ff"
+    "flow_check.cfg": "0de6591497eef649ed289138ed5ea9efd46f1d81b5f89a6adbecedba77349b16"
    }
   },
   "faster_swap": {
@@ -111,7 +112,7 @@
     "faster_swap.cfg"
    ],
    "sha256": {
-    "faster_swap.cfg": "8252db2816ec79e0744d8b2db12d50e0af7ef1d8c8aec6065ac1c34190115717"
+    "faster_swap.cfg": "75fc4fb6abdedd164cef49b3a164923fb15106d5383fbc317d056625aa3f852a"
    }
   },
   "quick_change": {
@@ -122,7 +123,7 @@
     "quick_change.py"
    ],
    "sha256": {
-    "quick_change.cfg": "54f79d5d372d7784c56f6b71f01678dc9f7fee3c1506f43ca2cd35019adf27de",
+    "quick_change.cfg": "4f54f65d8243dfa6750d422361e88d0728277130d2e2badeb7abf32519011f30",
     "quick_change.py": "0f392dacea84de690796899d5d12bf530c690bed7f09f8ac8b5d1849a96ed22a"
    }
   },
@@ -136,7 +137,7 @@
     "heads_loaded"
    ],
    "sha256": {
-    "load_preheat.cfg": "a832e676eac8f8027e0f248306dc70a8fe4fdab3c0874f80afd921a091ead8a8"
+    "load_preheat.cfg": "62e2105e16ffe8de1b6fe77323a9600b1c25af3279a39f2d2e5004585d524b20"
    }
   },
   "warm_first_head": {
@@ -146,7 +147,7 @@
     "warm_first_head.cfg"
    ],
    "sha256": {
-    "warm_first_head.cfg": "1b8c844e284f9db8f6f7ae0b5a30c629367eda51053894fdce4acd9aa8e22956"
+    "warm_first_head.cfg": "703ad7090090f49679b2c650c67b51cab76977f6593eae086eeaa5dc330c9963"
    }
   },
   "heater_limits": {
@@ -157,7 +158,7 @@
     "heater_limits.py"
    ],
    "sha256": {
-    "heater_limits.cfg": "732b872303121fd9830be01761e18c030ad22cbdc2dda77282bc56786c956ab6",
+    "heater_limits.cfg": "31e7c7ed7211d4f5f986876b2b3cdb6c0a3142ddc04dab6c440e91e5ea9c2fff",
     "heater_limits.py": "ca198aee65d509cf5860231fd7820b94664c15a68b9a70e913a16b5635b509cf"
    }
   },
@@ -169,7 +170,7 @@
     "steady_zero.py"
    ],
    "sha256": {
-    "steady_zero.cfg": "bfc9ce999be47a9beda03d6a03b13c632dd7bc7fd43840d8fe99e62ee5c722a2",
+    "steady_zero.cfg": "0cee2eb889cb9840f22bc33938bf0e2e11aaa18592cf9818973684b7437e6e99",
     "steady_zero.py": "acc25ebf4093dff5aaf8d5283b8891f448c1b735fd463ea16cd58a06434c6621"
    }
   },
@@ -181,7 +182,7 @@
     "head_care.py"
    ],
    "sha256": {
-    "head_care.cfg": "52059f03797f680dba150b829fb501c511e57c6bb2ebcb0bc409effabb51e793",
+    "head_care.cfg": "60959010d5aa3faab7a287f6efbf9df70dd8d7f06c7c9a92d5a1cb39dd44cac3",
     "head_care.py": "319d07081b9af9c4c57efdbf09c776daf082a2334f0eed15291f676bc2ae7a5e"
    }
   },
@@ -193,7 +194,7 @@
     "cold_check.py"
    ],
    "sha256": {
-    "cold_check.cfg": "1a3f30776353cf3e3f0b4aadd409bb21b8b9aee9d53c230daa18a85e56dd0045",
+    "cold_check.cfg": "f06c3236f268e8f109dc09f4dd7bb5c6a6bfce9032db872aee193b0f4f06943b",
     "cold_check.py": "e0f1cc649ec9c3d180b97a920ca4bf3a1b7a35498bf2152b2bd45d862b162632"
    }
   },
@@ -204,7 +205,7 @@
     "head_height_check.cfg"
    ],
    "sha256": {
-    "head_height_check.cfg": "b28940c26e46a296b6a96df591d9e185331aec86f946d5b7b0515952da932fb5"
+    "head_height_check.cfg": "e5ff91fc19c107de2e95bf23d4cf12255651a6b6c159367eebb03e33b1adbda7"
    }
   },
   "t0_feed_watch": {
@@ -215,7 +216,7 @@
     "t0_feed_watch.py"
    ],
    "sha256": {
-    "t0_feed_watch.cfg": "f7edd8dd802186f86d18d1cd0e1d8cb47a4a2d58e7eb059eba9ee8f2622cc85a",
+    "t0_feed_watch.cfg": "9d8212d5b03547503d96edb5079da734ca06cdc160b168d335c4484466bedbe2",
     "t0_feed_watch.py": "ad69e1ce80348d4b850038cd0c55ae94930ef3cd9dc09da86d06473c0888dd89"
    }
   },
@@ -227,7 +228,7 @@
     "plain_messages.py"
    ],
    "sha256": {
-    "plain_messages.cfg": "8ee594a17d8106712efcfb2a73102709ffa5881130206bf98828ef6ab350c5d8",
+    "plain_messages.cfg": "b71a87d2ad6a90315495dc6cdd8a8ee89499157f2fe65f08f8339ff1cfab66d0",
     "plain_messages.py": "141dfb1b6ad593734fab5a40b6112dcf53f365f0cda267e81a4f91eb0a139c16"
    }
   },
@@ -242,7 +243,7 @@
     "motor_time.saved"
    ],
    "sha256": {
-    "quick_home.cfg": "fb8eeb797d37ed8ff86686823b5b7e54efb0172a4d644e575c099e52f1cb83a5",
+    "quick_home.cfg": "e3c2f858ee14fa8ace2325ff7c4bdf174b1ef9a6ff20a36d029dd148015bdeac",
     "quick_home.py": "c1e004378daebd9fc1951db68fd2b086abadddf7b2e1c7282948f9af118d0d6b"
    }
   },
@@ -253,7 +254,7 @@
     "stay_cold.cfg"
    ],
    "sha256": {
-    "stay_cold.cfg": "8fd108d1c5c39e1134ca17b007cd64145db03dc6ea565d55c83d129ac5aa224f"
+    "stay_cold.cfg": "07f230385af04066a53198ae822585c4211c4a5d0963daecf25756a5b68d5a6c"
    }
   },
   "quiet_filament_check": {
@@ -263,7 +264,7 @@
     "quiet_filament_check.cfg"
    ],
    "sha256": {
-    "quiet_filament_check.cfg": "f7822eae66e17145bcfa948b26256aa98a60037fdc8e291335b4b7427bd63bbf"
+    "quiet_filament_check.cfg": "ca467922c8f922ff12c2f821a3ec1adb948e375c2aaa1af09095d6c4b5de06b0"
    }
   },
   "print_guard": {
@@ -274,7 +275,7 @@
     "print_guard.py"
    ],
    "sha256": {
-    "print_guard.cfg": "623b0a80ef67dc702dfe5010c6a9f782f9268de5d65bcdfcf1c17d3fc82596d7",
+    "print_guard.cfg": "964bbe1a0326702ae8f8c47f3c1c4dad5a0a073c6e73d781018efc5bc4ac79e8",
     "print_guard.py": "36583b1be3b34c0be6797897d1233414d8fd3100f76e69f5aac8dca1407cedce"
    }
   },
@@ -286,7 +287,7 @@
     "skip_object.py"
    ],
    "sha256": {
-    "skip_object.cfg": "daddcf0179a14afb9f6c0db2f51a0033c033ddb1a6ce2f0b882e27aa6d638aca",
+    "skip_object.cfg": "3f30f85cd57255ed996ee5b0588ffbaed0fa6ed06b737089e6292fa64593356f",
     "skip_object.py": "3b280d765e8a41fd9416e835773f7c08818c54b3d6dfb1b3c3ddfc217b05228f"
    }
   },
@@ -298,7 +299,7 @@
     "home_again.py"
    ],
    "sha256": {
-    "home_again.cfg": "f812ff8da15b7fca8bf59b43c4c0e8d926e1ca08c3bb18a5262e25f19501fff5",
+    "home_again.cfg": "e8b73a1aca388b1dab3cba76406eecf1bea19ae49c559b0263a57b2b559a1eb3",
     "home_again.py": "0f3c58825efedd04728f5f27e56b019137b9ad850d1159179dddb7d057aaf41c"
    }
   },
@@ -310,7 +311,7 @@
     "save_wait.py"
    ],
    "sha256": {
-    "save_wait.cfg": "61f103b2f5634ee437ad6d90bfaf388f736c45cd50e801a4da467247ae7fa235",
+    "save_wait.cfg": "54b0444b3c3bf9691a5b1d871084d02c38f12f5b36fa53f9d11b6a682cce41fc",
     "save_wait.py": "b6c34b2a942e674087e267139d4cec4486abaaf8b9c246546d5b2d8dfbe8227f"
    }
   },
@@ -322,7 +323,7 @@
     "normal_priority.py"
    ],
    "sha256": {
-    "normal_priority.cfg": "acceba639a6c80f2afff6db9b5a6a658e30429b00fe786c300aaf93bc8257af6",
+    "normal_priority.cfg": "4ad36f0fc4dccd53310ccc1f9b858c19e1a8f0b2394a78ae817c31968f00a934",
     "normal_priority.py": "40722f53024b6d74f511cc03216aad3348ab6ac09fce0145dc6a24a1115d275f"
    }
   },
@@ -334,7 +335,7 @@
     "ready_pause.py"
    ],
    "sha256": {
-    "ready_pause.cfg": "5fd52840cebca33381c1f2728984d9f9ba270bf8b13acef3f3ebdb3611d35446",
+    "ready_pause.cfg": "b4401af1556bae90aa338aba4e189c7471f5b6f62e5d9ae9ef1b45046c31c250",
     "ready_pause.py": "45fd2f7218235d6cdecc51b956aca67cc4815ecd2fb0c8b09e03d31580a6b953"
    }
   },
@@ -346,7 +347,7 @@
     "links_first.py"
    ],
    "sha256": {
-    "links_first.cfg": "c94309c0ab1e42f9cd754f58aad0d41c401edd6b1c77077984c3dd478b4d2e9f",
+    "links_first.cfg": "5827169e69cf3468c653f5df882668b037247f6e53b728446f86acac51158082",
     "links_first.py": "a02dc5f85fa6401e348adadeea47a69b2e707796ff61ac03bf4d6f4a1776eda4"
    }
   },
@@ -364,7 +365,7 @@
     "../bed_check/answers.npz"
    ],
    "sha256": {
-    "bed_check.cfg": "9e9ee8c50c77caa5991c7c71f469b39face797012e36499cd5f13a27f62fd0d5",
+    "bed_check.cfg": "3456878d0d01288f1d206ac8562c2aa82aca20774180b8c4e3aa8678711d7828",
     "bed_check.py": "873609bb2e9185e74060ee69a7de9705a879302baca7731eb2a4e0c41b4e3f23",
     "bed_check_model.onnx": "b46941d40ef2254313be2966ed42b2af880c116abd0ceab9a0aa2f4aa276d8ed",
     "bed_check_start.npz": "f0a01025f8bbdec43619ee9967ae59ab4bdc09fc1058ae514d3fc9fea287a1d9"
@@ -381,7 +382,7 @@
     "one_job.py"
    ],
    "sha256": {
-    "one_job.cfg": "a1b09884e3c5e8f7770e5ee8c43934999a750cde082041978be865dc823e3b4a",
+    "one_job.cfg": "a3407bd65375c88f5b95e0e67997e7f4df056f6472d5d3e13679f4e551fb7001",
     "one_job.py": "12b8e050454f2dfff322210d94cb831091417230b8baf57591f8476003b01914"
    }
   },
@@ -396,7 +397,7 @@
     "m1d-settings-backup.tar.gz"
    ],
    "sha256": {
-    "upgrade_backup.cfg": "8f37374c0354a75c9d44dd8e53af91811dec92768ad3a75da25ed85101a2c0fe",
+    "upgrade_backup.cfg": "f1bcdc45483345ff297675be1a8df5cf92be92f939b067f42a1e9ff4c226c4c4",
     "upgrade_backup.py": "497d47a02fb8208e50b92301c8edadb2235dc60955bcb619d9ec23ca5c3fdca9"
    }
   },
@@ -461,7 +462,7 @@
     "head_change_tuned.saved"
    ],
    "sha256": {
-    "head_change_speed.cfg": "f1ad5d4bd370f6332ccad88ffdce41671097bd37a739ccadb657a5c817b25e42",
+    "head_change_speed.cfg": "a77550fc188cdb3aef47476a320e9fcc96685639362038f55be2df981c864439",
     "head_change_speed.py": "1eea31d6b802e1a68977fdb39709e680dba16ed93473ce6cf0d00edd56c9bf82"
    }
   },
@@ -611,7 +612,7 @@
    },
    "old_name": "phase_correction",
    "sha256": {
-    "noise_cancelling.cfg": "03173ca5fbbbf62a6f808251b7b5ab0ce483e9d2421d5992af657e6baa368976"
+    "noise_cancelling.cfg": "7cb2b7a0aad9357ddf35648322e95cbcb752791763187b1b11211a9de638143f"
    }
   },
   "head_torture_test": {
@@ -625,7 +626,7 @@
     "head_torture_test.saved"
    ],
    "sha256": {
-    "head_torture_test.cfg": "bf074c58c1332c7a4ab3a9c9727cfff8756aea73d060db905335dd19c661e0d5",
+    "head_torture_test.cfg": "25df99f68439ceeb69f2aad8df75415c55e410caff7b1e9044e4a849d96d09fc",
     "head_torture_test.py": "85aadb11008bfb368d5627c909f72c8ce8992a469b10346a647b2aa9ed341bb8"
    },
    "uses": []
@@ -641,7 +642,7 @@
     "head_change_stats.saved"
    ],
    "sha256": {
-    "head_change_stats.cfg": "bca4a207b92141c49f953ae239621cacf3ec8b24a8712947d69ba37d1189efaf",
+    "head_change_stats.cfg": "15caca1aa62744268c7c7067326837f5fc1cbc7d5bea44855e50271952461f6d",
     "head_change_stats.py": "b90de35e2dc06399ff768b9c463b3c46a8cc9585daa24313d16536dd7726f3e6"
    },
    "uses": []
@@ -654,7 +655,7 @@
     "file_heads.py"
    ],
    "sha256": {
-    "file_heads.cfg": "5a9a4a8b6707ce3a7c9f1d336fad7c9a1dd91a5e2ec489cc69acb5900c1f2da0",
+    "file_heads.cfg": "f8aec0b553ef7f4000f80b99641189c02e9d394176c144950006d03aab5f959a",
     "file_heads.py": "06ba7416012ff387568feb785c2c28fc8ddce5b674871adc2cddedc3e1a1e242"
    },
    "uses": []
@@ -673,8 +674,8 @@
     "head_limit_test.saved"
    ],
    "sha256": {
-    "head_limit_test.cfg": "1cba0c2eb8fe1c34e7a51ab0e7a6e9c601e35c2e85d717839c5a66d91b055e2a",
-    "head_limit_test.py": "6ba7b7e1bd1bce9bd7f6266a40dcfa006a8169fdd710cb3e6293a4099e42b334"
+    "head_limit_test.cfg": "f2a126bf19bcdde7e950ad640ddb81b878472f6afc203747d4725125873dd01b",
+    "head_limit_test.py": "a9dff2b2f3e5ad6c27c768deb5f1f9d1ad3c29d6d40f61fdf1f1ddfa74f95301"
    },
    "uses": []
   },
@@ -689,7 +690,7 @@
     "head_dock_check.saved"
    ],
    "sha256": {
-    "head_dock_check.cfg": "4ab032566a40f3ad71b1cfa97de5423dad60e00c7da45f4ffb3520f0fa1e9e5e",
+    "head_dock_check.cfg": "63b7e1950bf6289e946a24e6b55c31cd54ca5f5fd42b79274ce217bd2b77aecf",
     "head_dock_check.py": "ba936ca982556718e161491b7bcba7e0650b530fbea3da7fbdf9c045aae25592"
    },
    "uses": [
@@ -708,7 +709,7 @@
     "filament_steps.saved"
    ],
    "sha256": {
-    "filament_steps.cfg": "6aab61321db3c923342501bf529cf9a3618ed2f6d5898e39db261130f0c7ba54",
+    "filament_steps.cfg": "7aa9b5f6d199a79e2c5b95d21fbe5b931a4bebef60b770b1f00b41ebb98e48a7",
     "filament_steps.py": "d1b55783e6fa9d1cddf164d1d784a07f1210118a2a06786e16839900b2b3edaa"
    },
    "uses": [
@@ -728,7 +729,7 @@
     "filament_steps"
    ],
    "sha256": {
-    "cold_pull.cfg": "e9d46f5da2c22b5c4d1b267ec1cc84e6fd92f63dd5ec2795e0e0013ebd5bd2c4",
+    "cold_pull.cfg": "7757774e6ea195ae95bcc20a6e82e69b86762025e354e3cab7ff272ebac61fee",
     "cold_pull.py": "d20288ec3d13ef4b52af112628cc8b633208185968e6db4c9c1419e5281b776b"
    },
    "uses": []
@@ -745,7 +746,7 @@
     "offset_runs.saved"
    ],
    "sha256": {
-    "offset_runs.cfg": "013c4b6cdb4c448de851536d6f776c7bd4bc7d89b5fe07ab4048538ea3e30494",
+    "offset_runs.cfg": "d7a321f45da14c77dac73bc1dd41d158e3b00b0b1ea776853e974bc75a156179",
     "offset_runs.py": "12f03383ee2354b1e543cb93786c8ae8c2e85f84d8bd85d53f3fe0f2155ccdaf",
     "offset_runs_fit.py": "a28d9ce71a522565e7ce01e9020c4cec195b94ebd707e73078c1fb1388850eb2"
    },
@@ -765,7 +766,7 @@
     "../gcodes/m1d-alignment-test.gcode"
    ],
    "sha256": {
-    "align_print.cfg": "fa9f6df9220db46e3e0ecda0e922c4bf935da46b74a2b2b3fb2546d3e01841fa",
+    "align_print.cfg": "4049f8a7c11cdf4ae069a05aebd30458236a6e4f46598e1791e3940017b31ca9",
     "align_print.py": "a5c081aaf1774bb27d74ad2730180441d753c1efabf649b58c51384a0ad0be3a"
    },
    "uses": []
@@ -778,7 +779,7 @@
     "print_adjust.py"
    ],
    "sha256": {
-    "print_adjust.cfg": "b7a6d81b32c53de1f5109d4cc41a4fb4d2bb9f566f61b3fb9a0a22977f569b9c",
+    "print_adjust.cfg": "728cf3da43bea5fac680c5694c84cc432cb1e9c8809043edce6e6c5fbeef09bd",
     "print_adjust.py": "f874963dd4ed9c4969f190a2082723e82577d51b194e47336f93d44cdf59de76"
    },
    "uses": [
@@ -796,7 +797,7 @@
     "purge_place.saved"
    ],
    "sha256": {
-    "purge_place.cfg": "91f47d4ae322b8e5f3d8aa63834387fb799aab70cf86cdb891af8b75f1a35a55",
+    "purge_place.cfg": "fbe3c06507e757974a7b128fb2becfef9dcc82079c8b6ccf28f8b1d8f3ddc92a",
     "purge_place.py": "c28e421009b0c8175177eeff2504786ee9759240287ec389d457a9b7ca13d65c"
    },
    "uses": [
@@ -815,8 +816,8 @@
     "nozzle_fans.saved"
    ],
    "sha256": {
-    "nozzle_fans.cfg": "56272ddc98cf84525ae0f4893f059670bebb830e7da254e2480ebab0f3f4724d",
-    "nozzle_fans.py": "aa8674474fec86b6a9a7ddb4b83ca5ef32ec95dcb5dfcc4e0e2c9d4cbb7554dd"
+    "nozzle_fans.cfg": "917870577f848f8b3f115826f442b78b21e9e22f44545b7dd9fda4a33b909653",
+    "nozzle_fans.py": "0dc2a614050a6e7cf0e6dc704798a95e7abe64f6085733d89dd9b3f854ff48fb"
    },
    "uses": []
   },
@@ -828,7 +829,7 @@
     "quick_light.py"
    ],
    "sha256": {
-    "quick_light.cfg": "96557040b792ccfcdc3a1bcf58b3085f2f6d8cb9ad453bf5af36a298769a9a4b",
+    "quick_light.cfg": "036e6e7980ae434cc4c6e6ecbdfec17397a9a9c9ea49a6a30cae776186723e02",
     "quick_light.py": "1265c0154dab9a6aba53ba97e13685fa752d355a75dce41458d8c880d90d4e04"
    },
    "uses": [
@@ -848,7 +849,7 @@
     "../gcodes/m1d-k-test.gcode"
    ],
    "sha256": {
-    "flow_test.cfg": "d254fe01c66f09db5ffefea5bdd89ff33a547a917b9503bf50a8cf79acef7885",
+    "flow_test.cfg": "4b208a56d19a0ddd667fc11ac02fc384678c4aef78297bbf44fe82e3ee54b46a",
     "flow_test.py": "5a7845cb9dedb3ffbfd9db4dd6e80a660fa2454ac45d9db696ab4d1a1436090d"
    },
    "uses": []
@@ -864,7 +865,7 @@
     "self_test.saved"
    ],
    "sha256": {
-    "self_test.cfg": "411b7d4c91c524e77483e1a1cd7a3e8c8114217616fa0a4495b8f13bfb181497",
+    "self_test.cfg": "81226954747bbc23b98c985d8a291b9b62d78a78ced978668af334a24e4720f4",
     "self_test.py": "7cb4f422b8f4c5f307a75768e9a5c989d654dbe3447372bd5386d07ad41672e0"
    },
    "uses": []
@@ -880,7 +881,7 @@
     "test_run.saved"
    ],
    "sha256": {
-    "test_run.cfg": "eee3a5ce377bacc8096765e842b80c779a6fe77b70702c4066f4ac176adcc865",
+    "test_run.cfg": "dfec85f1f918150f10012f95ed0780cae2549951e1e37a0c18ffa531af36465c",
     "test_run.py": "337d937bc2f5d0170428cee416bc7fde3027502e4b3f4c75865ce2c86263d277"
    },
    "uses": []
@@ -913,7 +914,7 @@
     "light_config.py"
    ],
    "sha256": {
-    "light_config.cfg": "becea9bf8119540df8f2ea7b3b8ff262815813c582456e85256615ad140df559",
+    "light_config.cfg": "94e7fe753af729497450c5ac06ed60437f06c5dd1d926c3462c79c5a37295234",
     "light_config.py": "daadd668419523f66e9110d8c25af439f4e30675615bd0f327d334a90f9e29fb"
    },
    "uses": []
@@ -926,7 +927,7 @@
     "blend_lift.py"
    ],
    "sha256": {
-    "blend_lift.cfg": "077423f10f37851983e678f017cd6c09006116000578b56ed8e2ab5d0e12fa9e",
+    "blend_lift.cfg": "75ffe99800c52be3250bc1d9de104cad61d919b3e3e76cd579bae5be40fe741a",
     "blend_lift.py": "4c18cdb8d81c5e42b746886d190e08834cf849d6cac6026a4babdac6c9ac9b93"
    },
    "uses": []
@@ -950,7 +951,7 @@
     "vibration_test.saved"
    ],
    "sha256": {
-    "vibration_test.cfg": "467a306b90eb34d2f44dd315e4cec0b3be518a01fdbda4f5f46e012e71b11ba1",
+    "vibration_test.cfg": "ed99140ef7038ba3dd92abc774b5c99fc5a5d9b56f3600855b9a1e660422a8a2",
     "vibration_test.py": "c63b2385fe772af5021739b03419c0d674049901dd08f574544c464c93f28016"
    },
    "uses": [
@@ -971,7 +972,7 @@
     "spaghetti_watch.saved"
    ],
    "sha256": {
-    "spaghetti_watch.cfg": "48148ab13bb2b4fbd12309ef743f3dcee1a5e65205836888201ec44ec7b970b3",
+    "spaghetti_watch.cfg": "9a1afa17346126857cc9daa02f240bef414a6f255ea4d521811dafca7020cef9",
     "spaghetti_watch.py": "f736aab3fa35ac9984397ba7a8f6edc53bbc88b3070d8d380431c135e3227d8c"
    },
    "uses": [
@@ -990,8 +991,22 @@
     "print_ahead.saved"
    ],
    "sha256": {
-    "print_ahead.cfg": "cd6af0625c1d9831c9ae2311833d7c1deb10e37fcc12e4d8b56162ed9c852d76",
+    "print_ahead.cfg": "5d90aed5e5bfd983f97c83db83909ae0203df152e57cf81dc200e3387612aeb4",
     "print_ahead.py": "a0a06dad072c8cc44a347d184662889838627254c80d927d4f7d0cec94d9d735"
+   },
+   "uses": []
+  },
+  "chamber_heat": {
+   "title": "Chamber heater of the M1D Advanced",
+   "kind": "option",
+   "files": [
+    "chamber_heat.cfg",
+    "chamber_heat.py"
+   ],
+   "shown_if": "chamber_hot_online",
+   "sha256": {
+    "chamber_heat.cfg": "904604cd496a8ffcaa282b801073a2e9218e5441149553699c16ac23d2d90058",
+    "chamber_heat.py": "281cd120dc8592ecc82bcee9f8a608cdba05ea940e38b28ff245078e7cec1758"
    },
    "uses": []
   },
@@ -1006,7 +1021,7 @@
     "everyday_options.saved"
    ],
    "sha256": {
-    "everyday_options.cfg": "e490bbf1997cbc122474b95a2c24f2f9bb6719f2677c78a5912c2d3e4a2289cd",
+    "everyday_options.cfg": "62fe5749760cf887b14ea067e68038068a6968a888427f8dc90d8bfbedf23933",
     "everyday_options.py": "aee7dcbef67ff66d5f74f9647c389555284b1d2d1bd88499f01f9eaa197874a5"
    },
    "uses": [
@@ -1024,7 +1039,7 @@
     "speed_limit_test.saved"
    ],
    "sha256": {
-    "speed_limit_test.cfg": "79e3752554b6f2bb723f61656961621bfe63e0e3fd1c4d749293dbc9e7bcb5f0",
+    "speed_limit_test.cfg": "4ecefe227cc6d217bf8b25dd4a214db48e53b9dd68900a6124a044908a9d478d",
     "speed_limit_test.py": "c951d4c998d7d4138092f1f6c88b708b9f43c41314f078808ea5d2ae8cd38c7b"
    },
    "uses": []
@@ -1040,7 +1055,7 @@
     "maintenance.saved"
    ],
    "sha256": {
-    "maintenance.cfg": "885017550f335349b06102a5f50976989e6619b6cb66274ce5d5e47cff563f13",
+    "maintenance.cfg": "ce727e0866bcc295dc31a5fa5cb16b5245e22157d6befc27f0a30929db5d982b",
     "maintenance.py": "37ef7826aebf16be616fda91695b66ade4c6febe279d9c5ae78c232cbbdb022e"
    },
    "uses": []
@@ -1059,7 +1074,7 @@
     "print_start.saved"
    ],
    "sha256": {
-    "print_start.cfg": "be704a0c82185ecffdab45cc0346f4e7c2e75bd1f44b0621e7726263231156fc",
+    "print_start.cfg": "64d70089f7c073bac9eb36bd2a82a1289f4ff1bdeb8ea6897b4edae63bbd5703",
     "print_start.py": "46078c307b799cb32306aa53c6ef9ae6580e839a1c9c9f5f05e7fc6c529a0b82"
    },
    "uses": [
@@ -1084,7 +1099,7 @@
     "backup_spool_route"
    ],
    "sha256": {
-    "backup_match.cfg": "1f369e1ab2953d6e5a4d7943271f4bc635cb7ede8d9496deec20b9d92316e429",
+    "backup_match.cfg": "f4bff6862cba07240fee0983cb07efff5fb3137cc6753b8259554a6dfd143e7d",
     "backup_match.py": "13ccf40816696023662112d6516566e049bb336eae4818a1c988e39956e2eaca"
    }
   },

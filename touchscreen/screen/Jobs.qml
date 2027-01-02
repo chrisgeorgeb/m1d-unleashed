@@ -70,10 +70,18 @@ Item {
     // The last result of a test of test_run. Version 2 of the add-on keeps one for each test, version 1 only the last run
     function result(id) {
         var own = ((ui.s.self_test || {}).results || {})[id], l = (suite.last || {})[id]
-        if (own && !(l && l.time > own.time + 5)) return own
-        if (l) return l
+        if (own && !(l && l.time > own.time + 5)) return fitted(id, own)
+        if (l) return fitted(id, l)
         var r = (suite.run || []).filter(function(x) { return x.id === id && x.state !== "left" && x.state !== "waiting" && x.state !== "running" })[0]
-        return r ? { time: suite.finished || 0, state: r.state, text: r.text } : { time: 0, state: "", text: "" }
+        return r ? fitted(id, { time: suite.finished || 0, state: r.state, text: r.text }) : { time: 0, state: "", text: "" }
+    }
+    // The two optional fans of the Fan Test. They have their own names only with a chamber heater. A fan that is not fitted is no result without one
+    function fitted(id, r) {
+        if (id !== "spin") return r
+        var say = function(t) { return String(t || "").replace(/(auxiliary|exhaust) fan/gi, function(w, k) { var up = w.charAt(0) < "a", n = !ui.hasChamber ? "optional fan" : k.toLowerCase() === "exhaust" ? "exhaust fan" : "chamber fan"; return up ? n.charAt(0).toUpperCase() + n.slice(1) : n }) }
+        var o = Object.assign({}, r, { text: say(r.text) })
+        if (r.rows) o.rows = r.rows.filter(function(x) { return ui.hasChamber || x.value !== "Not fitted" }).map(function(x) { return Object.assign({}, x, { name: say(x.name) }) })
+        return o
     }
     function alignLast() { return ui.alignTest === "read" ? "Touch the lines that meet" : ui.alignTest === "making" || ui.alignTest === "printing" ? "The test prints now" : ((ui.s.align_print || {}).last || {}).time > 0 ? T.when(ui.s.align_print.last.time) : "" }
     function flowLast() {

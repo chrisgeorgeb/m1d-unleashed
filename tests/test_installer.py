@@ -416,6 +416,13 @@ def t_all_parts():
     os.remove(left); b.ok('install'); assert not os.path.exists(left)
     open(left, 'w').write('x'); b.ok('undo'); assert b.all() == clean
     b.ok('install'); assert open(left).read() == 'x'
+def t_shown_if():
+    """A part for hardware that this printer doesn't have is installed, but the installer doesn't name it"""
+    b = Box(); b.ok('install'); assert 'chamber' not in b.out.lower() and os.path.exists(b.k + 'extras/chamber_heat.py'), b.out
+    b.ok('check'); assert 'chamber' not in b.out.lower(), b.out
+    p = b.c + 'saved_variables.cfg'; s = open(p).read(); open(p, 'w').write(s + 'chamber_hot_online = False\n')
+    b.ok('install'); assert 'chamber' not in b.out.lower(), b.out
+    open(p, 'w').write(s + 'chamber_hot_online = True\n'); b.ok('install'); assert 'OK  chamber_heat' in b.out, b.out
 def t_requires():
     """head_limit_test can't run without head_change_speed"""
     b = Box(); has = lambda n: os.path.exists(b.k + 'extras/%s.py' % n)

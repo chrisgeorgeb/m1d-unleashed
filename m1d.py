@@ -1249,6 +1249,13 @@ def ask_reports(pkg):
             print()
             return REPORT_CHOICES['on' if said[0] == 'y' else 'off']
 
+def fitted(about):
+    """False for a part that is only for hardware that this printer doesn't have"""
+    name = about.get('shown_if')
+    path = CONFIG + 'saved_variables.cfg'
+    return not name or (os.path.exists(path) and
+                        re.search(r'(?mi)^%s\s*[=:]\s*True\s*$' % (name,), read(path)) is not None)
+
 def save_reports(pkg, choice):
     counted = load_json(REPORTS + 'choice.json', {}).get('counted')
     if not choice:
@@ -1708,7 +1715,8 @@ def cmd_install(pkg, args):
         print("NOTE: the upgrades are in, but there was no room for a copy of your settings (%s)."
               " Make room, then run the install again." % (e,))
     for n in chosen:
-        print("OK  %-18s %s" % (n, pkg.add_ons[n]['title']))
+        if fitted(pkg.add_ons[n]):
+            print("OK  %-18s %s" % (n, pkg.add_ons[n]['title']))
     for (f, s, o), v in sorted(kept.items()):
         if f not in files and f != 'Macro.cfg':
             continue

@@ -2,6 +2,17 @@
 
 Versions below 1.0 are betas. Version 1.0 will be the first full version. On the touchscreen, you see the words in bold.
 
+## 0.1.12 Beta
+
+### New
+
+- **Support for the M1D Advanced.** Its chamber heater is on the touchscreen and the Device page: set one temperature, and the print starts when the chamber is warm. Only tested in a simulation so far. On an M1D without the heater, nothing changes. [Chamber heater](https://chrisgbrown.com/m1d-unleashed/chamber-heater)
+
+### Better
+
+- M1D Advanced: the print continues when the chamber heater switches off
+- The Toolchange Swap Speed Test never drives faster than 11,000 mm/s² and 500 mm/s. [Toolchange Swap Speed Test](https://chrisgbrown.com/m1d-unleashed/toolchange-swap-speed-test)
+
 ## 0.1.11 Beta
 
 ### Better

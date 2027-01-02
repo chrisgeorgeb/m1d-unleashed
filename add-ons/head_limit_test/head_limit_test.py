@@ -441,8 +441,9 @@ class HeadLimitTest:
     def _drive_step(self, speeds, gentle):
         # Head changes go at the gentle speeds. Only the drives in the open are fast
         self._try(gentle)
-        accel = speeds['swap_accel'] * DRIVE_MARGIN
-        speed = speeds['travel_speed'] / 60. * SPEED_MARGIN
+        # Never harder or faster than a head change can be set to
+        accel = min(STEPS['swap_accel'][-1], speeds['swap_accel'] * DRIVE_MARGIN)
+        speed = min(STEPS['travel_speed'][-1], speeds['travel_speed'] * SPEED_MARGIN) / 60.
         hard = self._limits(speed, accel)
         x0, x1 = self.x_range
         y0, y1 = self.y_range

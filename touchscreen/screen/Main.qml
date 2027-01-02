@@ -161,7 +161,17 @@ Item {
     property real upAt: 0
     onRestartingChanged: { var t = Date.now() / 1000; if (!restarting) upAt = t; else if (t - upAt > 5) downAt = t }
     Timer { interval: 60000; running: ui.backAgain; onTriggered: ui.backAgain = false }
+    // The add-on chamber_heat waits for a warm chamber before the print start, when the print file asks for it
+    readonly property var chamberHeat: hasChamber && s.chamber_heat || ({})      // without a heater no page names it
+    readonly property bool chamberWaits: printing && chamberHeat.waiting === true
+    readonly property string chamberNow: degrees(knows ? chamber.current_temp : null, chamber.target_temp, "box")
+    property int chamberTook: -1        // how long this print waited, in seconds
+    onChamberWaitsChanged: if (!chamberWaits && printing) { skipsHeat = false; if (chamberTook < 0) chamberTook = 0 }
+    onChamberHeatChanged: if (chamberWaits) chamberTook = Number(chamberHeat.seconds) || 0
+    property bool skipsHeat: false      // Start Now was touched
+    function skipHeat() { skipsHeat = true; post("/printer/chamber_heat/skip", {}, function(r) { if (!r) ui.skipsHeat = false; ui.poll() }) }
     readonly property bool hasChamber: !!(qmlWebSocketParseProfiles.parseSaveVariablesProfile() || {}).chamber_hot_online
+    onHasChamberChanged: T.box = hasChamber
     readonly property bool lightNow: !!(qmlWebSocketParseProfiles.parseDeviceStatesProfile() || {}).main_led_state
     readonly property bool light: shown("light", lightNow)
     readonly property bool wifi: !!(qmlWebSocketParseProfiles.parseWlanInfoProfile() || {}).is_connected
@@ -375,12 +385,13 @@ Item {
         asking = true
         var q = ["webhooks", "print_stats", "display_status", "virtual_sdcard=progress", "toolhead=extruder,homed_axes,axis_maximum", "axis_limit",
                  "idle_timeout=state", "gcode_move=speed_factor,gcode_position,position", "gcode_macro%20_T_INNER=speed_hold,saved_speed_pct", "extruder=temperature,target",
-                 "heater_bed=temperature,target", "gcode_macro%20_BED_FULL_POWER=real_target", "dual_carriage", "nozzle_changer=current_nozzle_id,has_nozzle_attached,plan_target_id,plan_grab_target,system_state", "save_variables=variables", "print_adjust", "nozzle_fans", "offset_runs", "phase_correction=job,last_job,switch", "purge_place", "steady_zero", "test_run", "self_test", "flow_test", "align_print", "quick_light", "manual_stepper%20extruder_z_stepper=home_state", "manual_stepper%20tool_changer_stepper=home_state", "bed_check", "head_dock_check",
+                 "heater_bed=temperature,target", "gcode_macro%20_BED_FULL_POWER=real_target", "dual_carriage", "nozzle_changer=current_nozzle_id,has_nozzle_attached,plan_target_id,plan_grab_target,system_state", "save_variables=variables", "print_adjust", "nozzle_fans", "chamber_heat", "offset_runs", "phase_correction=job,last_job,switch", "purge_place", "steady_zero", "test_run", "self_test", "flow_test", "align_print", "quick_light", "manual_stepper%20extruder_z_stepper=home_state", "manual_stepper%20tool_changer_stepper=home_state", "bed_check", "head_dock_check",
                  "auxiliary_feed=switch_states,nozzle_to_channel,unloading,prefeeding,active_prefeed_channel", "gcode_macro%20_HEAD_LOADED",
                  "filament_switch_sensor%20nozzle_filament_0", "gcode_button%20nozzle_pla", "quick_home", "head_care", "head_change_speed", "head_torture_test",
                  "skip_object", "spaghetti_watch", "vibration_test", "maintenance", "print_start", "everyday_options", "print_ahead", "file_heads", "speed_limit_test", "head_limit_test", "t0_feed_watch=warning", "upgrade_backup", "cold_pull", "load_steps", "filament_steps", "gcode_macro%20_BACKUP_SPOOL", "backup_match",
                  "fan_generic%20fan0=speed,rpm,speed_factor,use_speed_factor", "fan_generic%20fan1=speed,rpm,speed_factor,use_speed_factor"]
         if (stuckFan !== "") q.push(encodeURIComponent(stuckFan))
+        if (hasChamber) q.push("fan_generic%20fan2=speed,rpm", "fan_generic%20fan3=speed,rpm")
         if (sub === "skip") q.push("exclude_object")
         if (sub === "printstats" || sub === "stats") q.push("head_change_stats")
         if (sub === "messages") q.push("configfile=save_config_pending", "x_rotation_distance_runtime")
@@ -1102,7 +1113,7 @@ Item {
     // The temperature that a heater must have now, 0 if it is off
     function goalOf(h) { return Math.round((h === "bed" ? shown("hotbed", bed.target) : h === "box" ? shown("hotbox", chamber.target_temp) : shown("hot" + h.charAt(1), heads[h.charAt(1)].target)) || 0) }
     function askBed() { pad.show("Bed Temperature", degrees(bedNow, bed.target, "bed"), topBed(), [55, 60, 80], function(v) { ui.setBed(v, 0) }, null, "bed") }
-    function askChamber() { pad.show("Chamber Temperature", degrees(knows ? chamber.current_temp : null, chamber.target_temp, "box"), chamber.max_temp, [40, 50, 60], function(v) { ui.setBox(v, 0) }, null, "box") }
+    function askChamber() { pad.show("Chamber Temperature", degrees(knows ? chamber.current_temp : null, chamber.target_temp, "box"), Math.min(chamber.max_temp || 60, chamberHeat.max_target || 60), [40, 50, 60], function(v) { ui.setBox(v, 0) }, null, "box") }
     function askHead(n) { pad.show("T" + n + " Temperature", heat(heads[n]), topHead(n), [hotFor(n) - 20, hotFor(n), Math.min(topHead(n), hotFor(n) + 20)], function(v) { ui.setHead(n, v, 0) }, null, "T" + n) }
     function askPercent(kind, n) { percents.show(kind, n) }       // the speed, or the part fan of T0 (0) or of the others (1)
     function topBed() { return (qmlWebSocketParseProfiles.parseHeaterBedProfile() || {}).max_temp || 100 }
@@ -1152,7 +1163,7 @@ Item {
     }
     function stepHead(n, d) { setHead(n, stepped(hotNow("hot" + n, heads[n].target), d, 150, 200, topHead(n)), 600) }
     function stepBed(d) { setBed(stepped(hotNow("hotbed", bed.target), d, 30, 50, topBed()), 600) }
-    function stepBox(d) { setBox(stepped(hotNow("hotbox", chamber.target_temp), d, 30, 40, chamber.max_temp || 60), 600) }
+    function stepBox(d) { setBox(stepped(hotNow("hotbox", chamber.target_temp), d, 30, 40, Math.min(chamber.max_temp || 60, chamberHeat.max_target || 60)), 600) }
     property alias kinds: typeBook
     property alias finder: nameFinder
     property alias keys: board      // the keyboard, the head picker and the colour mixer, for the pages
@@ -1318,8 +1329,9 @@ Item {
                 if (w.sent) continue
                 if (w.dirty) { if (now - w.touched >= w.hold) ui.launch(w); continue }
                 // In a print, a fan changes only after the moves that wait before it: some seconds. Until then the slider stays where the person set it
-                if (/^speedfan[01]$/.test(w.key)) {
-                    if (now - w.done > (Math.abs(ui.blower(Number(w.key.charAt(8))).given - w.value) < 0.006 ? 400 : 8000)) delete ui.wants[w.key]
+                if (/^speedfan[0-3]$/.test(w.key)) {
+                    var k = Number(w.key.charAt(8)), is = k < 2 ? ui.blower(k).given : (ui.s["fan_generic fan" + k] || {}).speed
+                    if (now - w.done > (Math.abs(is - w.value) < 0.006 ? 400 : 8000)) delete ui.wants[w.key]
                     continue
                 }
                 if (w.read && String(w.read()) === String(w.value) && now - w.done > 400) delete ui.wants[w.key]
@@ -2702,7 +2714,7 @@ Item {
     readonly property int startOpen: startSteps.filter(function(x) { return x.seconds == null }).length
     property bool startSeen: false          // the add-on's steps are the ones of this print
     onStartStageChanged: if (startStage !== "" && printing) startSeen = true
-    onPrintingChanged: { if (!printing) speedGoal = 0; if (printing) { onceUsed(); reportPage = "" } checkFlowOld(); startSeen = printing && startStage !== ""; given = says; if (printing) { steps = []; heatedFirst = ""; stepsDone = false; heights = []; layerNow = 0 } }      // also for the same file again
+    onPrintingChanged: { chamberTook = -1; skipsHeat = false; if (!printing) speedGoal = 0; if (printing) { onceUsed(); reportPage = "" } checkFlowOld(); startSeen = printing && startStage !== ""; given = says; if (printing) { steps = []; heatedFirst = ""; stepsDone = false; heights = []; layerNow = 0 } }      // also for the same file again
     readonly property bool starting: phase === "printing" && (startStage !== "" || (startSeen && startSteps.length ? startOpen > 0 : !(stats.filament_used > 0)))
     onStartingChanged: given = starting ? -1 : says      // what the start says about the progress is not the print
     property var info: ({})
@@ -2778,7 +2790,10 @@ Item {
     // From version 5 the add-on's list ends with the heating of the first head, so the step below is not needed
     readonly property bool listHeats: startSteps.some(function(x) { return x.id === "heat" })
     readonly property bool pausedInStart: paused && listHeats && startOpen > 0
-    readonly property var stages: {
+    // The wait for a warm chamber comes before all steps of the print start
+    readonly property var stages: chamberTook < 0 ? stagesOwn : chamberWaits ? [{ name: "Heating the chamber", state: "now", side: "" }, { name: "Starting the print", state: "", side: "" }, { name: "Printing", state: "", side: "" }, { name: "Parking and cooling", state: "", side: "" }]
+        : [{ name: "Heating the chamber", state: "done", side: chamberTook >= 60 ? Math.round(chamberTook / 60) + " min" : chamberTook > 0 ? chamberTook + " s" : "" }].concat(stagesOwn)
+    readonly property var stagesOwn: {
         var out = [], seen = {}, t = Date.now() / 1000, tick = s
         // The print start add-on lists its own steps with their times. It is a fresh list
         // only once this print has begun its start, so until then the lines above count.
@@ -2859,9 +2874,9 @@ Item {
     }
     // A head that reached its temperature cleans itself, although the step is still the heating one
     readonly property string afterHeat: { var m = /^Heating T(\d)$/.exec(String(startStage || firstHeat).replace(/^\d+ of \d+: /, "")), h = m ? heads[m[1]] : null; return h && h.target > 0 && h.temperature >= h.target - 1 && message !== "" && !/^(Heating|Printing)/.test(message) ? message : "" }
-    readonly property string printStatus: waiting === "Stopping" && starting ? "Stopping after the start steps" : waiting !== "" ? waiting
+    readonly property string printStatus: waiting === "Stopping" && starting && !chamberWaits ? "Stopping after the start steps" : waiting !== "" ? waiting
         : trouble !== "" ? "Error: " + troubleShort : solving !== "" ? solving : paused ? "Paused" : finishing ? "Finishing the print"
-        : afterHeat !== "" ? afterHeat : !starting ? (firstHeat || "Printing") : stepNamed((s.print_start || {}).stage || message || (stages[stageNow] || {}).name || "Starting")
+        : chamberWaits ? "Heating the chamber" : afterHeat !== "" ? afterHeat : !starting ? (firstHeat || "Printing") : stepNamed((s.print_start || {}).stage || message || (stages[stageNow] || {}).name || "Starting")
     // A test that runs, for Home to show like a print: null, or { id, name, page, moves, percent (-1 when it
     // isn't known), left, line, head, next, figures [[value, name]], stop, stopping, ask }
     readonly property bool fastestOn: !!(s.head_limit_test || {}).running
@@ -3349,8 +3364,8 @@ Item {
         else { waiting = "Pausing"; qmlWebSocketClient.pausePrint() }
     }
     function askStop() {
-        ask.sure("Stop this print?", (starting ? "The printer finishes its start steps first. " : "") + "It cannot continue later. You can start it again from Files.", "Stop print", "Keep printing",
-                 function() { waiting = "Stopping"; qmlWebSocketClient.cancelPrint() }, function() { return ui.printing })
+        ask.sure("Stop this print?", (starting && !chamberWaits ? "The printer finishes its start steps first. " : "") + "It cannot continue later. You can start it again from Files.", "Stop print", "Keep printing",
+                 function() { waiting = "Stopping"; qmlWebSocketClient.cancelPrint(); if (ui.chamberWaits) ui.post("/printer/chamber_heat/skip", {}, function() {}) }, function() { return ui.printing })
     }
 
     function showGuide() { inserting.open() }
@@ -3449,7 +3464,7 @@ Item {
     }
 
     Component.onCompleted: {
-        readKept()
+        readKept(); T.box = hasChamber
         dressUp()
         for (var d = 0; d < host.data.length; d++) {
             var o = host.data[d]

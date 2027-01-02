@@ -77,7 +77,8 @@ Item {
     }
     Row {
         y: 368; spacing: 10
-        readonly property int n: 3 + (ui.showQuiet ? 1 : 0) + (ui.hasChamber ? 1 : 0)
+        // Five do not fit. With a chamber heater, Quiet is on Control only
+        readonly property int n: ui.showQuiet || ui.hasChamber ? 4 : 3
         readonly property real w: (738 - (n - 1) * 10) / n
         Btn {
             kind: "tile"; icon: "heater"; label: "Bed"; width: parent.w; height: 88
@@ -96,7 +97,7 @@ Item {
             onTapped: ui.setLight(!ui.light)
         }
         Btn {
-            visible: ui.showQuiet
+            visible: ui.showQuiet && !ui.hasChamber
             kind: "tile"; icon: "moon"; flips: ui.knows ? ui.quiet : null; label: "Quiet"; sub: ui.changing("quiet", true) || (!ui.knows ? "-" : ui.quiet ? "On" : "Off"); width: parent.w; height: 88
             onTapped: ui.setQuiet(!ui.quiet)
         }

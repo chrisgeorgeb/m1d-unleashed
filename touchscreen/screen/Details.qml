@@ -45,7 +45,7 @@ Item {
         Title { back: true; text: "Print Details" }
         Row {
             anchors.right: parent.right; spacing: 8
-            Btn { visible: ui.printing && !ui.finishing; icon: "sliders-horizontal"; label: "Adjust"; onTapped: ui.open("adjust") }
+            Btn { visible: ui.printing && !ui.finishing && !ui.chamberWaits; icon: "sliders-horizontal"; label: "Adjust"; onTapped: ui.open("adjust") }
             Btn {
                 visible: ui.printing && !ui.finishing && (ui.paused || !ui.starting)     // a pause can't act during the start steps
                 kind: "main"; icon: ui.paused ? "play" : "pause"
@@ -53,6 +53,7 @@ Item {
                 enabled: ui.waiting === ""
                 onTapped: ui.pauseOrResume()
             }
+            Btn { visible: ui.chamberWaits; kind: "main"; icon: "play"; label: ui.skipsHeat ? "Starting" : "Start Now"; size: 20; enabled: ui.waiting === "" && !ui.skipsHeat; onTapped: ui.skipHeat() }
             Btn { readonly property var file: page.over ? ui.fileOf(page.over.file) : null; visible: page.over !== null && !!file && page.how !== "error"; icon: "play"; label: "Print again"; enabled: ui.ready && !ui.printing; onTapped: ui.openFile(file) }
             Btn { visible: page.over !== null && page.how !== "error"; kind: "main"; icon: "hard-drive"; label: "Files"; enabled: ui.ready; onTapped: ui.sovol(1, 17) }
             Btn { visible: ui.printing; kind: "stop"; icon: "square"; label: "Stop"; size: 20; enabled: ui.waiting === ""; onTapped: ui.askStop() }
@@ -113,7 +114,9 @@ Item {
             color: ui.trouble !== "" ? T.bad : ui.paused ? T.hot : T.text; text: page.over ? (page.how === "complete" ? "The print is complete" : page.how === "error" ? "The print stopped with an error" : "The print was cancelled") : !ui.starting && !ui.paused && ui.waiting === "" ? T.wide(T.action(ui.now).replace(/^(Printing.*), layer .*$/i, "$1")) : T.wide(ui.printStatus)
         }
         Txt { visible: ui.watchNote !== ""; x: 16; y: 64; width: parent.width - 44; height: 28; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17; color: T.hot; text: ui.watchNote }
-        Txt { x: 16; y: 64; width: parent.width - 44; height: 28; visible: parent.head >= 0 && ui.watchNote === ""; color: visible ? ui.warmth("T" + parent.head, ui.heads[parent.head].target, T.muted) : T.muted; text: visible ? "Toolhead " + parent.head + "    " + ui.heat(ui.heads[parent.head]) : "" }
+        Txt { x: 16; y: 64; width: parent.width - 44; height: 28; visible: parent.head >= 0 && ui.watchNote === "" && !ui.chamberWaits; color: visible ? ui.warmth("T" + parent.head, ui.heads[parent.head].target, T.muted) : T.muted; text: visible ? "Toolhead " + parent.head + "    " + ui.heat(ui.heads[parent.head]) : "" }
+        Txt { visible: ui.chamberWaits && ui.watchNote === ""; x: 16; y: 64; width: parent.width - 44; height: 28; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17; color: T.hot
+              text: ui.chamberNow + (ui.chamberHeat.seconds_left > 0 ? "    " + ui.about(ui.chamberHeat.seconds_left) : "") }
         readonly property bool faulty: ui.trouble !== "" || page.how === "error"
         readonly property bool heats: page.tunes && head >= 0 && !faulty
         Image { visible: parent.heats; anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24; source: visible ? T.icon("chevron-right-m") : ""; smooth: true; mipmap: true }
@@ -157,13 +160,13 @@ Item {
                     [ui.layerWord, ui.starting || (ui.layerShort === "" && ui.aheadReady && ui.ahead.layers > 0) ? "Not started" : ui.layerShort || "Not known"],
                     ["Running for", T.time(ui.elapsed)],
                     [ui.finishDay === "" || ui.paused ? "Finishes at" : "Ends " + ui.finishDay, ui.finish]
-                ].concat([["Speed setting", Math.round(ui.speed * 100) + "%"]]).concat([["Part fan", page.blows > 0.001 ? Math.round(page.blows * 100) + "%" : "Off"]]).concat([["Time left", ui.timeLeft !== "" ? ui.timeLeft.replace(/ left$/, "") : ui.finishing ? "None" : "Not known"]])
+                ].concat([ui.hasChamber ? ["Chamber", ui.chamberNow, "box"] : ["Speed setting", Math.round(ui.speed * 100) + "%"]]).concat([["Part fan", page.blows > 0.001 ? Math.round(page.blows * 100) + "%" : "Off"]]).concat([["Time left", ui.timeLeft !== "" ? ui.timeLeft.replace(/ left$/, "") : ui.finishing ? "None" : "Not known"]])
                 Item {
                     readonly property int fits: page.over ? width - 6 : 112
                     width: page.over ? [126, 128, 156][index % 3] : 146; height: 62
                     Txt { width: parent.fits; height: 24; size: page.over ? 19 : 18; color: T.muted; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15; text: modelData[0] }
                     Txt { y: 27; width: parent.fits; height: 30; size: 22; bold: 600; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15; text: modelData[1]
-                          color: modelData[2] === "bed" ? ui.warmth("bed", ui.bed.target, T.text) : T.text }
+                          color: modelData[2] === "bed" ? ui.warmth("bed", ui.bed.target, T.text) : modelData[2] === "box" ? ui.warmth("box", ui.chamber.target_temp, T.text) : T.text }
                 }
             }
         }

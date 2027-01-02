@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="25-7d968a23"><head><meta charset="utf-8">
+<html lang="en" data-build="25.1-22ef0b90"><head><meta charset="utf-8">
 <title>Sovol M1D device page</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <!-- For the home screen of a phone -->
@@ -166,7 +166,7 @@ dialog.steps3{width:min(780px,calc(100vw - 32px))}dialog.wide,dialog.ask{width:m
 @media(max-width:900px){.hl,.hr{display:contents}#nav{order:9;width:100%}#nav button{padding:0 6px}#state{flex:1}.rows .card{grid-template-columns:60px minmax(0,1fr)}.rows .low{grid-column:2;display:flex;text-align:left;justify-content:flex-start}.rows .card{row-gap:0}.rows .pi{grid-row:1/3}}
 @media(max-width:560px){#nav .i{display:none}#nav button{font-size:15px;gap:4px;padding:0 2px}#nav .count{min-width:16px;padding:0 4px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ph p{text-align:left;flex:1 0 100%}#page{padding-inline:12px}header,main{padding-inline:12px}#job{grid-template-columns:84px minmax(0,1fr)}#pic{width:84px;height:80px}#job.plain>div:nth-child(2){min-height:143.7px;display:grid;align-content:center}#job.plain #name{font-size:20px}#acts{grid-column:1/-1;flex-direction:row;width:auto;min-height:0;align-self:stretch}#acts .b{flex:1}#ctl{grid-template-columns:minmax(0,1fr)}#ctl .ctab{margin-top:12px}.p{padding:12px}#fil{padding-inline:4px}.h .mat{font-size:13px}.h svg.sp{width:44px;height:42px}.h .id{font-size:16px}#pc{font-size:36px}#left{font-size:18px}#ctl .ctab{height:304px}#fil .head{flex-wrap:wrap}#heads{overflow-x:auto;grid-template-columns:repeat(7,74px)}}
 /* the temperatures stay easy to read when a job holds the printer */
-#bed.read,#noz.read{opacity:1}
+.t[hidden]{display:none}#bed.read,#box.read,#noz.read{opacity:1}
 @media(min-width:1081px) and (max-width:1160px){#job.plain #name{font-size:21px;letter-spacing:-.02em}#what{letter-spacing:-.02em;font-size:15px}}
 #toMain{background:#000;color:#fff;box-shadow:inset 0 0 0 1px var(--edge)}#toMain:hover{background:#2b2f34}.logo{width:23px;height:20px;flex:none}
 .ver details summary{cursor:pointer;padding:6px 0}.ver details p{display:flex;justify-content:space-between;gap:16px;max-width:420px;line-height:24px}
@@ -180,7 +180,7 @@ dialog.steps3{width:min(780px,calc(100vw - 32px))}dialog.wide,dialog.ask{width:m
 #nav button{position:relative;flex-direction:column;gap:2px;min-height:52px;font-size:13px;color:var(--muted)}#nav .i{display:block;width:22px;height:22px}#nav button[aria-current=page]{color:var(--ink)}#nav .count{position:absolute;top:3px;left:calc(50% + 6px)}
 main,#page{padding-bottom:calc(76px + env(safe-area-inset-bottom))}#mainsail{margin-bottom:calc(61px + env(safe-area-inset-bottom))}
 body[data-view=control] main>.col:first-child,body[data-view=control] #fil,body[data-view=status] .ctab,body[data-view=status] #cool,body[data-view=status] #opts{display:none!important}
-body[data-view=status] main{display:flex;flex-direction:column}body[data-view=status] #ctl{padding:4px}body[data-view=status] #ctl>div:first-child{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+body[data-view=status] main{display:flex;flex-direction:column}body[data-view=status] #ctl{padding:4px}body[data-view=status] #ctl>div:first-child{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}body[data-view=status] #ctl>div:first-child:has(#box:not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr))}
 body[data-view=status] #ctl .t{border:0;border-radius:10px;padding:0 4px;gap:5px;justify-content:center;font-size:15px;min-height:48px}body[data-view=status] #ctl .sw{flex:none;transform:scale(.85)}body[data-view=status] #ctl .t>b{font-size:16px}body[data-view=status] #ctl .t>b,body[data-view=status] #ctl .t>.sw{margin-left:0}body[data-view=status] #noz>span{font-size:0}body[data-view=status] #noz>span::before{content:attr(data-short);font-size:15px}
 body[data-view=status],body[data-view=control]{height:auto;min-height:100%}main{flex:none}#cam{min-height:0;border-radius:14px}#fil{min-height:0}#heads{overflow:visible;grid-template-columns:repeat(7,minmax(0,1fr))}.h{min-height:0}.h svg.path{display:none}.h svg.sp{width:36px;height:34px;margin-top:4px}.h .id{font-size:15px;padding-left:12px}.h .dot{right:auto;left:0;width:9px;height:9px;margin-top:-4.5px}.h .mat,.h .gr,.h .st{font-size:12px;padding-inline:0}.h .st{overflow:hidden;max-width:100%}.h[data-n="0"]::after{display:none}
 .h .deg{font-size:14px}
@@ -257,6 +257,7 @@ input.tint{height:40px}input.tint::-webkit-slider-runnable-track{height:28px;bor
 <section class="p" id="ctl" aria-label="Control">
 <div>
 <button class="t" id="bed"><svg class="i"><use href="#i-heater"/></svg>Bed<b></b></button>
+<button class="t" id="box" hidden><svg class="i"><use href="#i-heater"/></svg>Chamber<b></b></button>
 <button class="t" id="noz"><svg class="i"><use href="#i-nozzle"/></svg><span></span><b></b></button>
 <button class="t" id="light" role="switch"><svg class="i"><use href="#i-lightbulb"/></svg>Light<span class="sw"></span></button>
 <button class="t" id="opts"><svg class="i"><use href="#i-sliders-horizontal"/></svg>Print Settings</button>
@@ -282,4 +283,4 @@ input.tint{height:40px}input.tint::-webkit-slider-runnable-track{height:28px;bor
 <iframe id="mainsail" title="Mainsail" hidden></iframe>
 <dialog id="dlg" tabindex="-1"></dialog>
 <!-- Tabs: take a name out of the list to leave that tab out. Files and Messages then open as windows, as in version 10 -->
-<script>M1D_FILAMENT_SAVE=true;M1D_TABS=['files','messages','versions']</script><script src="app.js?v=7d968a23"></script></body></html>
+<script>M1D_FILAMENT_SAVE=true;M1D_TABS=['files','messages','versions']</script><script src="app.js?v=22ef0b90"></script></body></html>
