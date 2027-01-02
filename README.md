@@ -104,11 +104,17 @@ Download the setup program for your computer and open it. It finds your printer,
 
 ### With one command
 
-[Log in to the printer over SSH](https://chrisgbrown.com/m1d-unleashed/install#with-one-command) as the user `sovol`, and run:
+Run one line on your own computer. It finds your printer, or you type its IP address. Then it checks the firmware, asks before it installs, and does the rest.
+
+**Mac, Linux and Raspberry Pi**, in a terminal:
 
     curl -fsSL https://raw.githubusercontent.com/chrisgeorgeb/m1d-unleashed/main/get.sh | bash
 
-This downloads the newest version, checks the download, checks that it fits your printer, and installs it. To do each step yourself, follow the [step by step guide](https://chrisgbrown.com/m1d-unleashed/install).
+**Windows**, in PowerShell:
+
+    irm https://raw.githubusercontent.com/chrisgeorgeb/m1d-unleashed/main/get.ps1 | iex
+
+To do each step yourself, follow the [step by step guide](https://chrisgbrown.com/m1d-unleashed/install).
 
 ### Updates
 
